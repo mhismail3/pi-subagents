@@ -49,6 +49,7 @@ interface ForkContextResolverOptions {
 interface ForkContextResolver {
 	prepareSessionForIndex(index?: number): Promise<void>;
 	sessionFileForIndex(index?: number): string | undefined;
+	discardPreparedSessionForIndex(index?: number): void;
 }
 
 export function resolveSubagentContext(value: unknown): SubagentExecutionContext {
@@ -148,6 +149,7 @@ export function createForkContextResolver(
 		return {
 			prepareSessionForIndex: async () => {},
 			sessionFileForIndex: () => undefined,
+			discardPreparedSessionForIndex: () => {},
 		};
 	}
 
@@ -238,6 +240,14 @@ export function createForkContextResolver(
 				throw new Error(`Pruned fork session ${index} was used before pruning completed.`);
 			}
 			return resolveFork(index);
+		},
+		discardPreparedSessionForIndex(index = 0): void {
+			const sessionFile = cachedSessionFiles.get(index);
+			if (!sessionFile) return;
+			fs.rmSync(sessionFile, { force: true });
+			cachedSessionFiles.delete(index);
+			preparedIndexes.delete(index);
+			preparationPromises.delete(index);
 		},
 	};
 }

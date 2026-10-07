@@ -7437,6 +7437,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 
 		let forkSessionFileForIndex: (idx?: number) => string | undefined = () => undefined;
 		let prepareForkSessionForIndex: (idx?: number) => Promise<void> = async () => {};
+		let discardPreparedForkSessionForIndex: (idx?: number) => void = () => {};
 		// Check before pruner/session preparation, then recheck immediately before each fork
 		// because the session capability ceiling can tighten while preparation awaits.
 		const launchCapabilityCeiling = () => intersectSubagentCapabilityCeilings(
@@ -7471,6 +7472,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 			);
 			prepareForkSessionForIndex = forkContextResolver.prepareSessionForIndex;
 			forkSessionFileForIndex = forkContextResolver.sessionFileForIndex;
+			discardPreparedForkSessionForIndex = forkContextResolver.discardPreparedSessionForIndex;
 		} catch (error) {
 			return toExecutionErrorResult(effectiveParams, error, contextPolicy.contextSummary);
 		}
@@ -7489,7 +7491,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 		if (externalAgent && (!effectiveAsync || effectiveParams.foregroundOnly === true)) {
 			return buildRequestedModeError(effectiveParams, `Agent '${externalAgent.name}' uses runner.type='${externalAgent.runner?.type}', which currently supports async/background execution only. Omit async or pass async:true; clarify and foregroundOnly are unsupported.`);
 		}
-		if (effectiveAsync && hasSingle && effectiveParams.resume === undefined && effectiveParams.worktree === true) {
+		if (hasSingle && effectiveParams.resume === undefined && effectiveParams.worktree === true) {
 			try {
 				await preflightWorktreeSource(effectiveCwd, { signal });
 			} catch (error) {
@@ -7588,6 +7590,14 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 		const prepareForkSessionForTask: PrepareForkSessionForTask = async (agentName, idx = 0) => {
 			if (!shouldForkAgent(contextPolicy, agentName)) return;
 			await prepareForkSessionForIndex(idx);
+			if (hasSingle && effectiveParams.worktree === true) {
+				try {
+					await preflightWorktreeSource(effectiveCwd, { signal });
+				} catch (error) {
+					discardPreparedForkSessionForIndex(idx);
+					throw error;
+				}
+			}
 		};
 		const thinkingOverrideForTask: ThinkingOverrideForTask = () => delegatedThinkingOverride;
 		const childSessionFileForTask: ForkSessionFileForTask = (agentName, idx, modelOverride, modelOverrideFromParent, modelOrigin) =>
