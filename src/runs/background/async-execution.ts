@@ -173,6 +173,8 @@ interface AsyncExecutionContext {
 	cwd: string;
 	currentSessionId: string;
 	completionOwnerId?: string;
+	/** Stable owner minted for the original fresh-path session binding. */
+	sessionOwnerId?: string;
 	/** Parent session id used by permission-system ask forwarding. */
 	parentSessionId?: string;
 	permissions?: PermissionConfig;
@@ -212,6 +214,8 @@ interface AsyncChainParams {
 	artifactsDir?: string;
 	artifactConfig: ArtifactConfig;
 	shareEnabled: boolean;
+	/** Stable owner minted for the original fresh-path session binding. */
+	sessionOwnerId?: string;
 	sessionRoot?: string;
 	agentContract?: AgentContract;
 	chainSkills?: string[];
@@ -276,6 +280,8 @@ interface AsyncSingleParams {
 	artifactsDir?: string;
 	artifactConfig: ArtifactConfig;
 	shareEnabled: boolean;
+	/** Stable owner minted for the original fresh-path session binding. */
+	sessionOwnerId?: string;
 	sessionRoot?: string;
 	sessionDir?: string;
 	sessionFile?: string;
@@ -363,6 +369,8 @@ export interface AsyncRunnerStepBuildParams {
 	machine?: string;
 	machineCwd?: string;
 	chainSkills?: string[];
+	/** Stable owner minted for the original fresh-path session binding. */
+	sessionOwnerId?: string;
 	sessionFilesByFlatIndex?: (string | undefined)[];
 	thinkingOverridesByFlatIndex?: (AgentConfig["thinking"] | undefined)[];
 	contextForAgent?: (agentName: string) => ContextMode;
@@ -1224,6 +1232,7 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 			...(namespaceOutputPath ? { namespaceOutputPath: true } : {}),
 			outputMode: behavior.outputMode,
 			sessionFile,
+			...(params.sessionOwnerId ? { sessionOwnerId: params.sessionOwnerId } : {}),
 			maxSubagentDepth: resolveChildMaxSubagentDepth(maxSubagentDepth, a.maxSubagentDepth),
 			timeoutMs: a.defaultTimeoutMs ?? DEFAULT_ASYNC_TIMEOUT_MS,
 			toolTimeoutMs: resolvedToolTimeout.toolTimeoutMs,
@@ -1391,6 +1400,7 @@ export function executeAsyncChain(
 	id: string,
 	params: AsyncChainParams,
 ): AsyncExecutionResult {
+	const sessionOwnerId = params.sessionOwnerId ?? id;
 	const {
 		chain,
 		agents,
@@ -1455,6 +1465,7 @@ export function executeAsyncChain(
 		chainSkills: params.chainSkills,
 		machine: params.machine,
 		machineCwd: params.machineCwd,
+		sessionOwnerId,
 		sessionFilesByFlatIndex,
 		thinkingOverridesByFlatIndex,
 		contextForAgent: params.contextForAgent,
@@ -1545,6 +1556,7 @@ export function executeAsyncChain(
 				asyncDir,
 				sessionId: ctx.currentSessionId,
 				completionOwnerId: ctx.completionOwnerId ?? currentCompletionOwnerId(),
+				sessionOwnerId,
 				...(capabilityCeiling ? { capabilityCeiling } : {}),
 				piPackageRoot,
 				childSessionFactoryModule: childSessionFactoryModule(),
@@ -1585,6 +1597,7 @@ export function executeAsyncChain(
 				runId: id,
 				...(ctx.currentSessionId ? { sessionId: ctx.currentSessionId } : {}),
 				...(initialCompletionOwnerId ? { completionOwnerId: initialCompletionOwnerId } : {}),
+				sessionOwnerId,
 				mode: resultMode,
 				state: "running",
 				startedAt: initialStatusAt,
@@ -1739,6 +1752,7 @@ export function executeAsyncSingle(
 	id: string,
 	params: AsyncSingleParams,
 ): AsyncExecutionResult | Promise<AsyncExecutionResult> {
+	const sessionOwnerId = params.sessionOwnerId;
 	const {
 		agent,
 		agentConfig,
@@ -2178,6 +2192,7 @@ export function executeAsyncSingle(
 				asyncDir,
 				sessionId: ctx.currentSessionId,
 				completionOwnerId: ctx.completionOwnerId ?? currentCompletionOwnerId(),
+				sessionOwnerId,
 				...(capabilityCeiling ? { capabilityCeiling } : {}),
 				piPackageRoot,
 				childSessionFactoryModule: childSessionFactoryModule(),
@@ -2221,6 +2236,7 @@ export function executeAsyncSingle(
 				runId: id,
 				...(ctx.currentSessionId ? { sessionId: ctx.currentSessionId } : {}),
 				...(initialCompletionOwnerId ? { completionOwnerId: initialCompletionOwnerId } : {}),
+				sessionOwnerId,
 				mode: "single",
 				state: "running",
 				startedAt: initialStatusAt,

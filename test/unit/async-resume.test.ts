@@ -13,6 +13,24 @@ function writeJson(filePath: string, value: object): void {
 }
 
 describe("async resume lookup", () => {
+	it("retains explicit original owner across resumed executions without deriving it from the path", () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-resume-owner-"));
+		try {
+			const asyncRoot = path.join(root, "runs");
+			const sessionFile = path.join(root, "original-owner", "session.jsonl");
+			fs.mkdirSync(path.dirname(sessionFile), { recursive: true });
+			fs.writeFileSync(sessionFile, "");
+			for (const execution of ["execution-one", "execution-two"]) {
+				writeJson(path.join(asyncRoot, execution, "status.json"), { runId: execution, mode: "single", state: "complete", startedAt: 10, endedAt: 20, lastUpdate: 20, sessionFile, sessionOwnerId: "original-owner", steps: [{ agent: "worker", status: "complete" }] });
+				const target = resolveAsyncResumeTarget({ id: execution }, { asyncDirRoot: asyncRoot, resultsDir: path.join(root, "results") });
+				assert.equal(target.runId, execution);
+				assert.equal(target.sessionOwnerId, "original-owner");
+				assert.equal(target.sessionFile, sessionFile);
+			}
+			writeJson(path.join(asyncRoot, "legacy-run", "status.json"), { runId: "legacy-run", mode: "single", state: "complete", startedAt: 10, endedAt: 20, lastUpdate: 20, sessionFile, steps: [{ agent: "worker", status: "complete" }] });
+			assert.equal(resolveAsyncResumeTarget({ id: "legacy-run" }, { asyncDirRoot: asyncRoot, resultsDir: path.join(root, "results") }).sessionOwnerId, undefined);
+		} finally { fs.rmSync(root, { recursive: true, force: true }); }
+	});
 	it("resolves a completed single-child run from persisted status", () => {
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-async-resume-"));
 		try {
@@ -316,6 +334,10 @@ describe("async resume lookup", () => {
 				version: 1, runFanoutBudget: createRunFanoutBudget("run-descriptor", 64), sourceRunId: "run-descriptor", agent: "worker", cwd: root, systemPromptMode: "replace",
 				inheritProjectContext: false, inheritGlobalContext: false, inheritSkills: false, outputMode: "inline", maxSubagentDepth: 2, share: false,
 			};
+			writeJson(path.join(asyncDir, "recovery-descriptor.json"), { ...descriptor, sessionOwnerId: "original-owner" });
+			assert.equal(resolveAsyncResumeTarget({ id: "run-descriptor" }, { asyncDirRoot: asyncRoot, resultsDir }).sessionOwnerId, "original-owner");
+			writeJson(path.join(asyncDir, "recovery-descriptor.json"), { ...descriptor, sessionOwnerId: "../invented-owner" });
+			assert.throws(() => resolveAsyncResumeTarget({ id: "run-descriptor" }, { asyncDirRoot: asyncRoot, resultsDir }), /safe session owner id/);
 			writeJson(path.join(asyncDir, "recovery-descriptor.json"), { ...descriptor, token: "must-not-be-accepted" });
 			assert.throws(() => resolveAsyncResumeTarget({ id: "run-descriptor" }, { asyncDirRoot: asyncRoot, resultsDir }), /unknown field 'token'/);
 

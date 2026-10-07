@@ -217,6 +217,9 @@ type WorkflowReceiptEntryResumability =
 
 export type WorkflowReceiptEntry = WorkflowReceiptEntryResumability & {
 	key: string;
+	/** Private binding evidence retained for authenticated lifecycle consumers. */
+	sessionFile?: string;
+	sessionOwnerId?: string;
 	lane?: WorkflowLaneMetadata;
 	terminalOutcome?: WorkflowTerminalOutcome;
 	agent?: string;
@@ -833,6 +836,8 @@ export interface SteeringRecoveryDescriptor {
 	requiredExtensions?: RequiredChildExtensionSnapshot;
 	runFanoutBudget: RunFanoutBudgetDescriptor;
 	sourceRunId: string;
+	/** Original session-directory owner, independent of this execution. */
+	sessionOwnerId?: string;
 	agentContract?: AgentContract;
 	agent: string;
 	sessionFile?: string;
@@ -1318,6 +1323,8 @@ export interface SingleResult {
 	 */
 	contextOverflow?: boolean;
 	sessionFile?: string;
+	/** Stable owner minted for the original fresh session file. */
+	sessionOwnerId?: string;
 	skills?: string[];
 	skillsWarning?: string;
 	progress?: AgentProgress;
@@ -1385,6 +1392,7 @@ export interface WaitCompletionChild {
 	usage?: Usage;
 	/** Persisted Pi child session when available. */
 	sessionFile?: string;
+	sessionOwnerId?: string;
 	success?: boolean;
 	outputState?: SubagentOutputState;
 	/** True when the output is unfinished streamed text recovered after a timeout or child error. */
@@ -1632,6 +1640,7 @@ export interface NestedStepSummary {
 	model?: string;
 	thinking?: string;
 	sessionFile?: string;
+	sessionOwnerId?: string;
 	transcriptPath?: string;
 	transcriptError?: string;
 	activityState?: ActivityState;
@@ -1665,6 +1674,7 @@ export interface NestedRunSummary extends NestedRunAddress {
 	pid?: number;
 	sessionId?: string;
 	sessionFile?: string;
+	sessionOwnerId?: string;
 	intercomTarget?: string;
 	ownerIntercomTarget?: string;
 	leafIntercomTarget?: string;
@@ -1918,6 +1928,8 @@ export interface AsyncStatus {
 	runId: string;
 	/** Parent Pi process/window that owns local completion delivery. */
 	completionOwnerId?: string;
+	/** Stable owner minted for the original fresh-path session binding. */
+	sessionOwnerId?: string;
 	/** Host tool-call id retained when it differs from the internal run id. */
 	toolCallId?: string;
 	sessionId?: string;
@@ -2017,6 +2029,7 @@ export interface AsyncStatus {
 		stopRequestedAt?: number;
 		children?: NestedRunSummary[];
 		sessionFile?: string;
+		sessionOwnerId?: string;
 		transcriptPath?: string;
 		transcriptError?: string;
 		activityState?: ActivityState;
@@ -2099,6 +2112,7 @@ export interface AsyncJobState {
 	pid?: number;
 	sessionId?: string;
 	completionOwnerId?: string;
+	sessionOwnerId?: string;
 	activityState?: ActivityState;
 	lastActivityAt?: number;
 	currentTool?: string;
@@ -2160,6 +2174,7 @@ export interface ForegroundResumeChild {
 	index: number;
 	context?: "fresh" | "fork";
 	sessionFile?: string;
+	sessionOwnerId?: string;
 	model?: string;
 	thinking?: string;
 	status: SubagentResultStatus;
@@ -2542,6 +2557,8 @@ export interface RunSyncOptions {
 	index?: number;
 	sessionDir?: string;
 	sessionFile?: string;
+	/** Stable owner minted for the original fresh session file. */
+	sessionOwnerId?: string;
 	share?: boolean;
 	outputPath?: string;
 	outputClaimPath?: string;

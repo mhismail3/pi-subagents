@@ -1104,6 +1104,8 @@ export interface WorkflowScriptChildResult {
 	/** Canonical child agent name when launch resolution produced one. */
 	agent?: string;
 	runId?: string;
+	sessionFile?: string;
+	sessionOwnerId?: string;
 	output: string;
 	error?: string;
 	detached?: boolean;

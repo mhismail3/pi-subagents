@@ -163,6 +163,38 @@ describe("async status projection", () => {
 		assert.equal(Buffer.byteLength(JSON.stringify({ lifecycleProjection: projection }), "utf8") <= 30 * 1024, true);
 		assert.equal(projection.omitted.children > 0, true);
 	});
+	it("keeps session binding evidence private while retaining it in the lifecycle header", () => {
+		const status: AsyncStatus = {
+			runId: "owner-bound",
+			sessionFile: "/private/session.jsonl",
+			sessionOwnerId: "owner-original",
+			mode: "single",
+			state: "complete",
+			startedAt: 10,
+			endedAt: 20,
+			lastUpdate: 20,
+		};
+		const persisted = statusWithLifecycleProjection(status);
+		const header = persisted.lifecycleProjection?.root as Record<string, unknown>;
+		assert.equal(header.sessionFile, status.sessionFile);
+		assert.equal(header.sessionOwnerId, status.sessionOwnerId);
+		const publicSnapshot = projectAsyncStatusSnapshot([job({ asyncId: status.runId, status: status.state, sessionFile: status.sessionFile, sessionOwnerId: status.sessionOwnerId, startedAt: 10, updatedAt: 20 })]);
+		assert.equal("sessionFile" in (publicSnapshot.runs[0] ?? {}), false);
+		assert.equal("sessionOwnerId" in (publicSnapshot.runs[0] ?? {}), false);
+	});
+	it("retains distinct workflow, execution and file-owner identities only in private child headers", () => {
+		const steps = [{ agent: "worker", status: "running" as const, workflowKey: "review", runId: "execution-second", sessionOwnerId: "original-owner", sessionFile: "/private/original-owner/run-0/session.jsonl", startedAt: 30 }];
+		const status: AsyncStatus = { runId: "workflow-parent", mode: "workflow", state: "running", startedAt: 10, lastUpdate: 40, steps };
+		const child = statusWithLifecycleProjection(status).lifecycleProjection!.root.children![0]!;
+		assert.equal(child.id, "review");
+		assert.equal(child.workflowKey, "review");
+		assert.equal(child.runId, "execution-second");
+		assert.equal(child.sessionOwnerId, "original-owner");
+		assert.equal(child.sessionFile, steps[0]!.sessionFile);
+		assert.equal(child.startedAt, 30);
+		const publicChild = projectAsyncStatusSnapshot([job({ asyncId: status.runId, status: "running", mode: "workflow", steps })]).runs[0]!.children![0]!;
+		for (const key of ["runId", "workflowKey", "sessionOwnerId", "sessionFile"]) assert.equal(key in publicChild, false);
+	});
 	it("keeps producer UTF-16 bounded display fields valid when UTF-8 is wider", () => {
 		const label = "é".repeat(160);
 		const status: AsyncStatus = {
