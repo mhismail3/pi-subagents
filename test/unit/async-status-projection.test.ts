@@ -140,6 +140,29 @@ describe("async status projection", () => {
 		const terminalChildren = terminal.lifecycleProjection?.root.children as Array<{ sessionFile?: string }> | undefined;
 		assert.equal(terminalChildren?.[0]?.sessionFile, "/tmp/child-session.jsonl");
 	});
+	it("keeps the lifecycle root when the header byte fence sheds a large fleet", () => {
+		const status: AsyncStatus = {
+			runId: "large-fleet",
+			mode: "workflow",
+			state: "running",
+			startedAt: 10,
+			lastUpdate: 20,
+			steps: Array.from({ length: 128 }, (_, index) => ({
+				runId: `child-${index}`,
+				agent: "worker-" + "é".repeat(160),
+				status: "running",
+				startedAt: 10,
+				lastActivityAt: 20,
+				currentTool: "tool-" + "😀".repeat(100),
+				sessionFile: "/tmp/" + "x".repeat(4_000),
+			})),
+		};
+		const projection = statusWithLifecycleProjection(status).lifecycleProjection!;
+		assert.equal(projection.root.id, status.runId);
+		assert.equal(projection.root.state, "running");
+		assert.equal(Buffer.byteLength(JSON.stringify({ lifecycleProjection: projection }), "utf8") <= 30 * 1024, true);
+		assert.equal(projection.omitted.children > 0, true);
+	});
 	it("keeps producer UTF-16 bounded display fields valid when UTF-8 is wider", () => {
 		const label = "é".repeat(160);
 		const status: AsyncStatus = {

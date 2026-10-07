@@ -102,6 +102,8 @@ export interface AsyncStatusSnapshotOptions {
 	maxSerializedBytes?: number;
 	/** Internal lifecycle-header selection; public widget snapshots keep their existing order. */
 	prioritizeActiveChildren?: boolean;
+	/** Keep the lifecycle root when a bounded header must shed children. */
+	preserveRootOnByteLimit?: boolean;
 }
 
 export interface AsyncStatusWorkflowRow {
@@ -495,9 +497,27 @@ function snapshotBytes(snapshot: AsyncStatusSnapshot): number {
 	return Buffer.byteLength(JSON.stringify(snapshot), "utf8");
 }
 
-function enforceByteLimit(snapshot: AsyncStatusSnapshot): void {
+function trimDeepestChild(node: AsyncStatusSnapshotNode): boolean {
+	const children = node.children;
+	if (!children?.length) return false;
+	// Children are retained in priority order for lifecycle headers; trim the tail first.
+	for (let index = children.length - 1; index >= 0; index -= 1) {
+		if (trimDeepestChild(children[index]!)) return true;
+	}
+	children.pop();
+	return true;
+}
+
+function enforceByteLimit(snapshot: AsyncStatusSnapshot, preserveRoot: boolean): void {
 	if (snapshotBytes(snapshot) <= snapshot.caps.maxSerializedBytes) return;
 	snapshot.omitted.byteLimitExceeded = true;
+	if (preserveRoot && snapshot.runs.length > 0) {
+		const root = snapshot.runs[0]!;
+		while (snapshotBytes(snapshot) > snapshot.caps.maxSerializedBytes && trimDeepestChild(root)) {
+			snapshot.omitted.children += 1;
+		}
+		return;
+	}
 	const runs = snapshot.runs;
 	const initialOmittedRuns = snapshot.omitted.runs;
 	let lower = 0;
@@ -690,7 +710,7 @@ export function projectAsyncStatusSnapshot(jobs: Iterable<AsyncJobState>, option
 		omitted: ctx.omitted,
 		runs: sorted.slice(0, caps.maxRuns).map((job) => projectRun(job, ctx, 0, childrenByParent, liveRoots)),
 	};
-	enforceByteLimit(snapshot);
+	enforceByteLimit(snapshot, options.preserveRootOnByteLimit === true);
 	return snapshot;
 }
 
@@ -736,10 +756,11 @@ export function projectAsyncStatusLifecycle(status: AsyncStatus): AsyncStatusLif
 		maxRuns: 1,
 		maxSerializedBytes: MAX_LIFECYCLE_HEADER_BYTES,
 		prioritizeActiveChildren: true,
+		preserveRootOnByteLimit: true,
 	});
 	const root = snapshot.runs[0];
 	if (!root) throw new Error(`Lifecycle projection did not include async run '${status.runId}'.`);
-	return {
+	const projection: AsyncStatusLifecycleProjectionV1 = {
 		version: 1,
 		runId: status.runId,
 		...(status.toolCallId ? { toolCallId: status.toolCallId } : {}),
@@ -749,4 +770,10 @@ export function projectAsyncStatusLifecycle(status: AsyncStatus): AsyncStatusLif
 		omitted: snapshot.omitted,
 		root: root as unknown as Record<string, unknown>,
 	};
+	const envelopeBytes = () => Buffer.byteLength(JSON.stringify({ lifecycleProjection: projection }), "utf8");
+	while (envelopeBytes() > MAX_LIFECYCLE_HEADER_BYTES && trimDeepestChild(projection.root as unknown as AsyncStatusSnapshotNode)) {
+		projection.omitted.children += 1;
+		projection.omitted.byteLimitExceeded = true;
+	}
+	return projection;
 }
