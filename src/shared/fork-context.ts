@@ -56,6 +56,7 @@ interface ForkContextResolverOptions {
 interface ForkContextResolver {
 	prepareSessionForIndex(index?: number): Promise<void>;
 	sessionFileForIndex(index?: number): string | undefined;
+	markSessionHandedOffForIndex(index?: number): void;
 	discardPreparedSessionForIndex(index?: number): void;
 }
 
@@ -158,6 +159,7 @@ export function createForkContextResolver(
 		return {
 			prepareSessionForIndex: async () => {},
 			sessionFileForIndex: () => undefined,
+			markSessionHandedOffForIndex: () => {},
 			discardPreparedSessionForIndex: () => {},
 		};
 	}
@@ -194,6 +196,7 @@ export function createForkContextResolver(
 	);
 	const cachedSessionFiles = new Map<number, string>();
 	const preparedIndexes = new Set<number>();
+	const handedOffIndexes = new Set<number>();
 	const preparationPromises = new Map<number, Promise<void>>();
 
 	const resolveFork = (index = 0): string => {
@@ -252,7 +255,11 @@ export function createForkContextResolver(
 			}
 			return resolveFork(index);
 		},
+		markSessionHandedOffForIndex(index = 0): void {
+			handedOffIndexes.add(index);
+		},
 		discardPreparedSessionForIndex(index = 0): void {
+			if (handedOffIndexes.has(index)) return;
 			const sessionFile = cachedSessionFiles.get(index);
 			if (!sessionFile) return;
 			fs.rmSync(sessionFile, { force: true });

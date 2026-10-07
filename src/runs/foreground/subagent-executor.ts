@@ -513,6 +513,7 @@ interface ExecutionContextData {
 	sessionRoot: string;
 	sessionDirForIndex: (idx?: number) => string;
 	sessionFileForIndex: (idx?: number) => string | undefined;
+	markSessionHandedOff: (idx?: number) => void;
 	sessionFileForTask: ForkSessionFileForTask;
 	thinkingOverrideForTask: ThinkingOverrideForTask;
 	artifactConfig: ArtifactConfig;
@@ -4512,6 +4513,7 @@ async function runSinglePath(data: ExecutionContextData, deps: ExecutorDeps): Pr
 			childRuntime: deps.childRuntime,
 			onChildSession: (controls) => {
 				childSessionControls = controls;
+				data.markSessionHandedOff(0);
 				if (pendingRuntimeStop) controls.stop(pendingRuntimeStop);
 			},
 			context: data.contextPolicy.contextForAgent(params.agent!),
@@ -7900,6 +7902,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 
 		let forkSessionFileForIndex: (idx?: number) => string | undefined = () => undefined;
 		let prepareForkSessionForIndex: (idx?: number) => Promise<void> = async () => {};
+		let markPreparedForkSessionHandedOffForIndex: (idx?: number) => void = () => {};
 		let discardPreparedForkSessionForIndex: (idx?: number) => void = () => {};
 		// Check before pruner/session preparation, then recheck immediately before each fork
 		// because the session capability ceiling can tighten while preparation awaits.
@@ -7942,6 +7945,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 			);
 			prepareForkSessionForIndex = forkContextResolver.prepareSessionForIndex;
 			forkSessionFileForIndex = forkContextResolver.sessionFileForIndex;
+			markPreparedForkSessionHandedOffForIndex = forkContextResolver.markSessionHandedOffForIndex;
 			discardPreparedForkSessionForIndex = forkContextResolver.discardPreparedSessionForIndex;
 		} catch (error) {
 			return toExecutionErrorResult(effectiveParams, error, contextPolicy.contextSummary);
@@ -8186,6 +8190,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 			sessionRoot,
 			sessionDirForIndex,
 			sessionFileForIndex: childSessionFileForIndex,
+			markSessionHandedOff: markPreparedForkSessionHandedOffForIndex,
 			sessionFileForTask: childSessionFileForTask,
 			thinkingOverrideForTask,
 			artifactConfig,
@@ -8396,6 +8401,11 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 			}
 			const asyncResult = await runAsyncPath(execData, deps);
 			if (asyncResult) {
+				if (asyncResult.isError === true && asyncResult.details.asyncId === undefined) {
+					discardPreparedForkSessionForIndex(0);
+				} else if (asyncResult.details.asyncId !== undefined) {
+					markPreparedForkSessionHandedOffForIndex(0);
+				}
 				asyncLaunchFailed = asyncResult.isError === true;
 				return attachMission(withRunFanoutBudget(withResolvedContext(asyncResult, contextPolicy.contextSummary), runFanoutBudget));
 			}
@@ -8406,6 +8416,9 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 			const runFanoutAnnotateContent = !delegatedExecution;
 			if (hasSingle) {
 				const result = await runSinglePath(execData, deps);
+				if (result.isError === true) {
+					discardPreparedForkSessionForIndex(0);
+				}
 				writeNestedForegroundEvent("subagent.nested.completed", result);
 				return attachMission(withRunFanoutBudget(withResolvedContext(result, contextPolicy.contextSummary), runFanoutBudget, { annotateContent: runFanoutAnnotateContent }));
 			}
