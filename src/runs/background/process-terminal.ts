@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
+import { statusWithLifecycleProjection } from "../shared/async-status-persistence.ts";
 import {
 	SUBAGENT_LIFECYCLE_ARTIFACT_VERSION,
 	type AsyncStatus,
@@ -143,7 +144,7 @@ function overlayStatus(asyncDir: string, proof: ProcessTerminal, candidate?: Pro
 				step.processTerminal = stepProcessTerminalProof(proof, index, stepState, records, resumeDisposition(step.status, step.sessionFile ?? candidate?.sessionFile));
 			}
 		}
-		writeAtomicJson(statusPath, status);
+		writeAtomicJson(statusPath, statusWithLifecycleProjection(status));
 	} catch {
 		// The proof sidecar remains authoritative when terminal status is unavailable.
 	}

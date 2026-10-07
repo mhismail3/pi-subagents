@@ -466,9 +466,12 @@ describe("async execution utilities", { skip: !available ? "pi packages not avai
 		const id = `async-terminal-status-${Date.now().toString(36)}`;
 		launchProtocolTest(id);
 		await waitForAsyncResultFile(id);
-		const status = await waitForAsyncState(id, (candidate) => candidate.state === "complete");
+		const status = await waitForAsyncState(id, (candidate) => candidate.state === "complete") as AsyncStatusPayload & { lifecycleProjection?: { runId?: string; root?: { state?: string } } };
 		assert.equal(status.state, "complete");
 		assert.equal(status.endedAt !== undefined, true);
+		assert.equal(Object.keys(status)[0], "lifecycleProjection");
+		assert.equal(status.lifecycleProjection?.runId, id);
+		assert.equal(status.lifecycleProjection?.root?.state, "complete");
 	});
 
 	it("preserves effective thinking in the completed async result artifact", { skip: !isAsyncAvailable() ? "jiti not available" : undefined }, async () => {

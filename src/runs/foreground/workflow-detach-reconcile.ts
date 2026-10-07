@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
+import { statusWithLifecycleProjection } from "../shared/async-status-persistence.ts";
 import { getSingleResultOutput, readStatus } from "../../shared/utils.ts";
 import {
 	DIRS,
@@ -252,7 +253,7 @@ export function reconcileDetachedWorkflowChildCompletion(input: {
 		terminalOutcome: receipt?.terminalOutcome,
 		eventMetadata: { reconciledFromDetachedChild: input.childRunId },
 	});
-	writeAtomicJson(path.join(asyncDir, "status.json"), plan.status);
+	writeAtomicJson(path.join(asyncDir, "status.json"), statusWithLifecycleProjection(plan.status));
 	updateActiveRunIndex(asyncDir, plan.status.state, plan.status.toolCallId);
 	if (job) {
 		job.status = plan.status.state;
