@@ -9,7 +9,9 @@ import { createMission, missionRecordPath, resolveMissionStoreLocation, updateMi
 import { ASYNC_RETENTION_BATCH_SIZE, cleanupAsyncRetention } from "../../src/runs/background/async-retention.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const NOW = Date.UTC(2026, 7, 16);
+// Keep the fixture clock relative to wall time so status repair writes (which
+// intentionally use the real clock) remain comparable during retention.
+const NOW = Date.now();
 const OLD = NOW - 31 * DAY_MS;
 
 function makeRoots(): { root: string; asyncDirRoot: string; resultsDir: string; waitsDir: string } {

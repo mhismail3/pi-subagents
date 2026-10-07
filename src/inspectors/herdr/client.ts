@@ -74,7 +74,8 @@ export function createHerdrClient(options: { bin?: string; spawn?: SpawnHerdr } 
 					try { child.kill(); } catch {}
 					finish(error("TIMEOUT", `Herdr command '${args.join(" ")}' timed out after ${runOptions.timeoutMs ?? 15_000}ms.`));
 				}, runOptions.timeoutMs ?? 15_000);
-				timer.unref?.();
+				// The timeout owns completion of this promise. Keep it referenced so a
+				// spawned-but-silent child cannot let the event loop exit before timeout.
 				if (runOptions.signal?.aborted) abort();
 				else runOptions.signal?.addEventListener("abort", abort, { once: true });
 				child.stdout?.on("data", (chunk) => { stdout += chunk.toString(); });

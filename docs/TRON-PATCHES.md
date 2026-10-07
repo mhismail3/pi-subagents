@@ -49,3 +49,11 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 - **Tests:** `test/unit/async-status-projection.test.ts` builds a large Unicode/long-path fleet, requires root identity and state to survive, and requires the whole header envelope to remain within 30 KiB. It fails before the delta because all runs are dropped and lifecycle creation throws; it passes afterward.
 - **Upstream status:** not yet proposed.
 - **Drop condition:** remove when upstream keeps the lifecycle root under the header's serialized byte cap while shedding descendants in retention order; retain the regression test as appropriate.
+
+## Test fixture isolation and Herdr timeout ownership
+
+- **Purpose:** keep timeout completion alive for silent spawned Herdr commands, pin user-agent-dir fixture state to each temporary home, and make retention test timestamps relative to wall time.
+- **Maintainer source:** `51a4baee` (`Stabilize isolated unit fixtures and Herdr timeouts`).
+- **Tests:** `test/unit/herdr-inspector.test.ts` adds a subprocess-level test that failed before the source change because the process exited before returning `TIMEOUT`; it passes after retaining the timeout handle. Existing agent/profile/skill fixtures now restore `PI_CODING_AGENT_DIR`; `async-retention.test.ts` uses a relative wall-clock anchor to avoid mtime comparison races.
+- **Upstream status:** not yet proposed.
+- **Drop condition:** remove when upstream no longer unrefs a promise-owning timeout and these fixtures can run without ambient user-directory or historical-time interference; retain regression coverage as appropriate.

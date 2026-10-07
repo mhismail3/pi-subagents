@@ -4,6 +4,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { PassThrough } from "node:stream";
+import { spawnSync } from "node:child_process";
 import { describe, it } from "node:test";
 import { readHerdrInspectorBinding } from "../../src/inspectors/herdr/actions.ts";
 import { handleInspectorAction } from "../../src/inspectors/actions.ts";
@@ -55,6 +56,21 @@ function text(result: Awaited<ReturnType<typeof handleInspectorAction>>): string
 }
 
 describe("Herdr inspector", () => {
+	it("keeps a silent spawned request alive until its timeout settles", () => {
+		const script = `
+			import { EventEmitter } from "node:events";
+			import { createHerdrClient } from "./src/inspectors/herdr/client.ts";
+			const client = createHerdrClient({ spawn: () => Object.assign(new EventEmitter(), { kill() { return true; } }) });
+			client.run(["silent"], { timeoutMs: 10 }).then((result) => process.stdout.write(JSON.stringify(result)));
+		`;
+		const child = spawnSync(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", script], {
+			cwd: process.cwd(),
+			encoding: "utf8",
+		});
+		assert.equal(child.status, 0, child.stderr);
+		assert.equal(JSON.parse(child.stdout).error.code, "TIMEOUT");
+	});
+
 	it("preserves Herdr detection errors in an active Herdr environment", async () => {
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-herdr-detection-error-"));
 		try {
