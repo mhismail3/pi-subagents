@@ -3570,8 +3570,9 @@ Answer only from the supplied synthetic text.
 		}
 	});
 
-	it("keeps ordinary async workflow child results in the watcher-owned path", { skip: !createSubagentExecutor ? "executor not importable" : undefined }, async () => {
+	it("keeps an async child's owner through completion and resume", { skip: !createSubagentExecutor ? "executor not importable" : undefined }, async () => {
 		mockPi.onCall({ output: "async child done" });
+		mockPi.onCall({ output: "resumed child done" });
 		const executor = makeExecutor([makeAgent("echo")]);
 		const result = await executor.execute(
 			`scripted-workflow-async-child-${Date.now()}`,
@@ -3585,9 +3586,36 @@ Answer only from the supplied synthetic text.
 		const childDir = path.join(DIRS.async, childRunId);
 		const childResultPath = path.join(DIRS.results, `${childRunId}.json`);
 		await waitForAsyncResultFile(childRunId, 60_000);
+		const original = JSON.parse(fs.readFileSync(childResultPath, "utf-8")) as { results?: Array<{ sessionOwnerId?: string }> };
+		assert.ok(original.results?.[0]?.sessionOwnerId, "the completed child result records its session owner");
 		assert.equal(fs.existsSync(path.join(childDir, "workflow-result.json")), false);
+
+		const resumed = await executor.execute(
+			`scripted-workflow-resume-child-${Date.now()}`,
+			{ workflowScript: `return await runs.run("resume", { resume: ${JSON.stringify(childRunId)}, task: "Resume child" });`, async: false },
+			new AbortController().signal,
+			undefined,
+			makeMinimalCtx(tempDir),
+		);
+		assert.equal(resumed.isError, undefined, resumed.content[0]?.text ?? "resume failed");
+		assert.equal(resumed.details.results[0]?.sessionOwnerId, original.results?.[0]?.sessionOwnerId, JSON.stringify(resumed.details.results[0]));
 		fs.rmSync(childDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
 		fs.rmSync(childResultPath, { force: true });
+	});
+
+	it("preserves an awaited workflow child's own session owner", { skip: !createSubagentExecutor ? "executor not importable" : undefined }, async () => {
+		mockPi.onCall({ output: "awaited workflow child done" });
+		const result = await makeExecutor([makeAgent("echo")]).execute(
+			`scripted-workflow-awaited-owner-${Date.now()}`,
+			{ workflowScript: `return await runs.run("awaited", { agent: "echo", task: "Awaited child", async: true, workflowAwaitAsync: true });`, async: false },
+			new AbortController().signal,
+			undefined,
+			makeMinimalCtx(tempDir),
+		);
+		assert.equal(result.isError, undefined, result.content[0]?.text ?? "workflow failed");
+		const child = result.details.results[0];
+		assert.ok(child?.sessionOwnerId, "the imported awaited result carries its owner");
+		assert.equal(child?.finalOutput, "awaited workflow child done");
 	});
 
 	it("applies an agent deadline to a workflow-launched async child", { skip: !createSubagentExecutor ? "executor not importable" : process.platform === "win32" ? "timeout signal delivery intermittent on Windows CI" : undefined }, async () => {

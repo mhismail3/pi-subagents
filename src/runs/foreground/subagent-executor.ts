@@ -3582,6 +3582,7 @@ function importWorkflowAwaitedChildResult(
 		...(completed.timedOut ? { timedOut: true } : {}),
 		...(completed.stopped ? { stopped: true } : {}),
 		...(completed.sessionFile ? { sessionFile: completed.sessionFile } : {}),
+		...(completed.sessionOwnerId ? { sessionOwnerId: completed.sessionOwnerId } : {}),
 		...(completed.model ? { model: completed.model } : {}),
 		...(completed.requestedModel ? { requestedModel: completed.requestedModel } : {}),
 		...(completed.contextOverflow ? { contextOverflow: true } : {}),
