@@ -33,3 +33,11 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 - **Tests:** `test/unit/async-status-projection.test.ts` asserts terminal `endedAt` and child `sessionFile` retention. It failed before the delta (`20 !== 30`) and passes afterward.
 - **Upstream status:** not yet proposed.
 - **Drop condition:** remove when upstream lifecycle projection preserves exact end timestamps and equally bounded child session identity; retain the regression test as appropriate.
+
+### Public snapshot timestamp compatibility
+
+- **Purpose:** keep logical `endedAt` in the internal lifecycle header without changing the existing public widget snapshot's last-update timestamp; retain UTF-16-bounded display text at its expected UTF-8 size.
+- **Maintainer source:** `035de2bd` (`Preserve public snapshot timestamps in lifecycle projection`).
+- **Tests:** `test/unit/async-status-projection.test.ts` — Unicode display-field byte length and public terminal snapshot timestamp. The timestamp test failed before the delta (`20` instead of expected public `30`) and passes afterward.
+- **Upstream status:** not yet proposed.
+- **Drop condition:** remove when upstream separates internal logical completion time from public snapshot timestamp without regressing UTF-8 bounded display labels; retain the tests as appropriate.

@@ -140,6 +140,30 @@ describe("async status projection", () => {
 		const terminalChildren = terminal.lifecycleProjection?.root.children as Array<{ sessionFile?: string }> | undefined;
 		assert.equal(terminalChildren?.[0]?.sessionFile, "/tmp/child-session.jsonl");
 	});
+	it("keeps producer UTF-16 bounded display fields valid when UTF-8 is wider", () => {
+		const label = "é".repeat(160);
+		const status: AsyncStatus = {
+			runId: "unicode-run",
+			mode: "workflow",
+			state: "running",
+			startedAt: 10,
+			lastUpdate: 20,
+			steps: [{ agent: label, status: "running" }],
+		};
+		const projection = statusWithLifecycleProjection(status).lifecycleProjection!;
+		assert.equal(projection.root.label, label);
+		assert.equal(Buffer.byteLength(projection.root.label as string), 320);
+	});
+	it("keeps logical completion out of the public widget timestamp", () => {
+		const snapshot = projectAsyncStatusSnapshot([job({
+			asyncId: "public-terminal",
+			status: "complete",
+			startedAt: 10,
+			updatedAt: 30,
+			endedAt: 20,
+		})]);
+		assert.equal(snapshot.runs[0]?.endedAt, 30);
+	});
 	it("projects already-loaded jobs in deterministic newest-first order", () => {
 		const snapshot = projectAsyncStatusSnapshot([
 			job({ asyncId: "older", status: "complete", agents: ["reviewer"], updatedAt: 10 }),

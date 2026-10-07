@@ -464,7 +464,8 @@ function projectRun(job: AsyncJobState, ctx: ProjectionContext, depth: number, c
 	const state = normalizeState(job.status);
 	const startedAt = publicTime(job.startedAt);
 	const updatedAt = publicTime(job.updatedAt) ?? startedAt;
-	const endedAt = publicTime(job.endedAt);
+	// Lifecycle headers retain logical completion; public widget snapshots keep the established last-update timestamp.
+	const endedAt = ctx.prioritizeActiveChildren ? publicTime(job.endedAt) : undefined;
 	const activity = activityFor(job, ctx);
 	const node: AsyncStatusSnapshotNode = {
 		id: publicText(job.asyncId, "async", ctx.caps.maxStringLength),
