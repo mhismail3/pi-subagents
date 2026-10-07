@@ -1009,6 +1009,7 @@ describe("async resume lookup", () => {
 				state: "complete",
 				startedAt: 100,
 				lastUpdate: 200,
+				sessionOwnerId: "workflow-parent-owner",
 				steps: [
 					{ agent: "a", status: "complete", sessionFile: firstSession },
 					{ agent: "b", status: "complete", sessionFile: secondSession, model: "anthropic/claude-sonnet-4", thinking: "high" },
@@ -1024,6 +1025,7 @@ describe("async resume lookup", () => {
 			assert.equal(target.agent, "b");
 			assert.equal(target.index, 1);
 			assert.equal(target.sessionFile, secondSession);
+			assert.equal(target.sessionOwnerId, undefined);
 			assert.equal(target.model, "anthropic/claude-sonnet-4");
 			assert.equal(target.thinking, "high");
 		} finally {

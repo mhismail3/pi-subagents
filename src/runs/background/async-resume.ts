@@ -612,7 +612,7 @@ export function resolveAsyncResumeTarget(params: AsyncResumeParams, deps: AsyncR
 		...(resumeCwd ? { cwd: resumeCwd } : {}),
 		...(managedWorktreeCwd ? { managedWorktree: true } : {}),
 		...(resolvedSessionFile ? { sessionFile: resolvedSessionFile } : {}),
-		...(statusSteps[index]?.sessionOwnerId ?? resultSteps[index]?.sessionOwnerId ?? status?.sessionOwnerId ?? result?.sessionOwnerId ?? recoveryDescriptor?.sessionOwnerId ? { sessionOwnerId: statusSteps[index]?.sessionOwnerId ?? resultSteps[index]?.sessionOwnerId ?? status?.sessionOwnerId ?? result?.sessionOwnerId ?? recoveryDescriptor?.sessionOwnerId } : {}),
+		...(statusSteps[index]?.sessionOwnerId ?? resultSteps[index]?.sessionOwnerId ?? (stepCount === 1 ? status?.sessionOwnerId ?? result?.sessionOwnerId ?? recoveryDescriptor?.sessionOwnerId : undefined) ? { sessionOwnerId: statusSteps[index]?.sessionOwnerId ?? resultSteps[index]?.sessionOwnerId ?? (stepCount === 1 ? status?.sessionOwnerId ?? result?.sessionOwnerId ?? recoveryDescriptor?.sessionOwnerId : undefined) } : {}),
 		...(stepModel ? { model: stepModel } : {}),
 		...(stepThinking ? { thinking: stepThinking } : {}),
 		launchContractDigest: statusSteps[index]?.launchContractDigest ?? resultSteps[index]?.launchContractDigest ?? result?.launchContractDigest ?? recoveryDescriptor?.launchContractDigest,

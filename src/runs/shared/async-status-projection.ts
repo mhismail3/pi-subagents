@@ -749,6 +749,7 @@ export function projectAsyncStatusLifecycle(status: AsyncStatus): AsyncStatusLif
 		...(status.parallelGroups ? { parallelGroups: status.parallelGroups } : {}),
 		...(status.steps ? { steps: status.steps as AsyncJobStep[] } : {}),
 		...(status.workflowGraph ? { workflowGraph: status.workflowGraph } : {}),
+		...(status.workflowGraph ? { hostSteps: validHostStepList(status.workflowGraph) } : {}),
 		...(status.preflight ? { preflight: status.preflight } : {}),
 		...(status.startedAt !== undefined ? { startedAt: status.startedAt } : {}),
 		updatedAt: status.lastUpdate ?? status.endedAt ?? status.startedAt,
