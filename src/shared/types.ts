@@ -2127,6 +2127,7 @@ export interface AsyncJobState {
 	activeParallelGroup?: boolean;
 	startedAt?: number;
 	updatedAt?: number;
+	endedAt?: number;
 	timeoutMs?: number;
 	deadlineAt?: number;
 	timedOut?: boolean;

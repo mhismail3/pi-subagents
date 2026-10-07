@@ -130,6 +130,15 @@ describe("async status projection", () => {
 		const activeChildren = active.lifecycleProjection?.root.children as Array<{ state?: string }> | undefined;
 		assert.equal(activeChildren?.some((child) => child.state === "running"), true);
 		assert.equal(activeChildren?.length, 8);
+		const terminal = statusWithLifecycleProjection({
+			...status,
+			state: "complete",
+			endedAt: 30,
+			steps: [{ agent: "worker", status: "complete", sessionFile: "/tmp/child-session.jsonl", endedAt: 29 }],
+		});
+		assert.equal(terminal.lifecycleProjection?.root.endedAt, 30);
+		const terminalChildren = terminal.lifecycleProjection?.root.children as Array<{ sessionFile?: string }> | undefined;
+		assert.equal(terminalChildren?.[0]?.sessionFile, "/tmp/child-session.jsonl");
 	});
 	it("projects already-loaded jobs in deterministic newest-first order", () => {
 		const snapshot = projectAsyncStatusSnapshot([

@@ -63,6 +63,8 @@ export interface AsyncStatusSnapshotNode {
 	startedAt?: number;
 	updatedAt?: number;
 	endedAt?: number;
+	sessionFile?: string;
+	sessionOwnerId?: string;
 	activity?: AsyncStatusSnapshotActivity;
 	hostStep?: AsyncStatusSnapshotHostStep;
 	children?: AsyncStatusSnapshotNode[];
@@ -178,6 +180,11 @@ function publicCount(value: unknown): number | undefined {
 	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
+function boundedSessionFile(value: unknown): string | undefined {
+	if (typeof value !== "string" || value.length === 0 || value.length > 4_096 || /[\0]/u.test(value)) return undefined;
+	return value;
+}
+
 function normalizeState(value: string): AsyncStatusSnapshotState {
 	if (value === "completed") return "complete";
 	if (value === "pending") return "queued";
@@ -262,6 +269,7 @@ function projectStep(step: AsyncJobStep | NestedStepSummary, index: number, dept
 		...(startedAt !== undefined ? { startedAt } : {}),
 		...(updatedAt !== undefined ? { updatedAt } : {}),
 		...(terminalState(state) && endedAt !== undefined ? { endedAt } : {}),
+		...(ctx.prioritizeActiveChildren && "sessionFile" in step && boundedSessionFile(step.sessionFile) ? { sessionFile: boundedSessionFile(step.sessionFile) } : {}),
 		...(activity ? { activity } : {}),
 	};
 	if (depth < ctx.caps.maxDepth && step.children?.length) {
@@ -289,6 +297,8 @@ function projectNestedRun(child: NestedRunSummary, index: number, depth: number,
 		...(startedAt !== undefined ? { startedAt } : {}),
 		...(updatedAt !== undefined ? { updatedAt } : {}),
 		...(terminalState(state) && endedAt !== undefined ? { endedAt } : {}),
+		...(ctx.prioritizeActiveChildren && boundedSessionFile(child.sessionFile) ? { sessionFile: boundedSessionFile(child.sessionFile) } : {}),
+		...(ctx.prioritizeActiveChildren && boundedSessionFile(child.path[0]?.runId) ? { sessionOwnerId: boundedSessionFile(child.path[0]?.runId) } : {}),
 		...(activity ? { activity } : {}),
 	};
 	if (depth < ctx.caps.maxDepth) {
@@ -421,6 +431,7 @@ function projectRun(job: AsyncJobState, ctx: ProjectionContext, depth: number, c
 	const state = normalizeState(job.status);
 	const startedAt = publicTime(job.startedAt);
 	const updatedAt = publicTime(job.updatedAt) ?? startedAt;
+	const endedAt = publicTime(job.endedAt);
 	const activity = activityFor(job, ctx);
 	const node: AsyncStatusSnapshotNode = {
 		id: publicText(job.asyncId, "async", ctx.caps.maxStringLength),
@@ -429,7 +440,7 @@ function projectRun(job: AsyncJobState, ctx: ProjectionContext, depth: number, c
 		state,
 		...(startedAt !== undefined ? { startedAt } : {}),
 		...(updatedAt !== undefined ? { updatedAt } : {}),
-		...(terminalState(state) && updatedAt !== undefined ? { endedAt: updatedAt } : {}),
+		...(terminalState(state) && (endedAt ?? updatedAt) !== undefined ? { endedAt: endedAt ?? updatedAt } : {}),
 		...(activity ? { activity } : {}),
 	};
 	const steps = omitSteps ? [] : job.steps ?? [];
@@ -711,6 +722,7 @@ export function projectAsyncStatusLifecycle(status: AsyncStatus): AsyncStatusLif
 		...(status.preflight ? { preflight: status.preflight } : {}),
 		...(status.startedAt !== undefined ? { startedAt: status.startedAt } : {}),
 		updatedAt: status.lastUpdate ?? status.endedAt ?? status.startedAt,
+		...(status.endedAt !== undefined ? { endedAt: status.endedAt } : {}),
 		...(status.workflow ? { workflow: status.workflow } : {}),
 		...(status.workflowChildren ? { workflowChildren: status.workflowChildren } : {}),
 		...(status.parentWorkflowRunId ? { parentWorkflowRunId: status.parentWorkflowRunId } : {}),
