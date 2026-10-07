@@ -1,5 +1,6 @@
 import { describe, it, before, after, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { MockPi } from "../support/helpers.ts";
@@ -1017,6 +1018,78 @@ describe("fork context execution wiring", { skip: !available ? "subagent executo
 
 
 
+
+	it("rejects a dirty managed worktree before creating a fork session", async () => {
+		const git = (args: string[]) => execFileSync("git", ["-C", tempDir, ...args], { encoding: "utf-8" });
+		git(["init"]);
+		git(["config", "user.email", "test@example.com"]);
+		git(["config", "user.name", "Test"]);
+		fs.writeFileSync(path.join(tempDir, "tracked.txt"), "clean\n", "utf-8");
+		git(["add", "tracked.txt"]);
+		git(["commit", "-m", "initial"]);
+		fs.writeFileSync(path.join(tempDir, "tracked.txt"), "dirty\n", "utf-8");
+
+		const { manager, openedPaths, branchedLeafIds } = makeForkingSessionManagerRecorder({
+			sessionFile: path.join(mockPi.dir, "dirty-worktree-parent.jsonl"),
+			leafId: "leaf-current",
+		});
+		const result = await makeExecutor().execute(
+			"dirty-worktree-fork",
+			{ agent: "echo", task: "must not launch", context: "fork", worktree: true },
+			new AbortController().signal,
+			undefined,
+			makeCtx(manager),
+		);
+
+		assert.equal(result.isError, true);
+		assert.match(result.content[0]?.text ?? "", /worktree isolation requires a clean git working tree/i);
+		assert.deepEqual(openedPaths, []);
+		assert.deepEqual(branchedLeafIds, []);
+		assert.equal(fs.readdirSync(tempDir).some((name) => name.startsWith("fork-") && name.endsWith(".jsonl")), false);
+		assert.equal(mockPi.callCount(), 0);
+	});
+
+	it("cleans a newly prepared fork when worktree state races before spawn", async () => {
+		const git = (args: string[]) => execFileSync("git", ["-C", tempDir, ...args], { encoding: "utf-8" });
+		git(["init"]);
+		git(["config", "user.email", "test@example.com"]);
+		git(["config", "user.name", "Test"]);
+		const trackedPath = path.join(tempDir, "tracked.txt");
+		fs.writeFileSync(trackedPath, "clean\n", "utf-8");
+		git(["add", "tracked.txt"]);
+		git(["commit", "-m", "initial"]);
+
+		const parentSessionFile = path.join(mockPi.dir, "worktree-race-parent.jsonl");
+		fs.writeFileSync(parentSessionFile, '{"type":"session","version":1,"id":"parent","timestamp":"2026-04-16T00:00:00.000Z","cwd":"/tmp"}\n', "utf-8");
+		const forkSessionFile = path.join(tempDir, "worktree-race-fork.jsonl");
+		let branchCalls = 0;
+		const manager = {
+			getSessionId: () => "session-123",
+			getSessionFile: () => parentSessionFile,
+			getLeafId: () => "leaf-current",
+			openSession: () => ({
+				createBranchedSession: () => {
+					branchCalls++;
+					fs.writeFileSync(forkSessionFile, '{"type":"session","version":1,"id":"child","timestamp":"2026-04-16T00:00:00.000Z","cwd":"/tmp"}\n', "utf-8");
+					fs.writeFileSync(trackedPath, "raced dirty\n", "utf-8");
+					return forkSessionFile;
+				},
+			}),
+		};
+		const result = await makeExecutor().execute(
+			"worktree-race-fork",
+			{ agent: "echo", task: "must not launch", context: "fork", worktree: true },
+			new AbortController().signal,
+			undefined,
+			makeCtx(manager),
+		);
+
+		assert.equal(result.isError, true);
+		assert.match(result.content[0]?.text ?? "", /worktree isolation requires a clean git working tree/i);
+		assert.equal(branchCalls, 1);
+		assert.equal(fs.existsSync(forkSessionFile), false);
+		assert.equal(mockPi.callCount(), 0);
+	});
 
 	it("fails before launching mixed parallel children when a default-fork session cannot branch", async () => {
 		const parentSessionFile = path.join(tempDir, "parent-mixed-fail.jsonl");
