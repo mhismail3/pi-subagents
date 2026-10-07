@@ -7,8 +7,9 @@ import type { MockPi } from "../support/helpers.ts";
 import { createEventBus, createMockPi, createTempDir, events, removeTempDir, resolveMockPiCallArgs, tryImport } from "../support/helpers.ts";
 import { discoverAgents } from "../../src/agents/agents.ts";
 import { registerSubagentCapabilityCeiling } from "../../src/api/capability-ceiling.ts";
+import { setChildSessionFactory } from "../../src/runs/shared/child-session.ts";
 import { ACTIVE_ASYNC_CAPACITY_DIR, acquireActiveAsyncCapacity, activeAsyncCapacitySessionKey } from "../../src/runs/background/active-async-capacity.ts";
-import { DEFAULT_FORK_PREAMBLE, INTERCOM_DETACH_REQUEST_EVENT, SUBAGENT_ASYNC_STARTED_EVENT } from "../../src/shared/types.ts";
+import { ASYNC_DIR, DEFAULT_FORK_PREAMBLE, INTERCOM_DETACH_REQUEST_EVENT, SUBAGENT_ASYNC_STARTED_EVENT } from "../../src/shared/types.ts";
 
 interface ExecutorModule {
 	createSubagentExecutor?: (...args: unknown[]) => {
@@ -1064,6 +1065,59 @@ describe("fork context execution wiring", { skip: !available ? "subagent executo
 		assert.equal(branchCalls, 1);
 		assert.equal(fs.existsSync(forkSessionFile), false);
 		assert.equal(mockPi.callCount(), 0);
+	});
+
+	it("removes a prepared fork when async startup fails before proceed", { skip: !asyncAvailable ? "async execution unavailable" : undefined }, async () => {
+		const id = `async-pre-proceed-fork-${Date.now().toString(36)}`;
+		const asyncDir = path.join(ASYNC_DIR, id);
+		fs.mkdirSync(path.join(asyncDir, "status.json"), { recursive: true });
+		const { manager } = makeForkingSessionManagerRecorder({
+			sessionFile: path.join(mockPi.dir, "async-pre-proceed-parent.jsonl"),
+			leafId: "leaf-current",
+		});
+		try {
+			const result = await makeExecutor().execute(
+				id,
+				{ agent: "echo", task: "must not launch", context: "fork", async: true, workflowChildAsyncId: id },
+				new AbortController().signal,
+				undefined,
+				makeCtx(manager),
+			);
+
+			assert.equal(result.isError, true);
+			assert.match(result.content[0]?.text ?? "", /Failed to persist initial async status/);
+			assert.equal(fs.readdirSync(tempDir).some((name) => name.startsWith("fork-") && name.endsWith(".jsonl")), false);
+			assert.equal(mockPi.callCount(), 0);
+		} finally {
+			fs.rmSync(asyncDir, { recursive: true, force: true });
+		}
+	});
+
+	it("removes an unhanded fork when foreground child-session creation rejects", async () => {
+		const { manager } = makeForkingSessionManagerRecorder({
+			sessionFile: path.join(tempDir, "foreground-reject-parent.jsonl"),
+			leafId: "leaf-current",
+		});
+		mockPi.uninstall();
+		setChildSessionFactory({
+			create: async () => { throw new Error("child session launch rejected"); },
+			dispose: async () => {},
+		});
+		try {
+			const result = await makeExecutor().execute(
+				"foreground-reject-fork",
+				{ agent: "echo", task: "must not launch", context: "fork", async: false },
+				new AbortController().signal,
+				undefined,
+				makeCtx(manager),
+			);
+
+			assert.equal(result.isError, true);
+			assert.equal(fs.readdirSync(tempDir).some((name) => name.startsWith("fork-") && name.endsWith(".jsonl")), false, JSON.stringify(result.details));
+		} finally {
+			setChildSessionFactory(undefined);
+			mockPi.install();
+		}
 	});
 
 	it("fails before launching mixed parallel children when a default-fork session cannot branch", async () => {
