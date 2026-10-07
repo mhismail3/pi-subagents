@@ -5,6 +5,7 @@ import { statusWithLifecycleProjection } from "../../src/runs/shared/async-statu
 import {
 	ASYNC_STATUS_SNAPSHOT_KIND,
 	ASYNC_STATUS_SNAPSHOT_VERSION,
+	projectAsyncStatusLifecycle,
 	projectAsyncWorkflowRows,
 	projectAsyncStatusSnapshot,
 } from "../../src/runs/shared/async-status-projection.ts";
@@ -140,6 +141,29 @@ describe("async status projection", () => {
 		const terminalChildren = terminal.lifecycleProjection?.root.children as Array<{ sessionFile?: string }> | undefined;
 		assert.equal(terminalChildren?.[0]?.sessionFile, "/tmp/child-session.jsonl");
 	});
+	it("includes host monitor nodes from the workflow graph in lifecycle headers", () => {
+		const status: AsyncStatus = {
+			runId: "host-lifecycle",
+			mode: "workflow",
+			state: "running",
+			startedAt: 10,
+			lastUpdate: 20,
+			workflowGraph: {
+				runId: "host-lifecycle",
+				mode: "workflow",
+				phases: [],
+				nodes: [
+					{ id: "running-ci", kind: "host-step", label: "Running CI", status: "running", hostStep: hostStep({ id: "running-ci", label: "Running CI", state: "running", verdict: undefined }) },
+				],
+			},
+		};
+		const header = projectAsyncStatusLifecycle(status);
+		const children = header.root.children as Array<{ id?: string; kind?: string }>;
+		assert.deepEqual(children.map(({ id, kind }) => ({ id, kind })), [
+			{ id: "running-ci", kind: "host-step" },
+		]);
+	});
+
 	it("keeps the lifecycle root when the header byte fence sheds a large fleet", () => {
 		const status: AsyncStatus = {
 			runId: "large-fleet",

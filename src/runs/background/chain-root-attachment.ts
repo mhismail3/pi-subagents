@@ -22,6 +22,7 @@ export interface ImportedAsyncRootResult {
 	exitCode: number;
 	error?: string;
 	sessionFile?: string;
+	sessionOwnerId?: string;
 	intercomTarget?: string;
 	model?: string;
 	requestedModel?: string;
@@ -63,6 +64,7 @@ interface AsyncResultFile {
 		execution?: ExecutionProjection;
 		effects?: EffectsProjection;
 		sessionFile?: string;
+		sessionOwnerId?: string;
 		intercomTarget?: string;
 		model?: string;
 		requestedModel?: string;
@@ -150,6 +152,7 @@ function outputFromTerminalStatus(root: ImportedAsyncRoot, status: AsyncStatus, 
 		...(stopped ? { stopped: true } : {}),
 		...(step?.sessionName ? { sessionName: step.sessionName } : {}),
 		...(step?.sessionFile ?? status.sessionFile ? { sessionFile: step?.sessionFile ?? status.sessionFile } : {}),
+		...(step?.sessionOwnerId ?? status.sessionOwnerId ? { sessionOwnerId: step?.sessionOwnerId ?? status.sessionOwnerId } : {}),
 		...(step?.model ? { model: step.model } : {}),
 		...(step?.requestedModel ? { requestedModel: step.requestedModel } : {}),
 		...(step?.contextOverflow ? { contextOverflow: true } : {}),
@@ -175,6 +178,7 @@ function outputFromTimeout(root: ImportedAsyncRoot, status: AsyncStatus | null, 
 		...(stopped ? { stopped: true } : { timedOut: true }),
 		...(step?.sessionName ? { sessionName: step.sessionName } : {}),
 		...(step?.sessionFile ?? status?.sessionFile ? { sessionFile: step?.sessionFile ?? status?.sessionFile } : {}),
+		...(step?.sessionOwnerId ?? status?.sessionOwnerId ? { sessionOwnerId: step?.sessionOwnerId ?? status?.sessionOwnerId } : {}),
 		...(step?.model ? { model: step.model } : {}),
 		...(step?.requestedModel ? { requestedModel: step.requestedModel } : {}),
 		...(step?.contextOverflow ? { contextOverflow: true } : {}),
@@ -210,6 +214,7 @@ function buildImportedResult(root: ImportedAsyncRoot, status: AsyncStatus | null
 		...(stopped ? { stopped: true } : {}),
 		...(child?.sessionName ?? step?.sessionName ? { sessionName: child?.sessionName ?? step?.sessionName } : {}),
 		...(child?.sessionFile ?? step?.sessionFile ?? status?.sessionFile ? { sessionFile: child?.sessionFile ?? step?.sessionFile ?? status?.sessionFile } : {}),
+		...(child?.sessionOwnerId ?? step?.sessionOwnerId ?? status?.sessionOwnerId ? { sessionOwnerId: child?.sessionOwnerId ?? step?.sessionOwnerId ?? status?.sessionOwnerId } : {}),
 		...(child?.intercomTarget ? { intercomTarget: child.intercomTarget } : {}),
 		...(child?.model ?? step?.model ? { model: child?.model ?? step?.model } : {}),
 		...(child?.requestedModel ?? step?.requestedModel ? { requestedModel: child?.requestedModel ?? step?.requestedModel } : {}),

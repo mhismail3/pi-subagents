@@ -4786,7 +4786,7 @@ function duplicateSubagentCallResult(params: SubagentParamsLike): AgentToolResul
 	};
 }
 
-const workflowLaunchObservers = new WeakMap<object, (launch: { agent: string; sessionName?: string; sessionFile?: string; async: boolean; runId?: string }) => void>();
+const workflowLaunchObservers = new WeakMap<object, (launch: { agent: string; sessionName?: string; sessionFile?: string; sessionOwnerId?: string; async: boolean; runId?: string }) => void>();
 const workflowOwnedUsageBudgets = new WeakMap<object, UsageBudgetConfig>();
 const workflowRetainedRequiredExtensions = new WeakMap<object, RequiredChildExtensionSnapshot>();
 
@@ -6664,6 +6664,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 											step.agent = launch.agent;
 											if (launch.sessionName) step.sessionName = launch.sessionName;
 											step.sessionFile = launch.sessionFile;
+											step.sessionOwnerId = launch.sessionOwnerId;
 											step.async = launch.async;
 											if (launch.runId) step.runId = launch.runId;
 											if (childRequest.lane) step.lane = childRequest.lane;
@@ -6710,6 +6711,8 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 								const step = status.steps?.find((candidate) => candidate.workflowKey === key);
 								if (step) {
 									step.async = step.async === true || Boolean(result.details.asyncId || result.details.asyncDir);
+									step.sessionFile = result.details.results[0]?.sessionFile ?? step.sessionFile;
+									step.sessionOwnerId = result.details.results[0]?.sessionOwnerId ?? step.sessionOwnerId;
 									if (child.runId) step.runId = child.runId;
 									if (child.lane) step.lane = child.lane;
 								}
