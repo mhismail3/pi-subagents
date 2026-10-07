@@ -61,6 +61,8 @@ export function buildWorkflowReceipt(input: {
 		if (resumability.state === "resumable" && !latestRunId) throw new Error(`Workflow receipt child '${key}' is resumable but has no retained run id.`);
 		const base = {
 			key,
+			...(child.sessionFile ? { sessionFile: child.sessionFile } : {}),
+			...(child.sessionOwnerId ? { sessionOwnerId: child.sessionOwnerId } : {}),
 			...(lane ? { lane } : {}),
 			...(child.terminalOutcome ? { terminalOutcome: child.terminalOutcome } : {}),
 			...(child.agent ? { agent: child.agent } : {}),

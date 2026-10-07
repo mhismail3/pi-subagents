@@ -195,6 +195,8 @@ export interface SubagentRunConfig {
 	sessionId?: string | null;
 	completionOwnerId?: string;
 	completionOwnerProcess?: RecordedPid;
+	/** Stable owner minted for the original fresh-path session binding. */
+	sessionOwnerId?: string;
 	piPackageRoot?: string;
 	/** Test seam: module the runner imports its `ChildSessionFactory` from. */
 	childSessionFactoryModule?: string;
@@ -273,6 +275,7 @@ interface StepResult {
 	toolBudget?: ToolBudgetState;
 	toolBudgetBlocked?: boolean;
 	sessionFile?: string;
+	sessionOwnerId?: string;
 	intercomTarget?: string;
 	model?: string;
 	nativeMachine?: import("../../shared/types.ts").SingleResult["nativeMachine"];
@@ -1430,7 +1433,6 @@ export async function runSingleStepInner(
 			currentTool: finalResult?.currentTool,
 			currentToolArgs: finalResult?.currentToolArgs,
 			currentPath: finalResult?.currentPath,
-			sessionFile: step.sessionFile,
 			transcriptPath: transcriptWriter ? artifactPaths?.transcriptPath : undefined,
 			artifactPaths,
 		})
@@ -1547,6 +1549,7 @@ export async function runSingleStepInner(
 		exitCode: effectiveFinalExitCode,
 		error: effectiveFinalError,
 		sessionFile: step.sessionFile,
+		sessionOwnerId: step.sessionOwnerId,
 		intercomTarget: ctx.childIntercomTarget,
 		model: finalResult?.model,
 		nativeMachine: finalResult?.nativeMachine,
@@ -1967,6 +1970,7 @@ export async function runSubagent(
 					status: "pending",
 					...(task.toolBudget ? { toolBudget: initialToolBudgetState(task.toolBudget) } : {}),
 					...(task.sessionFile ? { sessionFile: task.sessionFile } : {}),
+					...(task.sessionOwnerId ? { sessionOwnerId: task.sessionOwnerId } : {}),
 					...(transcriptPath ? { transcriptPath } : {}),
 					skills: task.skills,
 					model: task.model,
@@ -2021,6 +2025,7 @@ export async function runSubagent(
 				status: "pending",
 				...(step.toolBudget ? { toolBudget: initialToolBudgetState(step.toolBudget) } : {}),
 				...(step.sessionFile ? { sessionFile: step.sessionFile } : {}),
+				...(step.sessionOwnerId ? { sessionOwnerId: step.sessionOwnerId } : {}),
 				...(transcriptPath ? { transcriptPath } : {}),
 				skills: step.skills,
 				model: step.model,
@@ -2061,6 +2066,7 @@ export async function runSubagent(
 		...(config.sessionId ? { sessionId: config.sessionId } : {}),
 		...(config.completionOwnerId ? { completionOwnerId: config.completionOwnerId } : {}),
 		...(config.completionOwnerProcess ? { completionOwnerProcess: config.completionOwnerProcess } : {}),
+		...(config.sessionOwnerId ? { sessionOwnerId: config.sessionOwnerId } : {}),
 		mode: config.resultMode ?? (flatSteps.length > 1 ? "chain" : "single"),
 		...(config.nestedSelf ? { isNested: true } : {}),
 		state: "running",
@@ -2258,6 +2264,7 @@ export async function runSubagent(
 				error: step.error,
 				success: statusResultSuccess(state, step),
 				sessionFile: step.sessionFile,
+				sessionOwnerId: step.sessionOwnerId ?? config.sessionOwnerId,
 				model: step.model,
 				thinking: step.thinking,
 				requestedModel: step.requestedModel,
@@ -2272,6 +2279,7 @@ export async function runSubagent(
 			completionOwnerId: config.completionOwnerId,
 			completionOwnerProcess: config.completionOwnerProcess,
 			parentWorkflowRunId: config.parentWorkflowRunId,
+			sessionOwnerId: config.sessionOwnerId,
 			sessionFile: statusPayload.sessionFile ?? latestSessionFile,
 		}), (filePath, payload) => publishRunResult(filePath, () => writePendingAsyncResultFile(filePath, payload as Record<string, unknown>)));
 	};
@@ -5067,6 +5075,7 @@ export async function runSubagent(
 			sessionId: config.sessionId,
 			completionOwnerId: config.completionOwnerId,
 			completionOwnerProcess: config.completionOwnerProcess,
+			sessionOwnerId: config.sessionOwnerId,
 			sessionFile: effectiveSessionFile,
 			intercomTarget: config.controlIntercomTarget,
 			shareUrl,

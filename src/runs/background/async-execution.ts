@@ -172,6 +172,8 @@ interface AsyncExecutionContext {
 	cwd: string;
 	currentSessionId: string;
 	completionOwnerId?: string;
+	/** Stable owner minted for the original fresh-path session binding. */
+	sessionOwnerId?: string;
 	/** Parent Pi session id (`getSessionId()`): keys permission-system ask forwarding and capability ceilings. */
 	parentSessionId?: string;
 	/** Parent session file, recorded as each new child session's `parentSession` header. */
@@ -229,6 +231,8 @@ interface AsyncChainParams {
 	artifactsDir?: string;
 	artifactConfig: ArtifactConfig;
 	shareEnabled: boolean;
+	/** Stable owner minted for the original fresh-path session binding. */
+	sessionOwnerId?: string;
 	sessionRoot?: string;
 	agentContract?: AgentContract;
 	chainSkills?: string[];
@@ -299,6 +303,8 @@ interface AsyncSingleParams {
 	artifactsDir?: string;
 	artifactConfig: ArtifactConfig;
 	shareEnabled: boolean;
+	/** Stable owner minted for the original fresh-path session binding. */
+	sessionOwnerId?: string;
 	sessionRoot?: string;
 	sessionDir?: string;
 	sessionFile?: string;
@@ -388,6 +394,8 @@ export interface AsyncRunnerStepBuildParams {
 	machine?: string;
 	machineCwd?: string;
 	chainSkills?: string[];
+	/** Stable owner minted for the original fresh-path session binding. */
+	sessionOwnerId?: string;
 	sessionFilesByFlatIndex?: (string | undefined)[];
 	thinkingOverridesByFlatIndex?: (AgentConfig["thinking"] | undefined)[];
 	contextForAgent?: (agentName: string) => ContextMode;
@@ -1346,6 +1354,7 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 			...(namespaceOutputPath ? { namespaceOutputPath: true } : {}),
 			outputMode: behavior.outputMode,
 			sessionFile,
+			...(params.sessionOwnerId ? { sessionOwnerId: params.sessionOwnerId } : {}),
 			maxSubagentDepth: resolveChildMaxSubagentDepth(maxSubagentDepth, a.maxSubagentDepth),
 			timeoutMs: a.defaultTimeoutMs ?? DEFAULT_ASYNC_TIMEOUT_MS,
 			toolTimeoutMs: resolvedToolTimeout.toolTimeoutMs,
@@ -1511,6 +1520,7 @@ export function executeAsyncChain(
 	id: string,
 	params: AsyncChainParams,
 ): AsyncExecutionResult | Promise<AsyncExecutionResult> {
+	const sessionOwnerId = params.sessionOwnerId ?? id;
 	const {
 		chain,
 		agents,
@@ -1580,6 +1590,7 @@ export function executeAsyncChain(
 		chainSkills: params.chainSkills,
 		machine: params.machine,
 		machineCwd: params.machineCwd,
+		sessionOwnerId,
 		sessionFilesByFlatIndex,
 		thinkingOverridesByFlatIndex,
 		contextForAgent: params.contextForAgent,
@@ -1672,6 +1683,7 @@ export function executeAsyncChain(
 				sessionId: ctx.currentSessionId,
 				completionOwnerId: ctx.completionOwnerId ?? currentCompletionOwnerId(),
 				completionOwnerProcess,
+				sessionOwnerId,
 				...(capabilityCeiling ? { capabilityCeiling } : {}),
 				piPackageRoot,
 				childSessionFactoryModule: childSessionFactoryModule(),
@@ -1714,6 +1726,7 @@ export function executeAsyncChain(
 				...(ctx.currentSessionId ? { sessionId: ctx.currentSessionId } : {}),
 				...(initialCompletionOwnerId ? { completionOwnerId: initialCompletionOwnerId } : {}),
 				completionOwnerProcess,
+				sessionOwnerId,
 				mode: resultMode,
 				state: "running",
 				startedAt: initialStatusAt,
@@ -1871,6 +1884,7 @@ export function executeAsyncSingle(
 	id: string,
 	params: AsyncSingleParams,
 ): AsyncExecutionResult | Promise<AsyncExecutionResult> {
+	const sessionOwnerId = params.sessionOwnerId;
 	const {
 		agent,
 		ctx,
@@ -2337,6 +2351,7 @@ export function executeAsyncSingle(
 				sessionId: ctx.currentSessionId,
 				completionOwnerId: ctx.completionOwnerId ?? currentCompletionOwnerId(),
 				completionOwnerProcess,
+				sessionOwnerId,
 				...(capabilityCeiling ? { capabilityCeiling } : {}),
 				piPackageRoot,
 				childSessionFactoryModule: childSessionFactoryModule(),
@@ -2382,6 +2397,7 @@ export function executeAsyncSingle(
 				...(ctx.currentSessionId ? { sessionId: ctx.currentSessionId } : {}),
 				...(initialCompletionOwnerId ? { completionOwnerId: initialCompletionOwnerId } : {}),
 				completionOwnerProcess,
+				sessionOwnerId,
 				mode: "single",
 				...(params.toolCallId ? { toolCallId: params.toolCallId } : {}),
 				state: "running",

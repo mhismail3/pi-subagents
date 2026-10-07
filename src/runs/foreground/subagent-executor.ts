@@ -523,6 +523,8 @@ interface ExecutionContextData {
 	effectiveAsync: boolean;
 	asyncRunId: string;
 	toolCallId: string;
+	/** Stable owner minted for the original fresh-path session binding. */
+	sessionOwnerId: string;
 	controlConfig: ResolvedControlConfig;
 	/** Structured delegation consumers do not need duration-only heartbeat snapshots. */
 	suppressUnchangedDelegationUpdates?: boolean;
@@ -866,6 +868,7 @@ function rememberedForegroundChild(input: RememberedForegroundRunInput, result: 
 		...(result.savedOutputPath ? { savedOutputPath: result.savedOutputPath } : {}),
 		...(result.outputSaveError ? { outputSaveError: result.outputSaveError } : {}),
 		...(result.sessionFile ? { sessionFile: result.sessionFile } : {}),
+		...(result.sessionOwnerId ? { sessionOwnerId: result.sessionOwnerId } : {}),
 		...(result.model ? { model: result.model } : {}),
 		...(result.thinking ? { thinking: result.thinking } : {}),
 		...(result.artifactPaths ? { artifactPaths: result.artifactPaths } : {}),
@@ -1003,6 +1006,7 @@ function updateRememberedForegroundChild(state: SubagentState, input: { runId: s
 		savedOutputPath: input.result.savedOutputPath,
 		outputSaveError: input.result.outputSaveError,
 		...(input.result.sessionFile ? { sessionFile: input.result.sessionFile } : {}),
+		...(input.result.sessionOwnerId ? { sessionOwnerId: input.result.sessionOwnerId } : {}),
 		...(input.result.model ? { model: input.result.model } : {}),
 		...(input.result.thinking ? { thinking: input.result.thinking } : {}),
 		...(input.result.artifactPaths ? { artifactPaths: input.result.artifactPaths } : {}),
@@ -1049,7 +1053,7 @@ function updateRememberedForegroundChild(state: SubagentState, input: { runId: s
 	});
 }
 
-function resolveForegroundResumeTarget(params: SubagentParamsLike, state: SubagentState, options: { exactOnly?: boolean } = {}): { runId: string; mode: SubagentRunMode; state: "complete"; agent: string; index: number; cwd: string; sessionFile: string; model?: string; thinking?: string; launchContractDigest?: string; resumeContract?: ForegroundResumeChild["resumeContract"]; savedOutputPath?: string; extensionBindings?: ExtensionBindings; capabilityCeiling?: ResolvedSubagentCapabilityCeiling } | undefined {
+function resolveForegroundResumeTarget(params: SubagentParamsLike, state: SubagentState, options: { exactOnly?: boolean } = {}): { runId: string; mode: SubagentRunMode; state: "complete"; agent: string; index: number; cwd: string; sessionFile: string; sessionOwnerId?: string; model?: string; thinking?: string; launchContractDigest?: string; resumeContract?: ForegroundResumeChild["resumeContract"]; savedOutputPath?: string; extensionBindings?: ExtensionBindings; capabilityCeiling?: ResolvedSubagentCapabilityCeiling } | undefined {
 	const requested = (params.id ?? params.runId)?.trim();
 	if (!requested || !state.foregroundRuns?.size || !state.currentSessionId) return undefined;
 	const direct = state.foregroundRuns.get(requested);
@@ -1077,6 +1081,7 @@ function resolveForegroundResumeTarget(params: SubagentParamsLike, state: Subage
 		index,
 		cwd: run.cwd,
 		sessionFile,
+		...(child.sessionOwnerId ? { sessionOwnerId: child.sessionOwnerId } : {}),
 		...(child.model ? { model: child.model } : {}),
 		...(child.thinking ? { thinking: child.thinking } : {}),
 		...(child.launchContractDigest ? { launchContractDigest: child.launchContractDigest } : {}),
@@ -1099,6 +1104,7 @@ type NestedResumeSourceTarget = {
 	index: number;
 	cwd?: string;
 	sessionFile: string;
+	sessionOwnerId?: string;
 	model?: string;
 	thinking?: AgentConfig["thinking"];
 	launchContractDigest?: string;
@@ -2425,6 +2431,7 @@ async function resumeAsyncRun(input: {
 		sessionRoot: input.deps.getSubagentSessionRoot(parentSessionFile ?? revivalSessionFile),
 		...(recoveryDescriptor?.sessionDir ? { sessionDir: recoveryDescriptor.sessionDir } : {}),
 		sessionFile: revivalSessionFile,
+		sessionOwnerId: target.sessionOwnerId,
 		revivalLease: {
 			sessionFile: revivalSessionFile,
 			runId,
@@ -2477,7 +2484,7 @@ async function resumeAsyncRun(input: {
 		workflowKey: input.params.workflowKey,
 		activeAsyncCapacity,
 	}));
-	const notifyLaunch = (): void => input.onLaunch?.({ agent: target.agent, sessionFile: revivalSessionFile, async: true, runId });
+	const notifyLaunch = (): void => input.onLaunch?.({ agent: target.agent, sessionFile: revivalSessionFile, ...(target.sessionOwnerId ? { sessionOwnerId: target.sessionOwnerId } : {}), async: true, runId });
 	if (result.isError) {
 		const startedStatus = readStatus(revivalAsyncDir);
 		if (input.params.workflowParentRunId !== undefined && startedStatus?.runId === runId && startedStatus.processTerminal?.runnerProcessInstanceId) {
@@ -3763,6 +3770,7 @@ async function runAsyncPath(data: ExecutionContextData, deps: ExecutorDeps): Pro
 			activeAsyncCapacity: data.activeAsyncCapacity,
 			sessionRoot,
 			sessionFile: sessionFileForTask(params.agent!, 0, modelOverride, modelOverrideFromParent, modelOrigin),
+			sessionOwnerId: data.sessionOwnerId,
 			context: contextPolicy.contextForAgent(params.agent!),
 			skills,
 			output: effectiveOutput,
@@ -4532,6 +4540,7 @@ async function runSinglePath(data: ExecutionContextData, deps: ExecutorDeps): Pr
 			runId,
 			sessionDir: sessionDirForIndex(0),
 			sessionFile: childSessionFile,
+			sessionOwnerId: data.sessionOwnerId,
 			share: shareEnabled,
 			artifactsDir: artifactConfig.enabled ? artifactsDir : undefined,
 			artifactConfig,
@@ -4898,6 +4907,9 @@ function workflowChildResult(
 	const resolvedAgents = [...new Set(result.details.results.map((child) => child.agent).filter((agent): agent is string => Boolean(agent)))];
 	const resolvedContexts = [...new Set(result.details.results.map((child) => child.context).filter((context): context is "fresh" | "fork" => context === "fresh" || context === "fork"))];
 	const runId = result.details.runId ?? result.details.asyncId;
+	const sessionBinding = result.details.results.find((child) => child.sessionFile);
+	const sessionFile = sessionBinding?.sessionFile;
+	const sessionOwnerId = sessionBinding?.sessionOwnerId;
 	let resumability: WorkflowScriptChildResult["resumability"];
 	if (!runId || !resumeState) {
 		resumability = { state: "not-resumable", reason: runId ? "resumability was not inspected" : "child produced no run id" };
@@ -4936,6 +4948,8 @@ function workflowChildResult(
 		...(terminalOutcome ? { terminalOutcome } : {}),
 		...(resolvedAgents.length === 1 ? { agent: resolvedAgents[0] } : {}),
 		...(runId ? { runId } : {}),
+		...(sessionFile ? { sessionFile } : {}),
+		...(sessionOwnerId ? { sessionOwnerId } : {}),
 		output,
 		...(!ok && !running ? { error: failureError } : {}),
 		...(detached ? { detached: true } : {}),
@@ -4956,13 +4970,16 @@ function workflowChildResult(
 	};
 }
 
-function workflowChildAccountingFields(child: WorkflowScriptChildResult): { usage?: Usage; sessionFile?: string; recovery?: import("../../shared/types.ts").AcceptanceRecoveryMetadata } {
+function workflowChildAccountingFields(child: WorkflowScriptChildResult): { usage?: Usage; sessionFile?: string; sessionOwnerId?: string; recovery?: import("../../shared/types.ts").AcceptanceRecoveryMetadata } {
 	if (!child.results?.length) return {};
 	const usage = sumResultsUsage(child.results);
-	const sessionFile = child.results.find((result) => result.sessionFile)?.sessionFile;
+	const sessionBinding = child.results.find((result) => result.sessionFile);
+	const sessionFile = sessionBinding?.sessionFile;
+	const sessionOwnerId = sessionBinding?.sessionOwnerId;
 	return {
 		...(usage.input !== 0 || usage.output !== 0 || usage.cacheRead !== 0 || usage.cacheWrite !== 0 || usage.cost !== 0 || usage.turns !== 0 ? { usage } : {}),
 		...(sessionFile ? { sessionFile } : {}),
+		...(sessionOwnerId ? { sessionOwnerId } : {}),
 		...(child.recovery ? { recovery: child.recovery } : {}),
 	};
 }
@@ -5902,6 +5919,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 					toolCallId,
 					sessionId: currentSessionId ?? undefined,
 					completionOwnerId,
+					sessionOwnerId: workflowRunId,
 					mode: "workflow",
 					state: "running",
 					startedAt,
@@ -7992,6 +8010,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 			}
 		}
 		const runId = randomUUID();
+		const sessionOwnerId = runId;
 		const foregroundTimeout = resolveSingleAgentLaunchTimeout(
 			effectiveParams,
 			effectiveAsync,
@@ -8200,6 +8219,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 			effectiveAsync,
 			asyncRunId,
 			toolCallId: _id,
+			sessionOwnerId,
 			controlConfig,
 			...(delegatedExecution ? { suppressUnchangedDelegationUpdates: true } : {}),
 			intercomBridge,
@@ -8391,9 +8411,9 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 						? deriveChildSessionName({ agent: singleTask.agent, task: singleTask.task })
 						: undefined;
 				const launch = hasSingle
-					? { agent: effectiveParams.agent!, ...(singleSessionName ? { sessionName: singleSessionName } : {}), sessionFile: childSessionFileForTask(effectiveParams.agent!, 0, effectiveParams.model), async: effectiveAsync, runId: effectiveAsync ? asyncRunId : runId }
+					? { agent: effectiveParams.agent!, ...(singleSessionName ? { sessionName: singleSessionName } : {}), sessionFile: childSessionFileForTask(effectiveParams.agent!, 0, effectiveParams.model), sessionOwnerId, async: effectiveAsync, runId: effectiveAsync ? asyncRunId : runId }
 					: singleTask
-						? { agent: singleTask.agent, ...(singleSessionName ? { sessionName: singleSessionName } : {}), sessionFile: childSessionFileForTask(singleTask.agent, 0, singleTask.model), async: effectiveAsync, runId: effectiveAsync ? asyncRunId : runId }
+						? { agent: singleTask.agent, ...(singleSessionName ? { sessionName: singleSessionName } : {}), sessionFile: childSessionFileForTask(singleTask.agent, 0, singleTask.model), sessionOwnerId, async: effectiveAsync, runId: effectiveAsync ? asyncRunId : runId }
 						: undefined;
 				if (launch) {
 					workflowLaunchObservers.delete(params);

@@ -63,6 +63,8 @@ export interface AsyncStatusSnapshotNode {
 	startedAt?: number;
 	updatedAt?: number;
 	endedAt?: number;
+	runId?: string;
+	workflowKey?: string;
 	sessionFile?: string;
 	sessionOwnerId?: string;
 	activity?: AsyncStatusSnapshotActivity;
@@ -293,6 +295,9 @@ function projectStep(step: AsyncJobStep | NestedStepSummary, index: number, dept
 		...(startedAt !== undefined ? { startedAt } : {}),
 		...(updatedAt !== undefined ? { updatedAt } : {}),
 		...(terminalState(state) && endedAt !== undefined ? { endedAt } : {}),
+		...(ctx.prioritizeActiveChildren && "runId" in step && boundedSessionFile(step.runId) ? { runId: boundedSessionFile(step.runId) } : {}),
+		...(ctx.prioritizeActiveChildren && "workflowKey" in step && boundedSessionFile(step.workflowKey) ? { workflowKey: boundedSessionFile(step.workflowKey) } : {}),
+		...(ctx.prioritizeActiveChildren && "sessionOwnerId" in step && boundedSessionFile(step.sessionOwnerId) ? { sessionOwnerId: boundedSessionFile(step.sessionOwnerId) } : {}),
 		...(ctx.prioritizeActiveChildren && "sessionFile" in step && boundedSessionFile(step.sessionFile) ? { sessionFile: boundedSessionFile(step.sessionFile) } : {}),
 		...(activity ? { activity } : {}),
 		...(progressText ? { progressText } : {}),
@@ -326,7 +331,7 @@ function projectNestedRun(child: NestedRunSummary, index: number, depth: number,
 		...(updatedAt !== undefined ? { updatedAt } : {}),
 		...(terminalState(state) && endedAt !== undefined ? { endedAt } : {}),
 		...(ctx.prioritizeActiveChildren && boundedSessionFile(child.sessionFile) ? { sessionFile: boundedSessionFile(child.sessionFile) } : {}),
-		...(ctx.prioritizeActiveChildren && boundedSessionFile(child.path[0]?.runId) ? { sessionOwnerId: boundedSessionFile(child.path[0]?.runId) } : {}),
+		...(ctx.prioritizeActiveChildren && boundedSessionFile(child.sessionOwnerId) ? { sessionOwnerId: boundedSessionFile(child.sessionOwnerId) } : {}),
 		...(activity ? { activity } : {}),
 	};
 	if (depth < ctx.caps.maxDepth) {
@@ -477,6 +482,8 @@ function projectRun(job: AsyncJobState, ctx: ProjectionContext, depth: number, c
 		...(startedAt !== undefined ? { startedAt } : {}),
 		...(updatedAt !== undefined ? { updatedAt } : {}),
 		...(terminalState(state) && (endedAt ?? updatedAt) !== undefined ? { endedAt: endedAt ?? updatedAt } : {}),
+		...(ctx.prioritizeActiveChildren && boundedSessionFile(job.sessionFile) ? { sessionFile: boundedSessionFile(job.sessionFile) } : {}),
+		...(ctx.prioritizeActiveChildren && boundedSessionFile(job.sessionOwnerId) ? { sessionOwnerId: boundedSessionFile(job.sessionOwnerId) } : {}),
 		...(activity ? { activity } : {}),
 	};
 	const steps = omitSteps ? [] : job.steps ?? [];
@@ -758,6 +765,8 @@ export function projectAsyncStatusLifecycle(status: AsyncStatus): AsyncStatusLif
 		...(status.toolCallId ? { toolCallId: status.toolCallId } : {}),
 		...(status.sessionId ? { sessionId: status.sessionId } : {}),
 		...(status.completionOwnerId ? { completionOwnerId: status.completionOwnerId } : {}),
+		...(status.sessionFile ? { sessionFile: status.sessionFile } : {}),
+		...(status.sessionOwnerId ? { sessionOwnerId: status.sessionOwnerId } : {}),
 		...(status.activityState ? { activityState: status.activityState } : {}),
 		...(status.lastActivityAt !== undefined ? { lastActivityAt: status.lastActivityAt } : {}),
 		...(status.currentTool ? { currentTool: status.currentTool } : {}),

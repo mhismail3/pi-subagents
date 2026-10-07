@@ -2091,9 +2091,13 @@ async function runSyncCompletionInner(
 
 	if (options.sessionFile && (existsSync(options.sessionFile) || result.messages?.length)) {
 		result.sessionFile = options.sessionFile;
+		result.sessionOwnerId = options.sessionOwnerId;
 	} else if (shareEnabled && options.sessionDir) {
 		const sessionFile = findLatestSessionFile(options.sessionDir);
-		if (sessionFile) result.sessionFile = sessionFile;
+		if (sessionFile) {
+			result.sessionFile = sessionFile;
+			result.sessionOwnerId = options.sessionOwnerId;
+		}
 	}
 
 	const childWrittenOutput = options.outputPath
