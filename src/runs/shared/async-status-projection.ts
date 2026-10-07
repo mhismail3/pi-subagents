@@ -1,7 +1,7 @@
 import { sanitizeDisplayText, truncateDisplayText } from "../../shared/display-text.ts";
 import { formatModelThinking } from "../../shared/formatters.ts";
 import { childThinkingLevel, splitKnownThinkingSuffix, type ThinkingLevel } from "../../shared/model-info.ts";
-import type { AsyncJobState, AsyncJobStep, HostStepFreshness, HostStepMonitorKind, HostStepNode, HostStepState, HostStepVerdict, NestedRunSummary, NestedStepSummary, SubagentRunMode, WorkflowGraphSnapshot, WorkflowPreflightLane, WorkflowPreflight } from "../../shared/types.ts";
+import type { AsyncJobState, AsyncJobStep, AsyncStatus, AsyncStatusLifecycleProjectionV1, HostStepFreshness, HostStepMonitorKind, HostStepNode, HostStepState, HostStepVerdict, NestedRunSummary, NestedStepSummary, SubagentRunMode, WorkflowGraphSnapshot, WorkflowPreflightLane, WorkflowPreflight } from "../../shared/types.ts";
 import { HOST_STEP_MAX_COUNT, HOST_STEP_MAX_DETAIL_CHARS, HOST_STEP_MAX_LABEL_CHARS, HOST_STEP_MAX_PROVIDER_CHARS, HOST_STEP_MAX_REASON_CHARS, HOST_STEP_MAX_REF_CHARS, HOST_STEP_MAX_ROLE_CHARS, HOST_STEP_MAX_TARGET_CHARS, hostStepReportName, parseHostStepNode, validHostStepNodes } from "./host-step-status.ts";
 import { workflowPreflightLaneForRuntimeKey } from "../../workflows/workflow-preflight.ts";
 import { workflowGraphStageNodes } from "./workflow-graph.ts";
@@ -104,6 +104,8 @@ export interface AsyncStatusSnapshotOptions {
 	maxDepth?: number;
 	maxStringLength?: number;
 	maxSerializedBytes?: number;
+	/** Internal lifecycle-header selection; public widget snapshots keep their existing order. */
+	prioritizeActiveChildren?: boolean;
 }
 
 export interface AsyncStatusWorkflowRow {
@@ -136,6 +138,7 @@ export interface AsyncStatusWorkflowRow {
 interface ProjectionContext {
 	caps: AsyncStatusSnapshotCaps;
 	omitted: AsyncStatusSnapshotOmitted;
+	prioritizeActiveChildren: boolean;
 }
 
 function validHostStepList(source: readonly HostStepNode[] | WorkflowGraphSnapshot | undefined): HostStepNode[] {
@@ -242,7 +245,16 @@ function setStepModel(node: AsyncStatusSnapshotNode, ctx: ProjectionContext, ...
 
 function appendBoundedChildren(children: AsyncStatusSnapshotNode[], source: readonly AsyncStatusSnapshotNode[], ctx: ProjectionContext): void {
 	const remaining = Math.max(0, ctx.caps.maxChildrenPerNode - children.length);
-	children.push(...source.slice(0, remaining));
+	if (!ctx.prioritizeActiveChildren) {
+		children.push(...source.slice(0, remaining));
+	} else {
+		const selected = [...source].sort((left, right) =>
+			(Number(terminalState(left.state)) - Number(terminalState(right.state)))
+			|| (right.updatedAt ?? right.startedAt ?? 0) - (left.updatedAt ?? left.startedAt ?? 0)
+			|| left.id.localeCompare(right.id),
+		);
+		children.push(...selected.slice(0, remaining));
+	}
 	ctx.omitted.children += Math.max(0, source.length - remaining);
 }
 
@@ -479,8 +491,15 @@ function projectRun(job: AsyncJobState, ctx: ProjectionContext, depth: number, c
 		const unclaimedChildren = materialized.filter((child) => !claimed.has(child) && !liveRoots.has(child)).map((child) => projectRun(child, ctx, childDepth, childrenByParent, liveRoots));
 		const hostStepChildren = validHostStepList(job.hostSteps).map((hostStep) => projectHostStep(hostStep, ctx));
 		const ordinaryChildren = [...stepChildren, ...graphChildren, ...nestedChildren, ...unclaimedChildren];
+		const orderedOrdinaryChildren = ctx.prioritizeActiveChildren
+			? [...ordinaryChildren].sort((left, right) =>
+				(Number(terminalState(left.state)) - Number(terminalState(right.state)))
+				|| (right.updatedAt ?? right.startedAt ?? 0) - (left.updatedAt ?? left.startedAt ?? 0)
+				|| left.id.localeCompare(right.id),
+			)
+			: ordinaryChildren;
 		const retainedHostSteps = hostStepChildren.slice(0, ctx.caps.maxChildrenPerNode);
-		const retainedOrdinaryChildren = ordinaryChildren.slice(0, ctx.caps.maxChildrenPerNode - retainedHostSteps.length);
+		const retainedOrdinaryChildren = orderedOrdinaryChildren.slice(0, ctx.caps.maxChildrenPerNode - retainedHostSteps.length);
 		const bounded: AsyncStatusSnapshotNode[] = [];
 		bounded.push(...retainedOrdinaryChildren, ...retainedHostSteps);
 		ctx.omitted.children += ordinaryChildren.length - retainedOrdinaryChildren.length + hostStepChildren.length - retainedHostSteps.length;
@@ -680,7 +699,7 @@ function projectLoadedWorkflowRow(step: AsyncJobStep, index: number, preflight?:
 /** Project already-loaded async status facts into the bounded public snapshot shape. */
 export function projectAsyncStatusSnapshot(jobs: Iterable<AsyncJobState>, options: AsyncStatusSnapshotOptions = {}): AsyncStatusSnapshot {
 	const caps = resolveCaps(options);
-	const ctx: ProjectionContext = { caps, omitted: { runs: 0, children: 0, byteLimitExceeded: false } };
+	const ctx: ProjectionContext = { caps, omitted: { runs: 0, children: 0, byteLimitExceeded: false }, prioritizeActiveChildren: options.prioritizeActiveChildren === true };
 	const { roots, childrenByParent, liveRoots } = groupMaterializedChildren([...jobs]);
 	const sorted = roots.sort(asyncJobOrder);
 	ctx.omitted.runs += Math.max(0, sorted.length - caps.maxRuns);
@@ -694,4 +713,60 @@ export function projectAsyncStatusSnapshot(jobs: Iterable<AsyncJobState>, option
 	};
 	enforceByteLimit(snapshot);
 	return snapshot;
+}
+
+const MAX_LIFECYCLE_HEADER_BYTES = 30 * 1024;
+
+/** Build a bounded header from the exact status candidate being persisted. */
+export function projectAsyncStatusLifecycle(status: AsyncStatus): AsyncStatusLifecycleProjectionV1 {
+	const job: AsyncJobState = {
+		asyncId: status.runId,
+		asyncDir: "",
+		status: status.state,
+		...(status.toolCallId ? { toolCallId: status.toolCallId } : {}),
+		...(status.sessionId ? { sessionId: status.sessionId } : {}),
+		...(status.completionOwnerId ? { completionOwnerId: status.completionOwnerId } : {}),
+		...(status.activityState ? { activityState: status.activityState } : {}),
+		...(status.lastActivityAt !== undefined ? { lastActivityAt: status.lastActivityAt } : {}),
+		...(status.currentTool ? { currentTool: status.currentTool } : {}),
+		...(status.currentToolStartedAt !== undefined ? { currentToolStartedAt: status.currentToolStartedAt } : {}),
+		...(status.currentPath ? { currentPath: status.currentPath } : {}),
+		...(status.turnCount !== undefined ? { turnCount: status.turnCount } : {}),
+		...(status.toolCount !== undefined ? { toolCount: status.toolCount } : {}),
+		...(status.mode ? { mode: status.mode } : {}),
+		...(status.context ? { context: status.context } : {}),
+		agents: status.steps?.map((step) => step.agent) ?? [],
+		...(status.currentStep !== undefined ? { currentStep: status.currentStep } : {}),
+		...(status.chainStepCount !== undefined ? { chainStepCount: status.chainStepCount } : {}),
+		...(status.parallelGroups ? { parallelGroups: status.parallelGroups } : {}),
+		...(status.steps ? { steps: status.steps as AsyncJobStep[] } : {}),
+		...(status.workflowGraph ? { workflowGraph: status.workflowGraph } : {}),
+		...(status.preflight ? { preflight: status.preflight } : {}),
+		...(status.startedAt !== undefined ? { startedAt: status.startedAt } : {}),
+		updatedAt: status.lastUpdate ?? status.endedAt ?? status.startedAt,
+		...(status.workflow ? { workflow: status.workflow } : {}),
+		...(status.workflowChildren ? { workflowChildren: status.workflowChildren } : {}),
+		...(status.parentWorkflowRunId ? { parentWorkflowRunId: status.parentWorkflowRunId } : {}),
+		...(status.workflowKey ? { workflowKey: status.workflowKey } : {}),
+		...(status.lane ? { lane: status.lane } : {}),
+	};
+	const generatedAt = status.lastUpdate ?? status.endedAt ?? status.startedAt ?? Date.now();
+	const snapshot = projectAsyncStatusSnapshot([job], {
+		generatedAt,
+		maxRuns: 1,
+		maxSerializedBytes: MAX_LIFECYCLE_HEADER_BYTES,
+		prioritizeActiveChildren: true,
+	});
+	const root = snapshot.runs[0];
+	if (!root) throw new Error(`Lifecycle projection did not include async run '${status.runId}'.`);
+	return {
+		version: 1,
+		runId: status.runId,
+		...(status.toolCallId ? { toolCallId: status.toolCallId } : {}),
+		...(status.sessionId ? { sessionId: status.sessionId } : {}),
+		generatedAt: snapshot.generatedAt,
+		caps: snapshot.caps,
+		omitted: snapshot.omitted,
+		root: root as unknown as Record<string, unknown>,
+	};
 }

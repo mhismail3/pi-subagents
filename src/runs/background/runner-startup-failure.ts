@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { writePrivateAtomicJson } from "../../shared/atomic-json.ts";
+import { statusWithLifecycleProjection } from "../shared/async-status-persistence.ts";
 import type { AsyncStatus } from "../../shared/types.ts";
 import { readProcessTerminalCandidate, type ProcessTerminalCandidate } from "./process-terminal-candidate.ts";
 
@@ -26,7 +27,7 @@ export function persistRunnerStartupFailure(input: RunnerStartupFailureInput): v
 	}
 	const existingProcessTerminal = status.processTerminal?.state === "observed" || status.processTerminal?.state === "unknown"
 		? status.processTerminal : undefined;
-	writePrivateAtomicJson(statusPath, {
+	writePrivateAtomicJson(statusPath, statusWithLifecycleProjection({
 		...status,
 		runId: input.runId,
 		...(input.sessionId ? { sessionId: input.sessionId } : {}),
@@ -40,7 +41,7 @@ export function persistRunnerStartupFailure(input: RunnerStartupFailureInput): v
 			runId: input.runId,
 			runnerProcessInstanceId: input.runnerProcessInstanceId,
 		},
-	});
+	} as AsyncStatus));
 	const existingCandidate = readProcessTerminalCandidate(input.asyncDir);
 	const stepCount = Math.max(1, status.steps?.length ?? 0);
 	writePrivateAtomicJson(path.join(input.asyncDir, "process-terminal-candidate.json"), {

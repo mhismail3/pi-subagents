@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { AsyncJobState, HostStepNode, WorkflowGraphSnapshot, WorkflowNodeStatus } from "../../src/shared/types.ts";
+import type { AsyncJobState, AsyncStatus, HostStepNode, WorkflowGraphSnapshot, WorkflowNodeStatus } from "../../src/shared/types.ts";
+import { statusWithLifecycleProjection } from "../../src/runs/shared/async-status-persistence.ts";
 import {
 	ASYNC_STATUS_SNAPSHOT_KIND,
 	ASYNC_STATUS_SNAPSHOT_VERSION,
@@ -102,6 +103,34 @@ const orphanedChild = job({
 });
 
 describe("async status projection", () => {
+	it("embeds a bounded first-property lifecycle header from the same status candidate", () => {
+		const status: AsyncStatus = {
+			runId: "run-embedded",
+			toolCallId: "tool-embedded",
+			sessionId: "session-embedded",
+			mode: "parallel",
+			state: "running",
+			startedAt: 10,
+			lastUpdate: 20,
+			steps: Array.from({ length: 128 }, (_, index) => ({ agent: `worker-${index}`, status: "complete", endedAt: 19 })),
+		};
+		const persisted = statusWithLifecycleProjection(status);
+		assert.equal(Object.keys(persisted)[0], "lifecycleProjection");
+		assert.equal(persisted.lifecycleProjection?.runId, status.runId);
+		assert.equal(persisted.lifecycleProjection?.toolCallId, status.toolCallId);
+		assert.equal(persisted.lifecycleProjection?.root.state, "running");
+		assert.equal(persisted.lifecycleProjection?.omitted.children > 0, true);
+		const withoutReports = JSON.stringify(persisted.lifecycleProjection);
+		const withReport = statusWithLifecycleProjection({ ...status, error: "x".repeat(300_000) });
+		assert.equal(JSON.stringify(withReport.lifecycleProjection), withoutReports);
+		const active = statusWithLifecycleProjection({
+			...status,
+			steps: Array.from({ length: 10 }, (_, index) => ({ agent: `worker-${index}`, status: index === 9 ? "running" : "complete" })),
+		});
+		const activeChildren = active.lifecycleProjection?.root.children as Array<{ state?: string }> | undefined;
+		assert.equal(activeChildren?.some((child) => child.state === "running"), true);
+		assert.equal(activeChildren?.length, 8);
+	});
 	it("projects already-loaded jobs in deterministic newest-first order", () => {
 		const snapshot = projectAsyncStatusSnapshot([
 			job({ asyncId: "older", status: "complete", agents: ["reviewer"], updatedAt: 10 }),

@@ -463,10 +463,13 @@ describe("async execution utilities", { skip: !available ? "pi packages not avai
 			launchProtocolTest(id);
 			assert.equal(JSON.parse(fs.readFileSync(path.join(ASYNC_DIR, id, "status.json"), "utf-8")).bootId, "boot-id-from-parent-pi");
 			await waitForAsyncResultFile(id);
-			const status = await waitForAsyncState(id, (candidate) => candidate.state === "complete");
+			const status = await waitForAsyncState(id, (candidate) => candidate.state === "complete") as AsyncStatusPayload & { lifecycleProjection?: { runId?: string; root?: { state?: string } } };
 			assert.equal(status.state, "complete");
 			assert.equal(status.endedAt !== undefined, true);
 			assert.equal((status as AsyncStatusPayload & { bootId?: string }).bootId, "boot-id-from-parent-pi");
+			assert.equal(Object.keys(status)[0], "lifecycleProjection");
+			assert.equal(status.lifecycleProjection?.runId, id);
+			assert.equal(status.lifecycleProjection?.root?.state, "complete");
 		} finally {
 			resetBootIdForTesting();
 		}

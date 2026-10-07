@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
+import { statusWithLifecycleProjection } from "../shared/async-status-persistence.ts";
 import { DIRS, type AsyncStatus, type Details, type SubagentState } from "../../shared/types.ts";
 import { updateActiveRunIndex } from "../background/active-run-index.ts";
 import { deliverStopRequest, stopInboxClosedPath } from "../background/control-channel.ts";
@@ -117,7 +118,7 @@ function sealPausedRun(asyncDir: string, status: AsyncStatus, resultsDir: string
 	};
 	delete stoppedStatus.activityState;
 	writeAsyncResultFile(resultFilePath(resultsDir, status.runId), stoppedResult);
-	writeAtomicJson(path.join(asyncDir, "status.json"), stoppedStatus);
+	writeAtomicJson(path.join(asyncDir, "status.json"), statusWithLifecycleProjection(stoppedStatus));
 	updateActiveRunIndex(asyncDir, "stopped", status.toolCallId, { retryCapacityErrors: true, terminalIndexBeforeRelease: true });
 }
 

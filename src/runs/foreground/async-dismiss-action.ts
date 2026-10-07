@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
+import { statusWithLifecycleProjection } from "../shared/async-status-persistence.ts";
 import { DIRS, type Details, type SubagentState } from "../../shared/types.ts";
 import { readStatus } from "../../shared/utils.ts";
 import { updateActiveRunIndex } from "../background/active-run-index.ts";
@@ -66,7 +67,7 @@ export function dismissRecoveredWorkflow(
 	}
 
 	const dismissed = { ...latestStatus, displayDismissedAt: Date.now() };
-	writeAtomicJson(path.join(asyncDir, "status.json"), dismissed);
+	writeAtomicJson(path.join(asyncDir, "status.json"), statusWithLifecycleProjection(dismissed));
 	const repaired = reconcileAsyncRun(asyncDir).status;
 	if (repaired && repaired.state !== "running") {
 		return {

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
+import { statusWithLifecycleProjection } from "../shared/async-status-persistence.ts";
 import { appendJsonl } from "../../shared/artifacts.ts";
 import type { AsyncStatus, WorkflowGraphNode, WorkflowGraphSnapshot } from "../../shared/types.ts";
 import { PROMPT_REDACTED, readStatus } from "../../shared/utils.ts";
@@ -99,7 +100,7 @@ export function enqueueChainAppendRequest(input: {
 	const statusPath = path.join(input.asyncDir, "status.json");
 	const updatedStatus = { ...status, pendingAppends: pendingCount, lastUpdate: request.createdAt };
 	try {
-		writeAtomicJson(statusPath, updatedStatus);
+		writeAtomicJson(statusPath, statusWithLifecycleProjection(updatedStatus));
 	} catch (error) {
 		bookkeepingErrors.push(`status update failed: ${error instanceof Error ? error.message : String(error)}`);
 	}

@@ -1951,7 +1951,30 @@ export interface ExternalProcessStatus {
 	machine?: ExternalCliMachineStatus;
 }
 
+export interface AsyncStatusLifecycleProjectionV1 {
+	version: 1;
+	runId: string;
+	toolCallId?: string;
+	sessionId?: string;
+	generatedAt: number;
+	caps: {
+		maxRuns: number;
+		maxChildrenPerNode: number;
+		maxDepth: number;
+		maxStringLength: number;
+		maxSerializedBytes: number;
+	};
+	omitted: {
+		runs: number;
+		children: number;
+		byteLimitExceeded: boolean;
+	};
+	root: Record<string, unknown>;
+}
+
 export interface AsyncStatus {
+	/** Bounded first-property lifecycle header derived at each status write. */
+	lifecycleProjection?: AsyncStatusLifecycleProjectionV1;
 	/** Exact reference returned by successful current workflow receipt publication. */
 	workflowReceiptPath?: string;
 	lifecycleArtifactVersion?: SubagentLifecycleArtifactVersion;

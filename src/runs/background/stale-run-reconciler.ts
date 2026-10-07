@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
+import { statusWithLifecycleProjection } from "../shared/async-status-persistence.ts";
 import { resultFilePath, resultPayloadPathForSessionRun, writeAsyncResultFile } from "./result-files.ts";
 import { isTerminalAsyncState, updateActiveRunIndex } from "./active-run-index.ts";
 import { readProcessTerminal, unobservedRunnerExitPath } from "./process-terminal.ts";
@@ -363,7 +364,7 @@ function buildFailedRepair(status: AsyncStatus, asyncDir: string, now: number, r
 function writeFailedRepair(asyncDir: string, status: AsyncStatus, resultPath: string, now: number, reason?: string, ownerExited = false, adoptCompletionOwnerId?: string): ReconcileAsyncRunResult {
 	const repair = buildFailedRepair(status, asyncDir, now, reason, ownerExited, adoptCompletionOwnerId);
 	if (repair.result.sessionId) writeAsyncResultFile(resultPath, repair.result);
-	writeAtomicJson(path.join(asyncDir, "status.json"), repair.status);
+	writeAtomicJson(path.join(asyncDir, "status.json"), statusWithLifecycleProjection(repair.status));
 	updateActiveRunIndex(asyncDir, repair.status.state, repair.status.toolCallId);
 	appendJsonlBestEffort(path.join(asyncDir, "events.jsonl"), {
 		type: "subagent.run.repaired_stale",
@@ -566,7 +567,7 @@ export function reconcileAsyncRun(asyncDir: string, options: ReconcileAsyncRunOp
 				...(currentTerminal ? { processTerminal: currentTerminal } : {}),
 				...(steps ? { steps } : {}),
 			};
-			writeAtomicJson(statusPath, statusToWrite);
+			writeAtomicJson(statusPath, statusWithLifecycleProjection(statusToWrite));
 			updateActiveRunIndex(asyncDir, statusToWrite.state, statusToWrite.toolCallId);
 			return { status: statusToWrite, repaired: true, resultPath: existingResultPath, message: "Existing async result file was used to repair stale running status." };
 		}
