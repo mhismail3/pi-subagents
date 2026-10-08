@@ -117,6 +117,15 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 - **Upstream status:** not yet proposed.
 - **Drop condition:** remove when upstream declarations carry the causing tool call.
 
+
+## Per-child workflow settlement is context only (tron.5)
+
+- **Purpose:** `subagent-incremental-child-notify` is always sent with `triggerTurn: false`. In Tron, every case where the parent must act has its own wake: async workflow completion (`subagent-notify`), the foreground tool result, scheduled completion (quiet schedules still wake on failure, stop or pause), supervisor decisions and attention control notices. A per-child wake therefore only interrupted the parent, and in the idle path it produced a separate wake prompt that the host could not tie to its note (Tron maintainer decision on #611).
+- **Change:** `src/runs/foreground/subagent-executor.ts` (the one emitter call site); the now-unused `incrementalChildCompletionTriggersTurn` and its two unit tests are removed.
+- **Tests:** notify and parent-wake unit tests (69) and the workflow result publication and single-execution integration files (146) pass. Tron's Gateway E2E verifies the independent wakes, including a real quiet scheduled failure.
+- **Upstream status:** not proposed. Upstream (#2027/#2273) intentionally wakes on actionable child outcomes, for hosts without a separate workflow completion wake.
+- **Drop condition:** remove if Tron adopts upstream's per-child wake policy.
+
 ### tron.5 release
 
 - Package version `0.76.1-tron.5`. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
