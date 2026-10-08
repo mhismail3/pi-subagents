@@ -243,6 +243,7 @@ describe("supervisor ask registration", () => {
 				const workflowPath = path.join(root, "inspect.js");
 				fs.writeFileSync(workflowPath, "return runs.run('inspect', { agent: 'leaf', task: 'Inspect read-only and report progress.', async: false, output: false });");
 				for (const mode of ["foreground", "workflow"] as const) {
+					const noticesBeforeLaunch = runtime.notices.length;
 					const params = mode === "foreground"
 						? { agent: "leaf", task: "Inspect read-only and report progress.", async: false, output: false }
 						: { workflow: workflowPath, async: false };
@@ -253,14 +254,15 @@ describe("supervisor ask registration", () => {
 					const scansBeforeDrain = polling.scans.length;
 					polling.tick();
 					assert.equal(polling.scans.length, scansBeforeDrain + 1, "terminal child gets exactly one final mailbox scan");
-					assert.deepEqual(runtime.notices.map(notice => notice.details?.requestId), []);
+					assert.equal(runtime.notices.length, noticesBeforeLaunch + 1);
+					assert.ok(runtime.notices.at(-1)?.details?.requestId);
 					polling.assertScoped();
 					assert.equal(polling.intervals.size, 0, "last drain retires the poller");
 					const scans = polling.scans.length;
 					polling.tick();
 					await runtime.call(NATIVE_SUPERVISOR_TOOL_NAME, { action: "pending" });
 					assert.equal(polling.scans.length, scans, "retired mailboxes are not scanned by idle queries");
-					assert.equal(runtime.notices.length, 0, "progress updates do not notify the parent");
+					assert.equal(runtime.notices.length, noticesBeforeLaunch + 1, "progress is stored exactly once");
 				}
 				assert.equal(polling.starts, 2, "next launch rearms polling");
 			} finally {
@@ -303,9 +305,9 @@ describe("supervisor ask registration", () => {
 					fs.writeFileSync(path.join(root, "status.json"), JSON.stringify({ runId, state: "complete" }));
 					const scans = polling.scans.length;
 					polling.tick();
-					assert.equal(runtime.notices.at(-1)?.details?.requestId, undefined);
+					assert.equal(runtime.notices.at(-1)?.details?.requestId, progress);
 					polling.assertScoped();
-					assert.equal(runtime.notices.length, 0);
+					assert.equal(runtime.notices.length, cycle + 1);
 					assert.equal(polling.scans.length, scans + 1, "terminal mailbox gets exactly one final scan");
 					assert.equal(fs.existsSync(path.join(dir, "requests", `${progress}.json`)), false);
 					assert.equal(fs.existsSync(path.join(dir, "requests", `${foreign}.json`)), true, "foreign requests are never accepted or deleted");
@@ -313,7 +315,7 @@ describe("supervisor ask registration", () => {
 					await runtime.call(NATIVE_SUPERVISOR_TOOL_NAME, { action: "pending" });
 					polling.tick();
 					assert.equal(polling.scans.length, scans + 1);
-					assert.equal(runtime.notices.length, 0);
+					assert.equal(runtime.notices.length, cycle + 1);
 				}
 				assert.equal(polling.starts, 2);
 				const live = randomUUID();
@@ -996,7 +998,7 @@ describe("supervisor ask registration", () => {
 		}
 	});
 
-	it("consumes progress updates without parent notifications", async () => {
+	it("stores progress once without registering a blocking ask", async () => {
 		const sessionId = `session-${randomUUID()}`;
 		const runId = `run-${randomUUID()}`;
 		const tools = new Map<string, SupervisorTool>();
@@ -1006,7 +1008,7 @@ describe("supervisor ask registration", () => {
 		let requestFile = "";
 		const pi = makePi({ tools, onSend: (message) => {
 			attempts++;
-			assert.fail(`progress update should not be sent: ${message.content}`);
+			assert.match(message.content, /Subagent progress update/);
 		} });
 		const channel = createNativeSupervisorChannel(pi as never, state, { platform: "darwin" });
 		try {
@@ -1015,14 +1017,14 @@ describe("supervisor ask registration", () => {
 			requestFile = path.join(resolveSupervisorChannelDir(runId, "worker", 0), "requests", `${requestId}.json`);
 			const tool = tools.get(NATIVE_SUPERVISOR_TOOL_NAME)!;
 			await tool.execute("failed", { action: "pending" });
-			assert.equal(attempts, 0);
+			assert.equal(attempts, 1);
 			assert.equal(fs.existsSync(requestFile), false);
 			assert.equal(channel.pending.size, 0, "a progress update must not become a blocking ask");
 			await tool.execute("retry", { action: "pending" });
-			assert.equal(attempts, 0);
+			assert.equal(attempts, 1);
 			assert.equal(fs.existsSync(requestFile), false);
 			await tool.execute("after-acceptance", { action: "pending" });
-			assert.equal(attempts, 0);
+			assert.equal(attempts, 1);
 			assert.equal(channel.pending.size, 0);
 		} finally { channel.dispose(); }
 	});

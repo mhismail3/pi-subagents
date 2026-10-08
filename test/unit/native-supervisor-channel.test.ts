@@ -334,11 +334,11 @@ describe("native supervisor channel", () => {
 		}
 	});
 
-	it("does not inject progress updates into the parent session or wake a turn", () => {
+	it("stores and displays progress once without waking a parent turn", () => {
 		const currentSessionId = `session-${randomUUID()}`;
 		const progressRunId = `run-${randomUUID()}`;
 		const progressId = writeRequest({ sessionId: currentSessionId, runId: progressRunId, reason: "progress_update" });
-		const sent: Array<{ message: { details?: { id?: string } }; options?: { triggerTurn?: boolean } }> = [];
+		const sent: Array<{ message: { customType?: string; display?: boolean; details?: Record<string, unknown> }; options?: { triggerTurn?: boolean } }> = [];
 		const ctx = {
 			cwd: process.cwd(),
 			hasUI: false,
@@ -363,7 +363,21 @@ describe("native supervisor channel", () => {
 		channel.hasPendingRequests();
 		channel.dispose();
 
-		assert.equal(sent.length, 0);
+		assert.equal(sent.length, 1);
+		assert.equal(sent[0]?.message.customType, "subagent_supervisor_request");
+		assert.equal(sent[0]?.message.display, true);
+		assert.deepEqual(sent[0]?.options, { triggerTurn: false });
+		assert.deepEqual(sent[0]?.message.details, {
+			id: progressId,
+			requestId: progressId,
+			reason: "progress_update",
+			expectsReply: false,
+			runId: progressRunId,
+			agent: "worker",
+			childIndex: 0,
+			requestBody: "Need a decision",
+			replyHint: `${NATIVE_SUPERVISOR_TOOL_NAME}({ action: "reply", replyTo: "${progressId}", message: "..." })`,
+		});
 		assert.equal(channel.pending.has(progressId), false);
 		assert.equal(fs.existsSync(requestFile(progressRunId, progressId)), false);
 	});
@@ -1265,7 +1279,7 @@ describe("native supervisor channel", () => {
 		assert.equal(channel.hasPendingRequests(), false, "resolved, expired, and inactive requests are not barriers");
 		channel.dispose();
 
-		assert.deepEqual(sent.map((message) => message.details?.id), []);
+		assert.deepEqual(sent.map((message) => message.details?.id), [progressId]);
 		assert.equal(fs.existsSync(requestFile(resolvedRunId, resolvedId)), false);
 		assert.equal(fs.existsSync(requestFile(expiredRunId, expiredId)), false);
 		assert.equal(fs.existsSync(requestFile(inactiveRunId, inactiveId)), false);

@@ -893,8 +893,28 @@ export function createNativeSupervisorChannel(pi: ExtensionAPI, state: SubagentS
 			}
 			seenFiles.add(file);
 			if (!request.expectsReply) {
-				// Progress is already visible through child activity; do not inject a
-				// parent message or trigger a parent model turn.
+				try {
+					(deps.parentWake ?? pi).sendMessage({
+						customType: SUPERVISOR_REQUEST_MESSAGE_TYPE,
+						content: requestVisibleText(request),
+						display: true,
+						details: {
+							id: request.id,
+							requestId: request.id,
+							reason: request.reason,
+							expectsReply: request.expectsReply,
+							runId: request.runId,
+							agent: request.agent,
+							childIndex: request.childIndex,
+							...(request.childTarget ? { childTarget: request.childTarget } : {}),
+							...(request.interview !== undefined ? { interview: request.interview } : {}),
+							requestBody: request.message,
+							replyHint: supervisorReplyHint(request.id),
+						},
+					}, { triggerTurn: false });
+				} catch (error) {
+					console.error(`Failed to surface supervisor progress ${request.id}:`, error);
+				}
 				removeRequestFile(request.requestFile);
 				continue;
 			}
