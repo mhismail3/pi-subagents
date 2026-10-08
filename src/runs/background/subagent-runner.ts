@@ -788,6 +788,7 @@ export async function runSingleStepInner(
 				timedOut: timedOut ? true : undefined,
 				stopped: stopped ? true : undefined,
 				sessionFile: imported.sessionFile,
+				sessionOwnerId: imported.sessionOwnerId,
 				intercomTarget: imported.intercomTarget,
 				model: imported.model,
 				requestedModel: imported.requestedModel,

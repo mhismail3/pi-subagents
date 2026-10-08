@@ -949,6 +949,62 @@ describe("intercom result delivery cutover", { skip: !available ? "executor not 
 		}
 	});
 
+	it("chain-root attachment preserves the imported child's own session identity", async () => {
+		const sourceRunId = `resume-chain-owner-${Date.now()}`;
+		const sourceAsyncDir = path.join(ASYNC_DIR, sourceRunId);
+		const sourceResultPath = path.join(RESULTS_DIR, `${sourceRunId}.json`);
+		const childSessionFile = path.join(tempDir, "imported-chain-child.jsonl");
+		const childOwnerId = "imported-chain-child-owner";
+		const parentSessionId = "session-123";
+		try {
+			fs.mkdirSync(sourceAsyncDir, { recursive: true });
+			fs.mkdirSync(RESULTS_DIR, { recursive: true });
+			fs.writeFileSync(childSessionFile, "", "utf-8");
+			fs.writeFileSync(path.join(sourceAsyncDir, "status.json"), JSON.stringify({
+				runId: sourceRunId,
+				sessionId: "session-123",
+				mode: "single",
+				state: "complete",
+				startedAt: 100,
+				lastUpdate: 200,
+				cwd: tempDir,
+				steps: [{ agent: "worker", status: "complete", sessionFile: childSessionFile, sessionOwnerId: childOwnerId }],
+			}), "utf-8");
+			fs.writeFileSync(sourceResultPath, JSON.stringify({
+				id: sourceRunId,
+				sessionId: "session-123",
+				agent: "worker",
+				mode: "single",
+				success: true,
+				state: "complete",
+				summary: "imported root output",
+				results: [{ agent: "worker", output: "imported root output", success: true, sessionFile: childSessionFile, sessionOwnerId: childOwnerId }],
+			}), "utf-8");
+			const { executor } = makeExecutor({ agents: [makeAgent("worker"), makeAgent("reviewer")] });
+			const ctx = makeMinimalCtx(tempDir);
+			ctx.sessionManager.getSessionId = () => parentSessionId;
+
+			const attached = await executor.execute(
+				"resume-chain-owner",
+				{ action: "resume", id: sourceRunId, chain: [{ agent: "reviewer", task: "Review imported child: {previous}" }] },
+				new AbortController().signal,
+				undefined,
+				ctx,
+			);
+			assert.equal(attached.isError, undefined, attached.content[0]?.text ?? "attachment failed");
+			assert.ok(attached.details?.asyncId);
+			const attachedResultPath = path.join(RESULTS_DIR, `${attached.details.asyncId}.json`);
+			await waitForFile(attachedResultPath);
+			const attachedResult = JSON.parse(fs.readFileSync(attachedResultPath, "utf-8")) as { results?: Array<{ sessionFile?: string; sessionOwnerId?: string }> };
+			assert.equal(attachedResult.results?.[0]?.sessionFile, childSessionFile);
+			assert.equal(attachedResult.results?.[0]?.sessionOwnerId, childOwnerId);
+			assert.notEqual(attachedResult.results?.[0]?.sessionOwnerId, parentSessionId);
+		} finally {
+			fs.rmSync(sourceAsyncDir, { recursive: true, force: true });
+			fs.rmSync(sourceResultPath, { force: true });
+		}
+	});
+
 	it("resume action can attach a completed async result without reviving from a session", async () => {
 		const sourceRunId = `resume-chain-complete-root-${Date.now()}`;
 		const sourceAsyncDir = path.join(ASYNC_DIR, sourceRunId);
