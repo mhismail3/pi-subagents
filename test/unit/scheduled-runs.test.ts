@@ -550,8 +550,9 @@ describe("project schedule management", () => {
 		assert.match(text(await h.manager.handleToolCall({ action: "schedule.list" }, h.ctx)), new RegExp(`mission ${mission.id}`));
 		for (const [index, action] of ["schedule.run", "schedule.run-due"].entries()) {
 			if (index) h.clock.now += 3_600_000;
-			const pending = h.manager.handleToolCall({ action, id: "mission" }, h.ctx);
+			const pending = h.manager.handleToolCall({ action, id: "mission", launchToolCallId: `schedule-tool-${index}` }, h.ctx);
 			await flush();
+			assert.equal(h.launches[index]?.params.launchToolCallId, `schedule-tool-${index}`);
 			const launch = h.launches[index]!;
 			assert.equal(launch.params.missionId, mission.id);
 			assert.equal(Object.hasOwn(launch.params, "mission"), false, "mission:false conflicts with an explicit ID");
@@ -981,7 +982,7 @@ describe("recurring schedule execution", () => {
 		h.clock.now += 3_600_000;
 		h.timers.fireAll();
 		assert.equal(h.launches.length, 1);
-		assert.deepEqual(h.launches[0]?.params, { workflowScript: "return runs.run('main', { agent: 'worker', task: 'Maintain backlog' })", args: {}, async: true, context: "fresh", cwd: h.ctx.cwd, mission: false, scheduleOrigin: { id: "hourly", name: "workflow -> agent worker" }, lifecycleProvenance: { unavailable: "canonical-parent-unavailable" } });
+		assert.deepEqual(h.launches[0]?.params, { workflowScript: "return runs.run('main', { agent: 'worker', task: 'Maintain backlog' })", args: {}, async: true, context: "fresh", cwd: h.ctx.cwd, mission: false, scheduleOrigin: { id: "hourly", name: "workflow -> agent worker" }, launchToolCallId: null, lifecycleProvenance: { unavailable: "canonical-parent-unavailable" } });
 		h.launches[0]!.resolve({ content: [{ type: "text", text: "Async worker" }], details: { mode: "single", results: [], asyncId: "async-1", asyncDir: "/tmp/async-1" } });
 		await flush();
 		assert.deepEqual([...h.manager.observedCompletionRunIds()], ["async-1"]);

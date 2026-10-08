@@ -56,6 +56,8 @@ describe("provider child lifecycle launch publication", () => {
 			assert.equal(declaration.sessionFile, result.details.results[0]?.sessionFile);
 			assert.equal(declaration.sessionOwnerId, result.details.results[0]?.sessionOwnerId);
 			assert.equal(declaration.task, "declared task");
+			assert.equal(launchDeclaration?.launchToolCallId, "lifecycle-single");
+			assert.equal(declaration.launchToolCallId, "lifecycle-single");
 			assert.ok(launchDeclaration);
 		} finally { setChildSessionFactory(base); }
 
@@ -71,10 +73,31 @@ describe("provider child lifecycle launch publication", () => {
 		assert.equal(result.isError, undefined);
 		await waitForResult(result.details.asyncId!);
 		const declaration = retained(result.details.asyncId!);
+		assert.equal(declaration.launchToolCallId, "lifecycle-async");
 		const status = JSON.parse(fs.readFileSync(path.join(result.details.asyncDir!, "status.json"), "utf8"));
 		assert.equal(declaration.producerRunId, asyncStatusChildIdentity(status.steps[0], 0));
 		assert.equal(declaration.sessionFile, status.steps[0].sessionFile);
 		assert.equal(declaration.sessionOwnerId, status.steps[0].sessionOwnerId);
+	});
+
+	it("tool-invoked resume records its new call while automatic management revival has no tool id", async () => {
+		for (let index = 0; index < 3; index++) mockPi.onCall({ output: "resume done", sessionHeader: true });
+		const executor = makeExecutor();
+		const ctx = makeMinimalCtx(tempDir);
+		const original = await executor.execute("original-call", { agent: "echo", task: "original", async: true, acceptance: false }, signal(), undefined, ctx);
+		await waitForResult(original.details.asyncId!);
+		const originalDeclaration = retained(original.details.asyncId!);
+		assert.equal(originalDeclaration.launchToolCallId, "original-call");
+		for (const launchToolCallId of ["resume-call", null]) {
+			const resumed = await executor.execute("resume-call", { action: "resume", id: original.details.asyncId!, message: "continue", launchToolCallId }, signal(), undefined, ctx);
+			assert.equal(resumed.isError, undefined, resumed.content[0]?.text);
+			await waitForResult(resumed.details.asyncId!);
+			const declaration = retained(resumed.details.asyncId!);
+			if (launchToolCallId === null) assert.equal(Object.hasOwn(declaration, "launchToolCallId"), false, "automatic management revival has no tool execution");
+			else assert.equal(declaration.launchToolCallId, "resume-call");
+			assert.notEqual(declaration.providerRunId, originalDeclaration.providerRunId);
+		}
+		assert.deepEqual(retained(original.details.asyncId!), originalDeclaration);
 	});
 
 	it("workflow runs.run, runs.all and runs.lanes resolve their owned row edges to declarations", async () => {
@@ -94,6 +117,7 @@ describe("provider child lifecycle launch publication", () => {
 		const declarations = entries.map((step) => {
 			const declaration = retained(step.latestRunId!);
 			assert.deepEqual(declaration.workflowEdge, { workflowRunId, workflowKey: step.key });
+			assert.equal(declaration.launchToolCallId, "lifecycle-workflow");
 			assert.equal(declaration.sessionFile, step.sessionFile);
 			assert.equal(declaration.sessionOwnerId, step.sessionOwnerId);
 			return declaration;
@@ -116,6 +140,7 @@ describe("provider child lifecycle launch publication", () => {
 		await waitForResult(first.details.asyncId!);
 		const firstResult = JSON.parse(fs.readFileSync(path.join(DIRS.results, `${first.details.asyncId}.json`), "utf8"));
 		const original = retained(firstResult.workflow.value.runId);
+		assert.equal(original.launchToolCallId, "lifecycle-original");
 		const result = await executor.execute("lifecycle-resumes", { async: false, workflowScript: `
 			await runs.run("by-id", { resume: ${JSON.stringify(original.providerRunId)}, task: "by id", output: false });
 			return runs.all([{ key: "by-key", resume: { workflowRunId: ${JSON.stringify(first.details.asyncId)}, key: "original", latest: true }, task: "by key", output: false }]);
@@ -128,6 +153,7 @@ describe("provider child lifecycle launch publication", () => {
 			assert.equal(declaration.sessionFile, original.sessionFile);
 			assert.equal(declaration.sessionOwnerId, original.sessionOwnerId);
 			assert.notEqual(declaration.providerRunId, original.providerRunId);
+			assert.equal(declaration.launchToolCallId, "lifecycle-resumes");
 			assert.deepEqual(declaration.workflowEdge, { workflowRunId, workflowKey: step.key });
 		}
 		assert.deepEqual(retained(original.providerRunId), original, "resume leaves original declaration untouched");
@@ -142,8 +168,10 @@ describe("provider child lifecycle launch publication", () => {
 			assert.equal(result.isError, undefined, result.content[0]?.text);
 			const entries = Object.values(result.details.workflow!.receipt!.entries);
 			assert.equal(entries.length, 2);
+			assert.equal(new Set(entries.map((entry) => entry.latestRunId)).size, 2, "siblings have distinct child runs");
 			for (const entry of entries) {
 				const declaration = retained(entry.latestRunId!);
+				assert.equal(declaration.launchToolCallId, "lifecycle-structured");
 				assert.equal(declaration.sessionFile, entry.sessionFile);
 				assert.equal(declaration.sessionOwnerId, entry.sessionOwnerId);
 			}
@@ -172,6 +200,7 @@ describe("provider child lifecycle launch publication", () => {
 		const declaration = retained(result.details.runId!);
 		assert.equal(declaration.sessionFile, result.details.results[0]?.sessionFile);
 		assert.equal(declaration.sessionOwnerId, result.details.results[0]?.sessionOwnerId);
+		assert.equal(declaration.launchToolCallId, "lifecycle-fork");
 		assert.equal(JSON.parse(fs.readFileSync(declaration.sessionFile!, "utf8").split("\n")[0]!).parentSession, parentFile);
 	});
 
@@ -189,7 +218,7 @@ describe("provider child lifecycle launch publication", () => {
 						const ctx = makeMinimalCtx(tempDir);
 						ctx.sessionManager.getSessionId = () => session.sessionId;
 						const executor = makeExecutor([makeAgent("echo")], {}, false, undefined, true, new Map(), undefined, undefined, undefined, undefined, launch.runtime);
-						const result = await executor.execute("lifecycle-nested", { agent: "echo", task: "nested", async: false, acceptance: false }, signal(), undefined, ctx);
+						const result = await executor.executeDelegated("codemode-nested-execute", { agent: "echo", task: "nested", async: false, acceptance: false }, signal(), undefined, ctx);
 						assert.equal(result.isError, undefined, result.content[0]?.text);
 						const owner = path.join(nestedRunScope(launch.runtime.nestedRoute!.rootRunId).asyncDirRoot, result.details.runId!);
 						nestedDeclaration = readChildLifecycleDeclaration(owner, "foreground-index:0");
@@ -209,6 +238,8 @@ describe("provider child lifecycle launch publication", () => {
 			assert.equal(result.isError, undefined, result.content[0]?.text);
 			assert.equal(nestedDeclaration?.readiness, "header-ready");
 			assert.equal(nestedDeclaration?.parentSessionIdentity, immediateParent);
+			assert.equal(nestedDeclaration?.launchToolCallId, "codemode-nested-execute");
+			assert.equal(retained(result.details.runId!).launchToolCallId, "lifecycle-parent");
 			assert.notEqual(nestedDeclaration?.parentSessionIdentity, "session-123");
 		} finally { setChildSessionFactory(base); }
 	});

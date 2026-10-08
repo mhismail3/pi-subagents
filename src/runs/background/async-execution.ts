@@ -195,6 +195,7 @@ interface AsyncExecutionContext {
 export const DEFAULT_ASYNC_TIMEOUT_MS = 30 * 60 * 1000;
 
 interface AsyncChainParams {
+	launchToolCallId?: string;
 	chain: ChainStep[];
 	task?: string;
 	/** Raw caller-facing goal used only by the started event. */
@@ -262,6 +263,7 @@ interface AsyncChainParams {
 }
 
 interface AsyncSingleParams {
+	launchToolCallId?: string;
 	agent: string;
 	task?: string;
 	/** Raw caller-facing goal used only by the started event. */
@@ -1580,6 +1582,7 @@ export function executeAsyncChain(
 				globalConcurrencyLimit: params.globalConcurrencyLimit,
 				runFanoutBudget,
 				workflowGraph,
+				...(params.launchToolCallId !== undefined ? { launchToolCallId: params.launchToolCallId } : {}),
 				...(params.parentWorkflowRunId ? { parentWorkflowRunId: params.parentWorkflowRunId } : {}),
 				...(params.workflowKey ? { workflowKey: params.workflowKey } : {}),
 				nestedRoute: nestedRoute ?? inheritedNestedRoute,
@@ -2219,6 +2222,7 @@ export function executeAsyncSingle(
 				launchContractDigest,
 				launchResolvedExtensions,
 				runFanoutBudget,
+				...(params.launchToolCallId !== undefined ? { launchToolCallId: params.launchToolCallId } : {}),
 				...(params.parentWorkflowRunId ? { parentWorkflowRunId: params.parentWorkflowRunId } : {}),
 				...(params.workflowKey ? { workflowKey: params.workflowKey } : {}),
 				...(lane ? { lane } : {}),

@@ -368,6 +368,8 @@ export interface SubagentParamsLike {
 	scheduleOrigin?: ScheduleOrigin;
 	/** Internal scheduler evidence; unavailable never removes the runtime session identity. */
 	lifecycleProvenance?: { parentSessionIdentity: string } | { unavailable: "canonical-parent-unavailable" };
+	/** Internal causing tool id; null explicitly identifies a launch without a tool call. */
+	launchToolCallId?: string | null;
 	workflowChildAsyncId?: string;
 	workflowAwaitAsync?: boolean;
 	/** Internal async-workflow bridge: keep the live VM await pending across supervisor detachment. */
@@ -2102,6 +2104,7 @@ async function resumeAsyncRun(input: {
 		const normalized = normalizeSkillInput(input.params.skill);
 		const parentModel = input.parentModel;
 		const result = executeAsyncChain(runId, compactOptional<Parameters<typeof executeAsyncChain>[1]>({
+			launchToolCallId: input.params.launchToolCallId ?? undefined,
 			chain,
 			task: workflowTask,
 			goal,
@@ -2236,6 +2239,7 @@ async function resumeAsyncRun(input: {
 	const parentModel = input.parentModel;
 	const revivalAsyncDir = path.join(DIRS.async, runId);
 	const result = await executeAsyncSingle(runId, compactOptional<Parameters<typeof executeAsyncSingle>[1]>({
+		launchToolCallId: input.params.launchToolCallId ?? undefined,
 		agent: target.agent,
 		task: buildRevivedAsyncTask(target as Parameters<typeof buildRevivedAsyncTask>[0], effectiveFollowUp),
 		goal: effectiveFollowUp,
@@ -3584,6 +3588,7 @@ async function runAsyncPath(data: ExecutionContextData, deps: ExecutorDeps): Pro
 		const launchRuleError = applyWatchdogLaunchRules({ cwd: effectiveCwd, agent: a.name, model: modelOverride ?? (parentModel && `${parentModel.provider}/${parentModel.id}`), warn: (violation) => deps.watchdog?.displayRuleWarning(violation) });
 		if (launchRuleError) return toExecutionErrorResult(params, new Error(launchRuleError), data.contextPolicy.contextSummary);
 		const asyncResult = await executeAsyncSingle(id, compactOptional<Parameters<typeof executeAsyncSingle>[1]>({
+			launchToolCallId: params.launchToolCallId ?? undefined,
 			agent: params.agent!,
 			task: shouldForkAgent(contextPolicy, params.agent!) ? wrapForkTask(params.task ?? "") : (params.task ?? ""),
 			goal: params.task ?? "",
@@ -4309,6 +4314,7 @@ async function runSinglePath(data: ExecutionContextData, deps: ExecutorDeps): Pr
 			intercomEvents: deps.pi.events,
 			runId,
 			lifecycleOwnerDirectory: path.join(deps.childRuntime?.nestedRoute ? nestedRunScope(deps.childRuntime.nestedRoute.rootRunId).asyncDirRoot : DIRS.async, runId),
+			launchToolCallId: params.launchToolCallId ?? undefined,
 			...(params.workflowParentRunId && params.workflowKey ? { workflowEdge: { workflowRunId: params.workflowParentRunId, workflowKey: params.workflowKey } } : {}),
 			sessionDir: sessionDirForIndex(0),
 			sessionFile: sessionFileForTask(params.agent!, 0, modelOverride, modelOverrideFromParent, modelOrigin),
@@ -5065,6 +5071,7 @@ export function prepareWorkflowLaunchParams(
 			message: typeof childParams.task === "string" ? childParams.task.trim() : "",
 			workflowParentRunId: parentWorkflowRunId,
 			workflowKey,
+			...(workflowDefaults.launchToolCallId !== undefined ? { launchToolCallId: workflowDefaults.launchToolCallId } : {}),
 			...(workflowDefaults.lifecycleProvenance ? { lifecycleProvenance: workflowDefaults.lifecycleProvenance } : {}),
 			...(options.outputClaimPath ? { workflowOutputClaimPath: options.outputClaimPath } : {}),
 			...(lane ? { lane } : {}),
@@ -5090,6 +5097,7 @@ export function prepareWorkflowLaunchParams(
 		...workflowDefaults,
 		...(options.externalAsyncRequired === true && asyncOmitted ? { async: true } : {}),
 		...childParams,
+		...(workflowDefaults.launchToolCallId !== undefined ? { launchToolCallId: workflowDefaults.launchToolCallId } : {}),
 		...(workflowDefaults.lifecycleProvenance ? { lifecycleProvenance: workflowDefaults.lifecycleProvenance } : {}),
 		...(control !== undefined ? { control } : {}),
 		...(asyncOmitted ? { workflowAwaitAsync: true } : {}),
@@ -5371,7 +5379,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 		deps.state.lastForegroundControlId ??= null;
 		const normalizedGate = normalizeGateParams(params);
 		if (!normalizedGate.ok) return buildRequestedModeError(params, normalizedGate.error);
-		let requestParams = normalizedGate.params;
+		let requestParams: SubagentParamsLike = { ...normalizedGate.params, launchToolCallId: params.launchToolCallId === undefined ? _id : params.launchToolCallId };
 		const capacityOverrideError = validateWorkflowCapacityOverrides(requestParams);
 		if (capacityOverrideError) return buildRequestedModeError(requestParams, capacityOverrideError);
 		let workflowPreflight: import("../../shared/types.ts").WorkflowPreflight | undefined;
@@ -6875,6 +6883,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 						async: false,
 						artifacts: false,
 						outputSchema,
+						launchToolCallId: requestParams.launchToolCallId,
 						toolBudget: { hard: 1, block: ["write", "edit", "bash"] },
 					}, proposalSignal, undefined, ctx, true),
 				});
@@ -7808,7 +7817,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 					guidance,
 					signal,
 				});
-				const redoParams = promptAuditRedoParams(audit.rerun.params, rewrittenTask);
+				const redoParams = { ...promptAuditRedoParams(audit.rerun.params, rewrittenTask), launchToolCallId: null };
 				const previousForegroundId = deps.state.lastForegroundControlId;
 				const launch = execute(randomUUID(), redoParams, signal, undefined, ctx, true);
 				const newRunId = deps.state.lastForegroundControlId && deps.state.lastForegroundControlId !== previousForegroundId

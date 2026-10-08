@@ -106,6 +106,7 @@ import {
 } from "../../watchdog/child-status.ts";
 import { buildInProcessChildLaunch, createReportedChildSessionInput } from "../shared/child-launch.ts";
 import { createLifecycleChildSession } from "../shared/child-lifecycle-launch.ts";
+import { CHILD_LIFECYCLE_CONTRACT_VERSION } from "../shared/child-lifecycle-declaration.ts";
 import { childSessionFactory, childSessionHasQueuedMessages, projectChildSessionEventForJson, type ChildSession, type ChildSessionEvent } from "../shared/child-session.ts";
 import { reconcileAttemptUsage } from "../shared/usage-reconciliation.ts";
 
@@ -393,10 +394,11 @@ async function runSingleAttempt(
 		...(options.parentSessionId && options.sessionFile ? { lifecycle: {
 			ownerDirectory: options.lifecycleOwnerDirectory ?? path.join(DIRS.async, options.runId),
 			declaration: {
-				contractVersion: 1,
+				contractVersion: CHILD_LIFECYCLE_CONTRACT_VERSION,
 				providerRunId: options.runId,
 				producerRunId: `foreground-index:${options.index ?? 0}`,
 				parentSessionIdentity: options.parentSessionId,
+				...(options.launchToolCallId !== undefined ? { launchToolCallId: options.launchToolCallId } : {}),
 				...(options.workflowEdge ? { workflowEdge: options.workflowEdge } : {}),
 				sessionOwnerId: options.sessionOwnerId ?? options.runId,
 				sessionFile: path.resolve(options.sessionFile),

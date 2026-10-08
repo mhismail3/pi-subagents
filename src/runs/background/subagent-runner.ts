@@ -170,6 +170,7 @@ const INTERCOM_DETACH_RECEIPT = "Detached for intercom coordination before task 
 process.env[SUBAGENT_CHILD_ENV] = "1";
 
 export interface SubagentRunConfig {
+	launchToolCallId?: string;
 	id: string;
 	steps: RunnerStep[];
 	resultPath: string;
@@ -659,6 +660,7 @@ async function readGitFingerprint(cwd: string, signal: AbortSignal, onError: (er
 
 /** Context for running a single step */
 interface SingleStepContext {
+	launchToolCallId?: string;
 	lifecycleOwnerDirectory?: string;
 	producerRunId?: string;
 	workflowEdge?: { workflowRunId: string; workflowKey: string };
@@ -3758,6 +3760,7 @@ export async function runSubagent(
 					flatIndex: fi, flatStepCount: Math.max(statusPayload.steps.length, 1),
 					outputFile: path.join(asyncDir, `output-${fi}.log`),
 					lifecycleOwnerDirectory: asyncDir,
+					launchToolCallId: config.launchToolCallId,
 					producerRunId: asyncStatusChildIdentity(requiredStatusStep(statusPayload, fi), fi),
 					...(config.parentWorkflowRunId && config.workflowKey ? { workflowEdge: { workflowRunId: config.parentWorkflowRunId, workflowKey: config.workflowKey } } : {}),
 					projectTrusted: config.projectTrusted,
@@ -4178,6 +4181,7 @@ export async function runSubagent(
 							projectTrusted: config.projectTrusted,
 							outputFile: path.join(asyncDir, `output-${fi}.log`),
 							lifecycleOwnerDirectory: asyncDir,
+							launchToolCallId: config.launchToolCallId,
 							producerRunId: asyncStatusChildIdentity(requiredStatusStep(statusPayload, fi), fi),
 							...(config.parentWorkflowRunId && config.workflowKey ? { workflowEdge: { workflowRunId: config.parentWorkflowRunId, workflowKey: config.workflowKey } } : {}),
 							piPackageRoot: config.piPackageRoot,
@@ -4573,6 +4577,7 @@ export async function runSubagent(
 				flatIndex, flatStepCount: Math.max(statusPayload.steps.length, 1),
 				outputFile: path.join(asyncDir, `output-${flatIndex}.log`),
 				lifecycleOwnerDirectory: asyncDir,
+				launchToolCallId: config.launchToolCallId,
 				producerRunId: asyncStatusChildIdentity(requiredStatusStep(statusPayload, flatIndex), flatIndex),
 				...(config.parentWorkflowRunId && config.workflowKey ? { workflowEdge: { workflowRunId: config.parentWorkflowRunId, workflowKey: config.workflowKey } } : {}),
 				piPackageRoot: config.piPackageRoot,

@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { createHash } from "node:crypto";
 
-export const CHILD_LIFECYCLE_CONTRACT_VERSION = 1 as const;
+export const CHILD_LIFECYCLE_CONTRACT_VERSION = 2 as const;
 export type ChildLifecycleState = "queued" | "running" | "waiting" | "paused" | "interrupted" | "stopped" | "failed" | "completed";
 export type ChildLifecycleReadiness = "declared" | "header-ready" | "terminal-without-session";
 
@@ -12,6 +12,9 @@ export interface ChildLifecycleDeclaration {
 	providerRunId: string;
 	producerRunId: string;
 	parentSessionIdentity: string;
+	/** Exact causing tool execution id for direct, parallel, chain, workflow and nested launches (including tool-invoked resume).
+	 * Absent only for no-tool launches: scheduler firing or automatic management revival. */
+	launchToolCallId?: string;
 	workflowEdge?: { workflowRunId: string; workflowKey: string };
 	sessionOwnerId: string;
 	sessionFile?: string;
@@ -44,6 +47,7 @@ function isDeclaration(value: unknown, producerRunId?: string): value is ChildLi
 		&& typeof item.producerRunId === "string" && ID_PATTERN.test(item.producerRunId)
 		&& (!producerRunId || item.producerRunId === producerRunId)
 		&& typeof item.parentSessionIdentity === "string" && item.parentSessionIdentity.length > 0
+		&& (item.launchToolCallId === undefined || (typeof item.launchToolCallId === "string" && item.launchToolCallId.length > 0))
 		&& (item.workflowEdge === undefined || (typeof item.workflowEdge === "object" && item.workflowEdge !== null
 			&& typeof (item.workflowEdge as Record<string, unknown>).workflowRunId === "string" && Boolean((item.workflowEdge as Record<string, unknown>).workflowRunId)
 			&& typeof (item.workflowEdge as Record<string, unknown>).workflowKey === "string" && Boolean((item.workflowEdge as Record<string, unknown>).workflowKey)))
@@ -68,7 +72,7 @@ function readPath(file: string, producerRunId?: string): ChildLifecycleDeclarati
 }
 
 function immutableIdentity(value: ChildLifecycleDeclaration): string {
-	return JSON.stringify([value.contractVersion, value.providerRunId, value.producerRunId, value.parentSessionIdentity, value.workflowEdge?.workflowRunId, value.workflowEdge?.workflowKey, value.sessionOwnerId, value.sessionFile, value.task]);
+	return JSON.stringify([value.contractVersion, value.providerRunId, value.producerRunId, value.parentSessionIdentity, value.launchToolCallId, value.workflowEdge?.workflowRunId, value.workflowEdge?.workflowKey, value.sessionOwnerId, value.sessionFile, value.task]);
 }
 
 /** Persist/update the declaration inside its lifecycle owner's durable run directory. */

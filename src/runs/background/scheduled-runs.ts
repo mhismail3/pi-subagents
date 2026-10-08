@@ -633,7 +633,7 @@ export class ScheduledRunManager {
 				case "schedule.pause": return this.pause(params, true);
 				case "schedule.resume": return this.pause(params, false);
 				case "schedule.run": return await this.runManual(params);
-				case "schedule.run-due": return await this.runDue();
+				case "schedule.run-due": return await this.runDue(params);
 				case "schedule.delete": return this.remove(params);
 				default: return textResult(`Unknown schedule action: ${params.action}`, undefined, undefined, true);
 			}
@@ -788,7 +788,7 @@ export class ScheduledRunManager {
 		}
 		if (params.quiet !== undefined && typeof params.quiet !== "boolean") return textResult("quiet must be a boolean.", undefined, undefined, true);
 		const manualTrigger = schedule.trigger;
-		const run = await this.launch(store, schedule, this.now(), "manual", false, params.quiet === true);
+		const run = await this.launch(store, schedule, this.now(), "manual", false, params.quiet === true, params.launchToolCallId);
 		const updated = store.get(schedule.id);
 		if (run.state === "running") {
 			const now = this.now();
@@ -807,7 +807,7 @@ export class ScheduledRunManager {
 		return textResult(`Manual schedule run ${run.id}: ${run.state}${run.asyncId ? ` (async ${run.asyncId})` : ""}.`, [store.get(schedule.id)], [run], run.state === "failed_launch");
 	}
 
-	private async runDue(): Promise<AgentToolResult<Details>> {
+	private async runDue(params: SubagentParamsLike): Promise<AgentToolResult<Details>> {
 		const store = this.requireStore();
 		const context = this.requireContext(store);
 		const due = store.list().filter((schedule) => scheduleBelongsToSession(schedule, context) && !schedule.paused && nextRunAt(schedule) !== undefined && nextRunAt(schedule)! <= this.now());
@@ -815,7 +815,7 @@ export class ScheduledRunManager {
 		for (const schedule of due) {
 			const planned = duePlannedAt(schedule, this.now())!;
 			if (!schedule.activeRunId && schedule.catchUp === "none" && planned < this.now()) runs.push(this.recordMissed(store, schedule, planned, "run-due"));
-			else runs.push(await this.launch(store, schedule, planned, "run-due", true));
+			else runs.push(await this.launch(store, schedule, planned, "run-due", true, undefined, params.launchToolCallId));
 		}
 		return textResult(runs.length ? `Processed ${runs.length} due schedule(s).` : "No schedules are due.", store.list(), runs);
 	}
@@ -949,7 +949,7 @@ export class ScheduledRunManager {
 		await this.launch(store, schedule, planned, "timer", true);
 	}
 
-	private async launch(store: ScheduleStore, schedule: ScheduleRecord, planned: number, dueReason: ScheduleRunRecord["dueReason"], advance: boolean, quiet?: boolean): Promise<ScheduleRunRecord> {
+	private async launch(store: ScheduleStore, schedule: ScheduleRecord, planned: number, dueReason: ScheduleRunRecord["dueReason"], advance: boolean, quiet?: boolean, launchToolCallId?: string | null): Promise<ScheduleRunRecord> {
 		const now = this.now();
 		const nextRunAtBeforeClaim = schedule.trigger.nextRunAt;
 		const nextLocalDateBeforeClaim = schedule.trigger.kind === "calendar" ? schedule.trigger.nextLocalDate : undefined;
@@ -1037,6 +1037,7 @@ export class ScheduledRunManager {
 			const parent = canonicalScheduleParent(context);
 			const params = bindScheduledWorkflowStart({
 				...executionParams(schedule, dueReason === "manual" ? quiet === true : schedule.quiet === true),
+				launchToolCallId: launchToolCallId ?? null, // Timer firing has no causing tool execution.
 				lifecycleProvenance: parent ? { parentSessionIdentity: parent.identity } : { unavailable: "canonical-parent-unavailable" },
 			}, (workflowRunId) => {
 				run.launchReceipt = {

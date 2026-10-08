@@ -90,9 +90,10 @@ describe("scheduled workflow durable launch receipt", () => {
 					const child = declarations[0]!;
 					assert.equal(child.workflowEdge?.workflowRunId, recovered.launchReceipt!.providerRunId);
 					assert.equal(child.parentSessionIdentity, "session-123");
+					assert.equal(Object.hasOwn(child, "launchToolCallId"), false, "scheduler timer launch has no causing tool call");
 					assert.equal(child.readiness, "header-ready");
 					assert.equal(JSON.parse(fs.readFileSync(child.sessionFile!, "utf8").split("\n")[0]!).type, "session");
-					assert.deepEqual(recovered.launchReceipt, { contractVersion: 1, scheduleId: "timer", providerRunId: launched.asyncId, producerRunId: launched.asyncId, available: true, parentSessionIdentity: "session-123", parentSessionFile: parentFile });
+					assert.deepEqual(recovered.launchReceipt, { contractVersion: 2, scheduleId: "timer", providerRunId: launched.asyncId, producerRunId: launched.asyncId, available: true, parentSessionIdentity: "session-123", parentSessionFile: parentFile });
 				} else {
 					assert.equal(recovered.launchReceipt?.available, false);
 					assert.equal(recovered.launchReceipt && "reason" in recovered.launchReceipt ? recovered.launchReceipt.reason : undefined, "canonical-parent-unavailable");

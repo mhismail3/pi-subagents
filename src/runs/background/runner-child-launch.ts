@@ -7,12 +7,14 @@ import type { RunnerSubagentStep } from "../shared/parallel-utils.ts";
 import { formatAcceptancePrompt } from "../shared/acceptance.ts";
 import { isAgentContract } from "../shared/agent-contract.ts";
 import { asyncStatusChildIdentity } from "../shared/child-identity.ts";
+import { CHILD_LIFECYCLE_CONTRACT_VERSION } from "../shared/child-lifecycle-declaration.ts";
 
 export interface RunnerChildLaunchContext {
 	cwd: string;
 	id: string;
 	flatIndex: number;
 	lifecycleOwnerDirectory?: string;
+	launchToolCallId?: string;
 	producerRunId?: string;
 	workflowEdge?: { workflowRunId: string; workflowKey: string };
 	artifactsDir?: string;
@@ -50,10 +52,11 @@ export function buildRunnerChildLaunch(step: RunnerSubagentStep, ctx: RunnerChil
 		...(ctx.lifecycleOwnerDirectory && step.parentSessionId && step.sessionFile ? { lifecycle: {
 			ownerDirectory: ctx.lifecycleOwnerDirectory,
 			declaration: {
-				contractVersion: 1,
+				contractVersion: CHILD_LIFECYCLE_CONTRACT_VERSION,
 				providerRunId: ctx.id,
 				producerRunId: ctx.producerRunId ?? asyncStatusChildIdentity({ agent: step.agent, status: "running" }, ctx.flatIndex),
 				parentSessionIdentity: step.parentSessionId,
+				...(ctx.launchToolCallId !== undefined ? { launchToolCallId: ctx.launchToolCallId } : {}),
 				...(ctx.workflowEdge ? { workflowEdge: ctx.workflowEdge } : {}),
 				sessionOwnerId: step.sessionOwnerId ?? ctx.id,
 				sessionFile: path.resolve(step.sessionFile),

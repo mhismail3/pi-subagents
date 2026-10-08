@@ -19,6 +19,7 @@ function declaration(producerRunId: string): ChildLifecycleDeclaration {
 		providerRunId: "provider-run",
 		producerRunId,
 		parentSessionIdentity: "parent-session",
+		launchToolCallId: "launch-tool-call",
 		sessionOwnerId: "session-owner",
 		sessionFile: `/sessions/${producerRunId}.jsonl`,
 		task: `task ${producerRunId}`,
@@ -68,8 +69,11 @@ it("rejects malformed declarations and conflicting producer identity", () => {
 		const valid = declaration("producer-a");
 		writeChildLifecycleDeclaration(ownerDirectory, valid);
 		assert.throws(() => writeChildLifecycleDeclaration(ownerDirectory, { ...valid, providerRunId: "foreign" }), /conflict/i);
+		assert.throws(() => writeChildLifecycleDeclaration(ownerDirectory, { ...valid, launchToolCallId: "foreign-call" }), /conflict/i);
+		assert.throws(() => writeChildLifecycleDeclaration(ownerDirectory, { ...valid, launchToolCallId: "" }), /Invalid/);
+		assert.throws(() => writeChildLifecycleDeclaration(ownerDirectory, { ...valid, contractVersion: 1 } as unknown as ChildLifecycleDeclaration), /Invalid/);
 		const recordPath = path.join(ownerDirectory, "child-lifecycle", `${createHash("sha256").update("producer-a").digest("hex")}.json`);
-		fs.writeFileSync(recordPath, JSON.stringify({ ...valid, contractVersion: 999 }));
+		fs.writeFileSync(recordPath, JSON.stringify({ ...valid, contractVersion: 1 }));
 		assert.equal(readChildLifecycleDeclaration(ownerDirectory, "producer-a"), undefined);
 	} finally {
 		fs.rmSync(ownerDirectory, { recursive: true, force: true });
