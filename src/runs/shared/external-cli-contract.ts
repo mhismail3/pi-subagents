@@ -94,6 +94,7 @@ export function resolveExternalCliRunnerStatus(input: {
 	const unsupported = cursor ? PROMPT_FILE_UNSUPPORTED : UNSUPPORTED;
 	return {
 		type: "external-cli",
+		piTranscript: { available: false, reason: "external-runner" },
 		command: input.command,
 		args: input.args ?? [],
 		promptDelivery: cursor ? "prompt-file" : input.promptDelivery ?? "stdin",
@@ -123,7 +124,7 @@ export function resolveExternalCliRunnerStatus(input: {
 export function normalizeExternalCliRunnerStatus(value: unknown): ExternalCliRunnerStatus | undefined {
 	if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
 	const input = value as Record<string, unknown>;
-	if (input.type !== "external-cli" || typeof input.command !== "string" || !input.command.trim()) return undefined;
+	if (input.type !== "external-cli" || typeof input.command !== "string" || !input.command.trim() || !input.piTranscript || typeof input.piTranscript !== "object" || (input.piTranscript as Record<string, unknown>).available !== false || (input.piTranscript as Record<string, unknown>).reason !== "external-runner") return undefined;
 	const args = Array.isArray(input.args) && input.args.every((arg) => typeof arg === "string")
 		? input.args
 		: undefined;
@@ -137,6 +138,7 @@ export function normalizeExternalCliRunnerStatus(value: unknown): ExternalCliRun
 	if (adapterId === "grok-build") {
 		return {
 			type: "external-cli",
+			piTranscript: { available: false, reason: "external-runner" },
 			command: input.command,
 			...(machine ? { machine } : {}),
 			args: args ?? [],
@@ -159,6 +161,7 @@ export function externalCliReceiptMetadata(input: {
 	const { runner } = input;
 	const machine: ExternalCliMachineStatus | undefined = input.externalProcess?.machine ?? runner.machine;
 	return {
+		piTranscript: { available: false, reason: "external-runner" },
 		adapter: { ...runner.adapter },
 		capabilities: { ...runner.capabilities },
 		...(machine ? { machine: { ...machine, ...(machine.remoteGit ? { remoteGit: { ...machine.remoteGit } } : {}) } } : {}),

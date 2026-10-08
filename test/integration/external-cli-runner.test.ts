@@ -7,6 +7,7 @@ import { afterEach, describe, it } from "node:test";
 import { resultFilesForSession } from "../../src/runs/background/result-files.ts";
 import { enqueueChainAppendRequest } from "../../src/runs/background/chain-append.ts";
 import { deliverStopRequest } from "../../src/runs/background/control-channel.ts";
+import { normalizeExternalCliRunnerStatus } from "../../src/runs/shared/external-cli-contract.ts";
 import { type AsyncStatus, TEMP_ROOT_DIR } from "../../src/shared/types.ts";
 import { writeNodeCommand } from "../support/node-command.ts";
 
@@ -503,6 +504,8 @@ describe("external CLI async lifecycle", () => {
 		const status = JSON.parse(fs.readFileSync(path.join(asyncDir, "status.json"), "utf-8"));
 		assert.equal(status.state, "complete");
 		assert.equal(status.steps[0].runner.type, "external-cli");
+		assert.deepEqual(status.steps[0].runner.piTranscript, { available: false, reason: "external-runner" });
+		assert.equal(normalizeExternalCliRunnerStatus({ ...status.steps[0].runner, piTranscript: undefined }), undefined, "a runner without the explicit no-transcript declaration is not trusted");
 		assert.equal(status.steps[0].externalProcess.exitCode, 0);
 		assert.ok(fs.existsSync(status.steps[0].externalProcess.stdoutPath));
 		assert.ok(fs.existsSync(status.steps[0].externalProcess.stderrPath));

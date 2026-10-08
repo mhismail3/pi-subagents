@@ -139,8 +139,9 @@ function parseExternalCliReceiptMetadata(value: unknown, key: string, source: st
 	const label = `Invalid workflow receipt '${source}': entry '${key}' externalAdapter`;
 	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be an object.`);
 	const metadata = value as Record<string, unknown>;
-	const unknownMetadata = Object.keys(metadata).filter((field) => !["adapter", "capabilities", "machine", "safety", "outputArtifacts", "handoff", "supervisor", "nonResumableReason"].includes(field));
+	const unknownMetadata = Object.keys(metadata).filter((field) => !["piTranscript", "adapter", "capabilities", "machine", "safety", "outputArtifacts", "handoff", "supervisor", "nonResumableReason"].includes(field));
 	if (unknownMetadata.length > 0) throw new Error(`${label} has unsupported fields: ${unknownMetadata.join(", ")}.`);
+	if (!metadata.piTranscript || typeof metadata.piTranscript !== "object" || Array.isArray(metadata.piTranscript) || Object.keys(metadata.piTranscript as Record<string, unknown>).length !== 2 || (metadata.piTranscript as Record<string, unknown>).available !== false || (metadata.piTranscript as Record<string, unknown>).reason !== "external-runner") throw new Error(`${label}.piTranscript must explicitly declare the external runner has no Pi transcript.`);
 	const adapter = metadata.adapter;
 	if (!adapter || typeof adapter !== "object" || Array.isArray(adapter)) throw new Error(`${label}.adapter must be an object.`);
 	const adapterRecord = adapter as Record<string, unknown>;

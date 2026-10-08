@@ -2,6 +2,15 @@
 
 This fork is based on upstream `v0.76.1`. These changes have not yet been proposed upstream.
 
+## External CLI transcript capability declaration
+
+- **Purpose:** make external CLI runners explicitly state that they do not own a Pi transcript. The declaration is present in runner status and workflow receipt metadata; external artifact paths remain artifacts, never Pi transcript references.
+- **Maintainer source:** task #573 / approved #554 design, provider-owned external-runner portion.
+- **Tests:** `test/integration/external-cli-runner.test.ts` executes the real external runner and asserts the no-transcript declaration. Its negative control removes that declaration and proves the runner normalizer rejects the record.
+- **Upstream status:** not yet proposed.
+- **Artifact:** `artifacts/pi-subagents-0.76.1-tron.4.tgz`; SHA-256 is recorded in the lane 573 summary.
+- **Drop condition:** remove when upstream status and receipt contracts explicitly represent external runners as having no Pi transcript; retain the regression test as appropriate.
+
 ## Early fork admission and pre-spawn cleanup
 
 - **Purpose:** reject a dirty managed worktree before preparing a fork session, and remove only the fork created by the current launch if the source becomes dirty during fork creation and worktree admission rejects the launch. Cleanup is owned by the fork-context resolver; unrelated or handed-off sessions are not targeted.

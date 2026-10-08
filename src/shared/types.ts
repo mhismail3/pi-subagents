@@ -1816,6 +1816,7 @@ export interface ExternalCliCapabilities {
 }
 
 export interface ExternalCliReceiptMetadata {
+	piTranscript: { available: false; reason: "external-runner" };
 	adapter: { id: "external-cli" | "codex-exec" | "codex-exec-writer" | "claude-code" | "claude-code-writer" | "cursor-agent" | "cursor-agent-writer" | "grok-build"; version: 1; executionMode: "one-shot-stdin" | "one-shot-prompt-file" };
 	capabilities: ExternalCliCapabilities;
 	machine?: ExternalCliMachineStatus;
@@ -1835,6 +1836,7 @@ export interface ExternalCliReceiptMetadata {
 
 export interface ExternalCliRunnerStatus {
 	type: "external-cli";
+	piTranscript: { available: false; reason: "external-runner" };
 	command: string;
 	args: string[];
 	promptDelivery: "stdin" | "prompt-file";
