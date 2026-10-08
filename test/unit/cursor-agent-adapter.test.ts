@@ -195,7 +195,7 @@ describe("Cursor Agent adapter", () => {
 		assert.deepEqual(fs.readdirSync(promptDirectory), []);
 	});
 
-	it("publishes strict read and writer metadata and loads legacy Grok status", () => {
+	it("publishes strict read and writer metadata and loads declared Grok status", () => {
 		const read = externalCliReceiptMetadata({ runner: resolveExternalCliRunnerStatus({ adapter: "cursor-agent", command: "cursor-agent" }) });
 		const writer = externalCliReceiptMetadata({ runner: resolveExternalCliRunnerStatus({ adapter: "cursor-agent-writer", command: "cursor-agent" }) });
 		assert.deepEqual(read.safety, { access: "read-only", authentication: "cursor-api-key-or-existing-login", mode: "ask", sandbox: "enabled", workspaceTrust: "existing-required", sessionReuse: false });
@@ -211,7 +211,7 @@ describe("Cursor Agent adapter", () => {
 		writeWorkflowReceipt(runDir, receipt);
 		assert.deepEqual(readWorkflowReceipt(root, receipt.workflowRunId).entries.cursor?.externalAdapter?.safety, writer.safety);
 
-		const legacy = normalizeExternalCliRunnerStatus({ type: "external-cli", command: "grok", args: [], promptDelivery: "prompt-file", adapter: { id: "grok-build", version: 1, executionMode: "one-shot-prompt-file" } });
+		const legacy = normalizeExternalCliRunnerStatus({ type: "external-cli", piTranscript: { available: false, reason: "external-runner" }, command: "grok", args: [], promptDelivery: "prompt-file", adapter: { id: "grok-build", version: 1, executionMode: "one-shot-prompt-file" } });
 		assert.equal(legacy?.adapter.id, "grok-build");
 		assert.equal(legacy?.promptDelivery, "prompt-file");
 		assert.equal(legacy?.capabilities.stop, true);

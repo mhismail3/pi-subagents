@@ -671,7 +671,7 @@ describe("reconcileDetachedWorkflowChildCompletion", () => {
 		});
 	});
 
-	it("normalizes old external-cli child status while reconciling workflow receipts", () => {
+	it("normalizes declared external-cli child status while reconciling workflow receipts", () => {
 		const workflowRunId = "workflow-old-external-receipt";
 		const childRunId = "child-old-external";
 		const asyncDir = path.join(DIRS.async, workflowRunId);
@@ -689,7 +689,7 @@ describe("reconcileDetachedWorkflowChildCompletion", () => {
 			state: "complete",
 			startedAt: 1,
 			lastUpdate: 2,
-			steps: [{ agent: "external", status: "complete", runner: { type: "external-cli", command: "review-cli", args: [], promptDelivery: "stdin", capabilities: { stop: true, steer: false, resume: false, structuredOutput: false, toolEvents: false } } }],
+			steps: [{ agent: "external", status: "complete", runner: { type: "external-cli", piTranscript: { available: false, reason: "external-runner" }, command: "review-cli", args: [], promptDelivery: "stdin", capabilities: { stop: true, steer: false, resume: false, structuredOutput: false, toolEvents: false } } }],
 		}), "utf-8");
 		writeWorkflowReceipt(asyncDir, buildWorkflowReceipt({
 			workflowRunId,

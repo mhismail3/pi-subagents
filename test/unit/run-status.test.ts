@@ -358,7 +358,7 @@ describe("async run status inspection", () => {
 		}
 	});
 
-	it("normalizes old external-cli runner status before rendering adapter details", () => {
+	it("normalizes declared external-cli runner status before rendering adapter details", () => {
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-run-status-old-external-cli-"));
 		try {
 			const asyncRoot = path.join(root, "runs");
@@ -373,7 +373,7 @@ describe("async run status inspection", () => {
 				steps: [{
 					agent: "external",
 					status: "complete",
-					runner: { type: "external-cli", command: "review-cli", args: [], promptDelivery: "stdin", capabilities: { stop: true, steer: false, resume: false, structuredOutput: false, toolEvents: false } },
+					runner: { type: "external-cli", piTranscript: { available: false, reason: "external-runner" }, command: "review-cli", args: [], promptDelivery: "stdin", capabilities: { stop: true, steer: false, resume: false, structuredOutput: false, toolEvents: false } },
 				}],
 			}, null, 2), "utf-8");
 

@@ -116,7 +116,7 @@ describe("workflow receipts", () => {
 		assert.equal(readWorkflowReceipt(asyncRoot, "workflow-host-inconclusive").hostSteps?.[0]?.verdict, undefined);
 	});
 
-	it("reads legacy Grok receipt metadata after the active profile is removed", () => {
+	it("reads declared Grok receipt metadata after the active profile is removed", () => {
 		const asyncRoot = tempRoot();
 		const asyncDir = path.join(asyncRoot, "workflow-old-grok");
 		fs.mkdirSync(asyncDir, { recursive: true });
@@ -131,6 +131,7 @@ describe("workflow receipts", () => {
 				resumability: { state: "not-resumable", reason },
 				continuation: { runIds: [] },
 				externalAdapter: {
+					piTranscript: { available: false, reason: "external-runner" },
 					adapter: { id: "grok-build", version: 1, executionMode: "one-shot-prompt-file" },
 					capabilities: { stop: true, steer: false, resume: false, structuredOutput: false, toolEvents: false, supervisor: "unsupported", forkContext: false, extensionBindings: false },
 					safety: { access: "read-only", authentication: "xai-api-key-required", permissionMode: "plan", tools: "read_file,grep,list_dir", deniedTools: "run_terminal_cmd,search_replace,Agent,Bash,Edit,Write,MCPTool", sandbox: "read-only", webSearch: false, subagents: false, config: "temporary-home", updates: "disabled", sessionPersistence: false },

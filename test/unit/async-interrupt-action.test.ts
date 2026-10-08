@@ -717,13 +717,13 @@ describe("async interrupt action", () => {
 		}
 	});
 
-	it("rejects runs.steer for an old persisted external CLI status shape", async () => {
+	it("rejects runs.steer for a declared persisted external CLI status", async () => {
 		const state = createState();
 		const runId = `steer-old-external-${Date.now().toString(36)}`;
 		const asyncDir = createRunningAsync(state, runId, { track: false });
 		const statusPath = path.join(asyncDir, "status.json");
 		const status = JSON.parse(fs.readFileSync(statusPath, "utf-8")) as { steps: Array<Record<string, unknown>> };
-		status.steps[0]!.runner = { type: "external-cli", command: "review-cli", args: [], promptDelivery: "stdin", capabilities: { stop: true, steer: false, resume: false, structuredOutput: false, toolEvents: false } };
+		status.steps[0]!.runner = { type: "external-cli", piTranscript: { available: false, reason: "external-runner" }, command: "review-cli", args: [], promptDelivery: "stdin", capabilities: { stop: true, steer: false, resume: false, structuredOutput: false, toolEvents: false } };
 		writeJson(statusPath, status);
 		try {
 			const result = await executorWithKill(state, () => true)
