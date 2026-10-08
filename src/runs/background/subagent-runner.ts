@@ -659,6 +659,9 @@ async function readGitFingerprint(cwd: string, signal: AbortSignal, onError: (er
 
 /** Context for running a single step */
 interface SingleStepContext {
+	lifecycleOwnerDirectory?: string;
+	producerRunId?: string;
+	workflowEdge?: { workflowRunId: string; workflowKey: string };
 	previousOutput: string;
 	outputs?: ChainOutputMap;
 	placeholder: string;
@@ -3754,6 +3757,9 @@ export async function runSubagent(
 					artifactsDir, artifactConfig, id,
 					flatIndex: fi, flatStepCount: Math.max(statusPayload.steps.length, 1),
 					outputFile: path.join(asyncDir, `output-${fi}.log`),
+					lifecycleOwnerDirectory: asyncDir,
+					producerRunId: asyncStatusChildIdentity(requiredStatusStep(statusPayload, fi), fi),
+					...(config.parentWorkflowRunId && config.workflowKey ? { workflowEdge: { workflowRunId: config.parentWorkflowRunId, workflowKey: config.workflowKey } } : {}),
 					projectTrusted: config.projectTrusted,
 					piPackageRoot: config.piPackageRoot,
 					childSessions,
@@ -4171,6 +4177,9 @@ export async function runSubagent(
 							flatIndex: fi, flatStepCount: Math.max(statusPayload.steps.length, 1),
 							projectTrusted: config.projectTrusted,
 							outputFile: path.join(asyncDir, `output-${fi}.log`),
+							lifecycleOwnerDirectory: asyncDir,
+							producerRunId: asyncStatusChildIdentity(requiredStatusStep(statusPayload, fi), fi),
+							...(config.parentWorkflowRunId && config.workflowKey ? { workflowEdge: { workflowRunId: config.parentWorkflowRunId, workflowKey: config.workflowKey } } : {}),
 							piPackageRoot: config.piPackageRoot,
 							childSessions,
 							inheritedChildRuntime: config.inheritedChildRuntime,
@@ -4563,6 +4572,9 @@ export async function runSubagent(
 				projectTrusted: config.projectTrusted,
 				flatIndex, flatStepCount: Math.max(statusPayload.steps.length, 1),
 				outputFile: path.join(asyncDir, `output-${flatIndex}.log`),
+				lifecycleOwnerDirectory: asyncDir,
+				producerRunId: asyncStatusChildIdentity(requiredStatusStep(statusPayload, flatIndex), flatIndex),
+				...(config.parentWorkflowRunId && config.workflowKey ? { workflowEdge: { workflowRunId: config.parentWorkflowRunId, workflowKey: config.workflowKey } } : {}),
 				piPackageRoot: config.piPackageRoot,
 				childSessions,
 				inheritedChildRuntime: config.inheritedChildRuntime,

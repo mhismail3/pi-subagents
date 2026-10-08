@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { createHash } from "node:crypto";
 import { it } from "node:test";
 import {
 	CHILD_LIFECYCLE_CONTRACT_VERSION,
@@ -67,7 +68,7 @@ it("rejects malformed declarations and conflicting producer identity", () => {
 		const valid = declaration("producer-a");
 		writeChildLifecycleDeclaration(ownerDirectory, valid);
 		assert.throws(() => writeChildLifecycleDeclaration(ownerDirectory, { ...valid, providerRunId: "foreign" }), /conflict/i);
-		const recordPath = path.join(ownerDirectory, "child-lifecycle", "producer-a.json");
+		const recordPath = path.join(ownerDirectory, "child-lifecycle", `${createHash("sha256").update("producer-a").digest("hex")}.json`);
 		fs.writeFileSync(recordPath, JSON.stringify({ ...valid, contractVersion: 999 }));
 		assert.equal(readChildLifecycleDeclaration(ownerDirectory, "producer-a"), undefined);
 	} finally {

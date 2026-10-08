@@ -16,6 +16,8 @@ import type { ChildSession, ChildSessionEvent, ChildSessionFactory, ChildSession
 import { isChildWatchdogStatusEvent } from "../../src/watchdog/child-status.ts";
 
 export interface FakeChildResponse {
+	/** Write a canonical Pi header at the first prompt, as the SDK does lazily. */
+	sessionHeader?: boolean;
 	output?: string;
 	stderr?: string;
 	exitCode?: number;
@@ -449,6 +451,9 @@ export function createFakeChildSessions(queueDir: () => string): FakeChildSessio
 					const systemPrompt = launch.systemPrompt ?? launch.appendSystemPrompt ?? "";
 					const args = fakeChildArgs(launch, text);
 					const response = claimNextResponse(queueDir(), `${args.join("\n")}\n${systemPrompt}`);
+					if (response.sessionHeader && sessionFile && fs.statSync(sessionFile).size === 0) {
+						fs.writeFileSync(sessionFile, `${JSON.stringify({ type: "session", version: 3, id: sessionId, cwd: launch.cwd, timestamp: new Date().toISOString() })}\n`);
+					}
 					const dir = queueDir();
 					fs.mkdirSync(dir, { recursive: true });
 					const callPath = path.join(dir, `call-${Date.now()}-${process.pid}-${Math.random().toString(16).slice(2)}.json`);

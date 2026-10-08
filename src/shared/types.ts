@@ -2499,6 +2499,9 @@ export interface ForegroundChildSessionControls {
 }
 
 export interface RunSyncOptions {
+	/** Durable lifecycle owner and optional workflow-to-child provenance. */
+	lifecycleOwnerDirectory?: string;
+	workflowEdge?: { workflowRunId: string; workflowKey: string };
 	/** Exact discovery provenance for an unknown-agent error; omission uses defensive fallback discovery. */
 	unknownAgentDiagnosticContext?: import("../agents/agents.ts").UnknownAgentDiagnosticContext;
 	/** Session factory for the in-process child; defaults to the process-wide factory. */

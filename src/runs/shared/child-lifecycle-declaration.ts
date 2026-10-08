@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { createHash } from "node:crypto";
 
 export const CHILD_LIFECYCLE_CONTRACT_VERSION = 1 as const;
 export type ChildLifecycleState = "queued" | "running" | "waiting" | "paused" | "interrupted" | "stopped" | "failed" | "completed";
@@ -11,6 +12,7 @@ export interface ChildLifecycleDeclaration {
 	providerRunId: string;
 	producerRunId: string;
 	parentSessionIdentity: string;
+	workflowEdge?: { workflowRunId: string; workflowKey: string };
 	sessionOwnerId: string;
 	sessionFile?: string;
 	task: string;
@@ -25,13 +27,13 @@ export interface ChildLifecycleDeclarationPage {
 
 const DIRECTORY = "child-lifecycle";
 const MAX_PAGE_SIZE = 32;
-const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$/;
+const ID_PATTERN = /^[^\x00-\x1f\x7f]{1,256}$/;
 const STATES = new Set<ChildLifecycleState>(["queued", "running", "waiting", "paused", "interrupted", "stopped", "failed", "completed"]);
 const READINESS = new Set<ChildLifecycleReadiness>(["declared", "header-ready", "terminal-without-session"]);
 
 function declarationPath(ownerDirectory: string, producerRunId: string): string | undefined {
 	if (!ID_PATTERN.test(producerRunId)) return undefined;
-	return path.join(ownerDirectory, DIRECTORY, `${producerRunId}.json`);
+	return path.join(ownerDirectory, DIRECTORY, `${createHash("sha256").update(producerRunId).digest("hex")}.json`);
 }
 
 function isDeclaration(value: unknown, producerRunId?: string): value is ChildLifecycleDeclaration {
@@ -42,6 +44,9 @@ function isDeclaration(value: unknown, producerRunId?: string): value is ChildLi
 		&& typeof item.producerRunId === "string" && ID_PATTERN.test(item.producerRunId)
 		&& (!producerRunId || item.producerRunId === producerRunId)
 		&& typeof item.parentSessionIdentity === "string" && item.parentSessionIdentity.length > 0
+		&& (item.workflowEdge === undefined || (typeof item.workflowEdge === "object" && item.workflowEdge !== null
+			&& typeof (item.workflowEdge as Record<string, unknown>).workflowRunId === "string" && Boolean((item.workflowEdge as Record<string, unknown>).workflowRunId)
+			&& typeof (item.workflowEdge as Record<string, unknown>).workflowKey === "string" && Boolean((item.workflowEdge as Record<string, unknown>).workflowKey)))
 		&& typeof item.sessionOwnerId === "string" && item.sessionOwnerId.length > 0
 		&& (item.sessionFile === undefined || (typeof item.sessionFile === "string" && path.isAbsolute(item.sessionFile) && path.extname(item.sessionFile) === ".jsonl"))
 		&& typeof item.task === "string"
@@ -63,7 +68,7 @@ function readPath(file: string, producerRunId?: string): ChildLifecycleDeclarati
 }
 
 function immutableIdentity(value: ChildLifecycleDeclaration): string {
-	return JSON.stringify([value.contractVersion, value.providerRunId, value.producerRunId, value.parentSessionIdentity, value.sessionOwnerId, value.sessionFile, value.task]);
+	return JSON.stringify([value.contractVersion, value.providerRunId, value.producerRunId, value.parentSessionIdentity, value.workflowEdge?.workflowRunId, value.workflowEdge?.workflowKey, value.sessionOwnerId, value.sessionFile, value.task]);
 }
 
 /** Persist/update the declaration inside its lifecycle owner's durable run directory. */
@@ -134,10 +139,13 @@ export function listChildLifecycleDeclarations(ownerDirectory: string, options: 
 	}
 	const directory = path.join(absoluteOwner, DIRECTORY);
 	let names: string[];
-	try { names = fs.readdirSync(directory).filter((name) => name.endsWith(".json") && ID_PATTERN.test(name.slice(0, -5))).sort(); }
+	try { names = fs.readdirSync(directory).filter((name) => /^[a-f0-9]{64}\.json$/.test(name)).sort(); }
 	catch { return { items: [] }; }
 	const selected = names.slice(offset, offset + limit);
-	const items = selected.map((name) => readPath(path.join(directory, name), name.slice(0, -5))).filter((item): item is ChildLifecycleDeclaration => Boolean(item));
+	const items = selected.map((name) => {
+		const item = readPath(path.join(directory, name));
+		return item && declarationPath(absoluteOwner, item.producerRunId) === path.join(directory, name) ? item : undefined;
+	}).filter((item): item is ChildLifecycleDeclaration => Boolean(item));
 	const nextOffset = offset + selected.length;
 	return nextOffset < names.length
 		? { items, nextCursor: Buffer.from(JSON.stringify({ owner: absoluteOwner, offset: nextOffset }), "utf8").toString("base64url") }

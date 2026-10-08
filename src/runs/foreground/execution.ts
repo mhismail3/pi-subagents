@@ -24,6 +24,7 @@ import {
 	type SingleResult,
 	type Usage,
 	DEFAULT_MAX_OUTPUT,
+	DIRS,
 	INTERCOM_DETACH_REQUEST_EVENT,
 	INTERCOM_DETACH_RESPONSE_EVENT,
 	type AcceptanceLedger,
@@ -104,6 +105,7 @@ import {
 	type ChildWatchdogStatusEvent,
 } from "../../watchdog/child-status.ts";
 import { buildInProcessChildLaunch, createReportedChildSessionInput } from "../shared/child-launch.ts";
+import { createLifecycleChildSession } from "../shared/child-lifecycle-launch.ts";
 import { childSessionFactory, childSessionHasQueuedMessages, projectChildSessionEventForJson, type ChildSession, type ChildSessionEvent } from "../shared/child-session.ts";
 import { reconcileAttemptUsage } from "../shared/usage-reconciliation.ts";
 
@@ -388,6 +390,21 @@ async function runSingleAttempt(
 		sessionEnabled: shared.sessionEnabled,
 		sessionDir: options.sessionDir,
 		sessionFile: options.sessionFile,
+		...(options.parentSessionId && options.sessionFile ? { lifecycle: {
+			ownerDirectory: options.lifecycleOwnerDirectory ?? path.join(DIRS.async, options.runId),
+			declaration: {
+				contractVersion: 1,
+				providerRunId: options.runId,
+				producerRunId: `foreground-index:${options.index ?? 0}`,
+				parentSessionIdentity: options.parentSessionId,
+				...(options.workflowEdge ? { workflowEdge: options.workflowEdge } : {}),
+				sessionOwnerId: options.sessionOwnerId ?? options.runId,
+				sessionFile: path.resolve(options.sessionFile),
+				task: shared.originalTask ?? task,
+				lifecycleState: "running",
+				readiness: "declared",
+			},
+		} } : {}),
 		model: modelArg,
 		systemPromptMode: agent.systemPromptMode,
 		inheritProjectContext: agent.inheritProjectContext,
@@ -1404,7 +1421,7 @@ async function runSingleAttempt(
 		void (async () => {
 			try {
 				const input = createReportedChildSessionInput(launch, shared.transcriptWriter);
-				const created = await childSessions.create(input);
+				const created = await createLifecycleChildSession(childSessions, input, launch.lifecycle);
 				if (lifecycleFinished) {
 					void created.dispose();
 					return;

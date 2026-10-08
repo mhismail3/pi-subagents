@@ -4305,6 +4305,8 @@ async function runSinglePath(data: ExecutionContextData, deps: ExecutorDeps): Pr
 			allowIntercomDetach: agentConfig.systemPrompt?.includes(INTERCOM_BRIDGE_MARKER) === true,
 			intercomEvents: deps.pi.events,
 			runId,
+			lifecycleOwnerDirectory: path.join(deps.childRuntime?.nestedRoute ? nestedRunScope(deps.childRuntime.nestedRoute.rootRunId).asyncDirRoot : DIRS.async, runId),
+			...(params.workflowParentRunId && params.workflowKey ? { workflowEdge: { workflowRunId: params.workflowParentRunId, workflowKey: params.workflowKey } } : {}),
 			sessionDir: sessionDirForIndex(0),
 			sessionFile: sessionFileForTask(params.agent!, 0, modelOverride, modelOverrideFromParent, modelOrigin),
 			sessionOwnerId: data.sessionOwnerId,
