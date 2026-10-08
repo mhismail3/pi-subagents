@@ -8,13 +8,15 @@ import { getProjectSubagentsDir } from "../../shared/artifacts.ts";
 import { writePrivateAtomicJson } from "../../shared/atomic-json.ts";
 import { withFileLease } from "../../shared/file-lease.ts";
 import { shortenPath } from "../../shared/formatters.ts";
-import type { AsyncStatus, Details, ExtensionConfig } from "../../shared/types.ts";
+import { DIRS, type AsyncStatus, type Details, type ExtensionConfig } from "../../shared/types.ts";
 import type { SubagentParamsLike } from "../foreground/subagent-executor.ts";
+import { bindScheduledWorkflowStart } from "../shared/scheduled-workflow-start.ts";
+import { CHILD_LIFECYCLE_CONTRACT_VERSION } from "../shared/child-lifecycle-declaration.ts";
 import { validateExecutionAcceptance } from "../shared/acceptance.ts";
 import type { ResolvedSubagentCapabilityCeiling } from "../shared/capability-ceiling.ts";
 import { previewSimpleWorkflowRun } from "../../workflows/scripted-workflow.ts";
 import { resolveGitRepositoryIdentity } from "../../workflows/chat-progress.ts";
-import { getConfigDirName } from "../../shared/utils.ts";
+import { getConfigDirName, readStatus } from "../../shared/utils.ts";
 import { normalizeWorktreeBaseRef } from "../shared/worktree.ts";
 import { deepFreezeWorkflowArgs, normalizeWorkflowArgs } from "../../workflows/workflow-resources.ts";
 import { readMission, resolveMissionStoreLocation, validateMissionId } from "../../missions/store.ts";
@@ -68,6 +70,17 @@ export interface ScheduleRecord {
 	lastRunId?: string;
 }
 
+/** Workflow roots own no Pi transcript; workflowEdge links their child-owned declarations. */
+export type ScheduledLaunchReceipt = {
+	contractVersion: typeof CHILD_LIFECYCLE_CONTRACT_VERSION;
+	scheduleId: string;
+	providerRunId: string;
+	producerRunId: string;
+} & (
+	| { available: true; parentSessionIdentity: string; parentSessionFile: string }
+	| { available: false; reason: "canonical-parent-unavailable" }
+);
+
 export interface ScheduleRunRecord {
 	schemaVersion: 1;
 	id: string;
@@ -79,6 +92,7 @@ export interface ScheduleRunRecord {
 	completedAt?: string;
 	asyncId?: string;
 	asyncDir?: string;
+	launchReceipt?: ScheduledLaunchReceipt;
 	error?: string;
 }
 
@@ -511,6 +525,26 @@ function executionParams(schedule: ScheduleRecord, quiet = false): SubagentParam
 	};
 }
 
+function canonicalScheduleParent(ctx: ExtensionContext): { identity: string; file: string } | undefined {
+	const identity = ctx.sessionManager.getSessionId();
+	const file = ctx.sessionManager.getSessionFile();
+	if (!identity || !file || !path.isAbsolute(file) || path.extname(file) !== ".jsonl") return undefined;
+	try {
+		const stat = fs.lstatSync(file);
+		if (!stat.isFile() || stat.isSymbolicLink()) return undefined;
+		const fd = fs.openSync(file, "r");
+		try {
+			const buffer = Buffer.alloc(64 * 1024);
+			const bytes = fs.readSync(fd, buffer, 0, buffer.length, 0);
+			const text = buffer.subarray(0, bytes).toString("utf8");
+			const newline = text.indexOf("\n");
+			if (newline < 0) return undefined;
+			const header = JSON.parse(text.slice(0, newline)) as { type?: unknown; id?: unknown };
+			return header.type === "session" && header.id === identity ? { identity, file } : undefined;
+		} finally { fs.closeSync(fd); }
+	} catch { return undefined; }
+}
+
 function snapshotContext(ctx: ExtensionContext, cwd: string): ExtensionContext {
 	const source = ctx.sessionManager;
 	const sessionId = source.getSessionId();
@@ -820,6 +854,18 @@ export class ScheduledRunManager {
 		}
 		if (schedule.activeRunId) {
 			const run = this.activeRun(store, schedule);
+			const receipt = run?.launchReceipt;
+			if (run?.state === "running" && !run.asyncId && receipt?.contractVersion === CHILD_LIFECYCLE_CONTRACT_VERSION
+				&& receipt.scheduleId === schedule.id && receipt.producerRunId === receipt.providerRunId && SCHEDULE_ID.test(receipt.providerRunId)) {
+				const asyncDir = path.join(DIRS.async, receipt.providerRunId);
+				let status: AsyncStatus | null = null;
+				try { status = readStatus(asyncDir); } catch { /* Invalid or missing evidence leaves the existing stale claim handling in charge. */ }
+				if (status?.runId === receipt.providerRunId) {
+					run.asyncId = receipt.providerRunId;
+					run.asyncDir = asyncDir;
+					store.writeRun(schedule, run, "schedule.run.recovered_async");
+				}
+			}
 			if (run?.state === "running" && run.asyncId) this.observedAsyncIds.add(run.asyncId);
 			const startedAt = run?.startedAt ? Date.parse(run.startedAt) : Number.NaN;
 			if (run?.state === "running" && run.asyncDir) {
@@ -987,10 +1033,27 @@ export class ScheduledRunManager {
 			throw error;
 		}
 		try {
-			const result = await this.deps.launch(executionParams(schedule, dueReason === "manual" ? quiet === true : schedule.quiet === true), this.requireContext(store), new AbortController().signal);
+			const context = this.requireContext(store);
+			const parent = canonicalScheduleParent(context);
+			const params = bindScheduledWorkflowStart({
+				...executionParams(schedule, dueReason === "manual" ? quiet === true : schedule.quiet === true),
+				lifecycleProvenance: parent ? { parentSessionIdentity: parent.identity } : { unavailable: "canonical-parent-unavailable" },
+			}, (workflowRunId) => {
+				run.launchReceipt = {
+					contractVersion: CHILD_LIFECYCLE_CONTRACT_VERSION,
+					scheduleId: schedule.id,
+					providerRunId: workflowRunId,
+					producerRunId: workflowRunId,
+					...(parent ? { available: true, parentSessionIdentity: parent.identity, parentSessionFile: parent.file } as const
+						: { available: false, reason: "canonical-parent-unavailable" } as const),
+				};
+				store.writeRun(schedule, run, "schedule.run.launch_receipt");
+			});
+			const result = await this.deps.launch(params, context, new AbortController().signal);
 			const asyncId = result.details?.asyncId ?? result.details?.runId;
 			if (result.isError || !asyncId) throw new Error(result.content.find((item) => item.type === "text")?.text ?? "Scheduled launch failed.");
 			run.asyncId = asyncId;
+			if (run.launchReceipt && run.launchReceipt.providerRunId !== asyncId) throw new Error("Scheduled workflow launch identity conflicts with its durable receipt.");
 			run.asyncDir = result.details?.asyncDir;
 			this.observedAsyncIds.add(asyncId);
 			store.writeRun(schedule, run, "schedule.run.attached_async");

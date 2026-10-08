@@ -117,6 +117,7 @@ import { externalCliReceiptMetadata, normalizeExternalCliRunnerStatus } from "..
 import { formatHerdrMachineRunnerUnsupported, resolveHerdrMachinePlacement } from "../shared/herdr-machine.ts";
 import { applyForceTopLevelAsyncOverride } from "../background/top-level-async.ts";
 import { handleMissionAction, MISSION_ACTIONS } from "../../missions/actions.ts";
+import { publishScheduledWorkflowStart } from "../shared/scheduled-workflow-start.ts";
 import { attachMissionToLaunchResult, prepareMissionLaunch, writeMissionAsyncBinding, type MissionLaunchBinding } from "../../missions/lifecycle.ts";
 import { MissionNotFoundError, updateMission } from "../../missions/store.ts";
 import type { MissionWorkflowChildUpdate } from "../../missions/types.ts";
@@ -365,6 +366,8 @@ export interface SubagentParamsLike {
 	lane?: import("../../shared/types.ts").WorkflowLaneMetadata;
 	/** Set by the scheduler so this run's completion can name the schedule that produced it. */
 	scheduleOrigin?: ScheduleOrigin;
+	/** Internal scheduler evidence; unavailable never removes the runtime session identity. */
+	lifecycleProvenance?: { parentSessionIdentity: string } | { unavailable: "canonical-parent-unavailable" };
 	workflowChildAsyncId?: string;
 	workflowAwaitAsync?: boolean;
 	/** Internal async-workflow bridge: keep the live VM await pending across supervisor detachment. */
@@ -2116,7 +2119,7 @@ async function resumeAsyncRun(input: {
 				pi: input.deps.pi,
 				cwd: input.requestCwd,
 				currentSessionId: input.deps.state.currentSessionId,
-				parentSessionId: input.ctx.sessionManager.getSessionId() ?? undefined,
+				parentSessionId: lifecycleParentSessionId(input.params, input.ctx),
 				currentModelProvider: parentModel?.provider,
 				currentModel: parentModel,
 				scopedModelIds: scopedModelIdsFromContext(input.ctx),
@@ -2242,7 +2245,7 @@ async function resumeAsyncRun(input: {
 			pi: input.deps.pi,
 			cwd: input.requestCwd,
 			currentSessionId: input.deps.state.currentSessionId,
-			parentSessionId: input.ctx.sessionManager.getSessionId() ?? undefined,
+			parentSessionId: lifecycleParentSessionId(input.params, input.ctx),
 			currentModelProvider: parentModel?.provider,
 			currentModel: parentModel,
 			scopedModelIds: scopedModelIdsFromContext(input.ctx),
@@ -4287,7 +4290,7 @@ async function runSinglePath(data: ExecutionContextData, deps: ExecutorDeps): Pr
 			remoteReads: foregroundMachine ? readsOverride : undefined,
 			permissions: deps.config.permissions,
 			runtimeSnapshotHost: deps.pi,
-			parentSessionId: ctx.sessionManager.getSessionId() ?? undefined,
+			parentSessionId: lifecycleParentSessionId(params, ctx),
 			requiredExtensions,
 			childRuntime: deps.childRuntime,
 			onChildSession: (controls) => {
@@ -4528,6 +4531,12 @@ function duplicateSubagentCallResult(params: SubagentParamsLike): AgentToolResul
 		isError: true,
 		details: { mode: inferExecutionMode(params), results: [] },
 	};
+}
+
+function lifecycleParentSessionId(params: SubagentParamsLike, ctx: ExtensionContext): string | undefined {
+	return params.lifecycleProvenance
+		? ("parentSessionIdentity" in params.lifecycleProvenance ? params.lifecycleProvenance.parentSessionIdentity : undefined)
+		: ctx.sessionManager.getSessionId() ?? undefined;
 }
 
 const workflowLaunchObservers = new WeakMap<object, (launch: { agent: string; sessionName?: string; sessionFile?: string; sessionOwnerId?: string; async: boolean; runId?: string }) => void>();
@@ -5056,6 +5065,7 @@ export function prepareWorkflowLaunchParams(
 			message: typeof childParams.task === "string" ? childParams.task.trim() : "",
 			workflowParentRunId: parentWorkflowRunId,
 			workflowKey,
+			...(workflowDefaults.lifecycleProvenance ? { lifecycleProvenance: workflowDefaults.lifecycleProvenance } : {}),
 			...(options.outputClaimPath ? { workflowOutputClaimPath: options.outputClaimPath } : {}),
 			...(lane ? { lane } : {}),
 			...(worktree !== undefined ? { worktree: worktree as boolean } : {}),
@@ -5080,6 +5090,7 @@ export function prepareWorkflowLaunchParams(
 		...workflowDefaults,
 		...(options.externalAsyncRequired === true && asyncOmitted ? { async: true } : {}),
 		...childParams,
+		...(workflowDefaults.lifecycleProvenance ? { lifecycleProvenance: workflowDefaults.lifecycleProvenance } : {}),
 		...(control !== undefined ? { control } : {}),
 		...(asyncOmitted ? { workflowAwaitAsync: true } : {}),
 		...(options.missionDetached ? { mission: false } : {}),
@@ -5484,6 +5495,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 				&& !inheritedNestedRoute(deps)
 				&& !requestParams.workflowParentRunId;
 			const workflowRunId = asyncWorkflow ? randomUUID() : undefined;
+			if (workflowRunId) publishScheduledWorkflowStart(params, workflowRunId);
 			let workflowCapacity: ActiveAsyncCapacityHandle | undefined;
 			if (workflowRunId && topLevelAsyncWorkflow) {
 				const currentSessionId = resolveCurrentSessionId(ctx.sessionManager);
@@ -6669,7 +6681,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 		let requestParentModel: ParentModel | undefined;
 		try {
 			requestSessionId = resolveCurrentSessionId(ctx.sessionManager);
-			requestPiSessionId = ctx.sessionManager.getSessionId() ?? undefined;
+			requestPiSessionId = lifecycleParentSessionId(requestParams, ctx);
 			requestParentModel = parentModelOverride !== undefined
 				? parentModelOverride ?? undefined
 				: preserveActiveSession
