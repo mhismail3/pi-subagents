@@ -6,6 +6,7 @@ import { it } from "node:test";
 import {
 	CHILD_LIFECYCLE_CONTRACT_VERSION,
 	listChildLifecycleDeclarations,
+	publishChildLifecycleHeaderReady,
 	readChildLifecycleDeclaration,
 	writeChildLifecycleDeclaration,
 	type ChildLifecycleDeclaration,
@@ -39,6 +40,24 @@ it("persists one versioned lifecycle declaration per producer and paginates reta
 		assert.equal(readChildLifecycleDeclaration(ownerDirectory, "producer-39/../../other"), undefined);
 	} finally {
 		fs.rmSync(ownerDirectory, { recursive: true, force: true });
+	}
+});
+
+it("publishes header readiness only after the canonical Pi session header is complete", () => {
+	const ownerDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "child-lifecycle-header-"));
+	const sessionDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "child-lifecycle-session-"));
+	try {
+		const sessionFile = path.join(sessionDirectory, "session.jsonl");
+		const candidate = { ...declaration("producer-header"), sessionFile, readiness: "declared" as const };
+		writeChildLifecycleDeclaration(ownerDirectory, candidate);
+		assert.throws(() => publishChildLifecycleHeaderReady(ownerDirectory, candidate.producerRunId), /header is not ready/i);
+		fs.writeFileSync(sessionFile, '{"type":"session","id":"session-id"}\n');
+		assert.equal(publishChildLifecycleHeaderReady(ownerDirectory, candidate.producerRunId).readiness, "header-ready");
+		fs.writeFileSync(sessionFile, "{truncated");
+		assert.throws(() => publishChildLifecycleHeaderReady(ownerDirectory, candidate.producerRunId), /header is not ready/i);
+	} finally {
+		fs.rmSync(ownerDirectory, { recursive: true, force: true });
+		fs.rmSync(sessionDirectory, { recursive: true, force: true });
 	}
 });
 

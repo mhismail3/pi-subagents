@@ -88,6 +88,35 @@ export function readChildLifecycleDeclaration(ownerDirectory: string, producerRu
 	return file ? readPath(file, producerRunId) : undefined;
 }
 
+/** Publish readiness only after the declared canonical file contains a complete Pi session header. */
+export function publishChildLifecycleHeaderReady(ownerDirectory: string, producerRunId: string): ChildLifecycleDeclaration {
+	const current = readChildLifecycleDeclaration(ownerDirectory, producerRunId);
+	if (!current || !current.sessionFile || current.readiness === "terminal-without-session") {
+		throw new Error(`Producer '${producerRunId}' has no declared canonical session file`);
+	}
+	let headerLine = "";
+	try {
+		const fd = fs.openSync(current.sessionFile, "r");
+		try {
+			const stat = fs.fstatSync(fd);
+			if (!stat.isFile() || stat.size === 0 || stat.size > 64 * 1024 * 1024) throw new Error("invalid session size");
+			const buffer = Buffer.alloc(Math.min(stat.size, 64 * 1024));
+			const bytes = fs.readSync(fd, buffer, 0, buffer.length, 0);
+			headerLine = buffer.subarray(0, bytes).toString("utf8").split("\n", 1)[0] ?? "";
+		} finally { fs.closeSync(fd); }
+	} catch {
+		throw new Error(`Producer '${producerRunId}' session header is not ready`);
+	}
+	let header: unknown;
+	try { header = JSON.parse(headerLine!); } catch { throw new Error(`Producer '${producerRunId}' session header is not ready`); }
+	if (!header || typeof header !== "object" || Array.isArray(header) || (header as Record<string, unknown>).type !== "session" || typeof (header as Record<string, unknown>).id !== "string" || !(header as Record<string, unknown>).id) {
+		throw new Error(`Producer '${producerRunId}' session header is not ready`);
+	}
+	const ready = { ...current, readiness: "header-ready" as const };
+	writeChildLifecycleDeclaration(ownerDirectory, ready);
+	return ready;
+}
+
 /** Enumerate retained owner records in bounded stable pages; the cursor is owner-directory scoped. */
 export function listChildLifecycleDeclarations(ownerDirectory: string, options: { limit?: number; cursor?: string } = {}): ChildLifecycleDeclarationPage {
 	const limit = options.limit ?? MAX_PAGE_SIZE;

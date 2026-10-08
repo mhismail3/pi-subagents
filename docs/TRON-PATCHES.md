@@ -6,10 +6,10 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 
 - **Purpose:** define one versioned declaration per producer in the lifecycle owner's private run directory, with stable producer lookup and owner-scoped bounded pagination that remains independent of recent status projections. Immutable producer identity cannot be overwritten by a conflicting update; malformed or over-version records fail closed.
 - **Maintainer source:** task #573 / approved #554 design, provider-owned lifecycle declaration portion.
-- **Tests:** `test/integration/child-lifecycle-declaration.test.ts` verifies persisted declarations, pagination of 40 retained records beyond the 32-item page, exact lookup beyond the first page, invalid IDs/cursors, malformed versions, and conflicting identity. A negative-control run before implementation failed to resolve the missing provider contract module.
-- **Status:** storage contract primitive only; launch-path publication across all Pi kinds, readiness transitions, scheduler receipts, and producer-owned invocation remain incomplete.
+- **Tests:** `test/integration/child-lifecycle-declaration.test.ts` verifies persisted declarations, pagination of 40 retained records beyond the 32-item page, exact lookup beyond the first page, invalid IDs/cursors, malformed versions, and conflicting identity. Header-readiness tests reject a missing/truncated header and publish only after a complete Pi session header is present.
+- **Status:** provider-owned storage and exact lookup are implemented; `publishChildLifecycleHeaderReady` validates a complete canonical Pi session header before publishing readiness. Launch-path invocation across all Pi kinds and scheduler receipts remain incomplete.
 - **Upstream status:** not yet proposed.
-- **Artifact:** `artifacts/pi-subagents-0.76.1-tron.4.tgz`; SHA-256 is recorded in the lane 573 summary.
+- **Artifact:** `artifacts/pi-subagents-0.76.1-tron.4.tgz`; SHA-256: `f7375304688df4270fd28cdcb33bd320829ff925cfc5db6773ce14c8dbd0c3dc`.
 
 ## External CLI transcript capability declaration
 
@@ -17,7 +17,7 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 - **Maintainer source:** task #573 / approved #554 design, provider-owned external-runner portion.
 - **Tests:** `test/integration/external-cli-runner.test.ts` executes the real external runner and asserts the no-transcript declaration. Its negative control removes that declaration and proves the runner normalizer rejects the record.
 - **Upstream status:** not yet proposed.
-- **Artifact:** `artifacts/pi-subagents-0.76.1-tron.4.tgz`; SHA-256 is recorded in the lane 573 summary.
+- **Artifact:** `artifacts/pi-subagents-0.76.1-tron.4.tgz`; SHA-256: `f7375304688df4270fd28cdcb33bd320829ff925cfc5db6773ce14c8dbd0c3dc`.
 - **Drop condition:** remove when upstream status and receipt contracts explicitly represent external runners as having no Pi transcript; retain the regression test as appropriate.
 
 ## Early fork admission and pre-spawn cleanup
