@@ -1,0 +1,116 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+
+export const CHILD_LIFECYCLE_CONTRACT_VERSION = 1 as const;
+export type ChildLifecycleState = "queued" | "running" | "waiting" | "paused" | "interrupted" | "stopped" | "failed" | "completed";
+export type ChildLifecycleReadiness = "declared" | "header-ready" | "terminal-without-session";
+
+/** Owner-held provider contract for resolving one exact Pi producer independently of bounded status projections. */
+export interface ChildLifecycleDeclaration {
+	contractVersion: typeof CHILD_LIFECYCLE_CONTRACT_VERSION;
+	providerRunId: string;
+	producerRunId: string;
+	parentSessionIdentity: string;
+	sessionOwnerId: string;
+	sessionFile?: string;
+	task: string;
+	lifecycleState: ChildLifecycleState;
+	readiness: ChildLifecycleReadiness;
+}
+
+export interface ChildLifecycleDeclarationPage {
+	items: ChildLifecycleDeclaration[];
+	nextCursor?: string;
+}
+
+const DIRECTORY = "child-lifecycle";
+const MAX_PAGE_SIZE = 32;
+const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$/;
+const STATES = new Set<ChildLifecycleState>(["queued", "running", "waiting", "paused", "interrupted", "stopped", "failed", "completed"]);
+const READINESS = new Set<ChildLifecycleReadiness>(["declared", "header-ready", "terminal-without-session"]);
+
+function declarationPath(ownerDirectory: string, producerRunId: string): string | undefined {
+	if (!ID_PATTERN.test(producerRunId)) return undefined;
+	return path.join(ownerDirectory, DIRECTORY, `${producerRunId}.json`);
+}
+
+function isDeclaration(value: unknown, producerRunId?: string): value is ChildLifecycleDeclaration {
+	if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+	const item = value as Record<string, unknown>;
+	return item.contractVersion === CHILD_LIFECYCLE_CONTRACT_VERSION
+		&& typeof item.providerRunId === "string" && item.providerRunId.length > 0
+		&& typeof item.producerRunId === "string" && ID_PATTERN.test(item.producerRunId)
+		&& (!producerRunId || item.producerRunId === producerRunId)
+		&& typeof item.parentSessionIdentity === "string" && item.parentSessionIdentity.length > 0
+		&& typeof item.sessionOwnerId === "string" && item.sessionOwnerId.length > 0
+		&& (item.sessionFile === undefined || (typeof item.sessionFile === "string" && path.isAbsolute(item.sessionFile) && path.extname(item.sessionFile) === ".jsonl"))
+		&& typeof item.task === "string"
+		&& STATES.has(item.lifecycleState as ChildLifecycleState)
+		&& READINESS.has(item.readiness as ChildLifecycleReadiness)
+		&& (item.readiness !== "header-ready" || typeof item.sessionFile === "string")
+		&& (item.readiness !== "terminal-without-session" || item.sessionFile === undefined);
+}
+
+function readPath(file: string, producerRunId?: string): ChildLifecycleDeclaration | undefined {
+	try {
+		const stat = fs.lstatSync(file);
+		if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 64 * 1024) return undefined;
+		const value: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+		return isDeclaration(value, producerRunId) ? value : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+function immutableIdentity(value: ChildLifecycleDeclaration): string {
+	return JSON.stringify([value.contractVersion, value.providerRunId, value.producerRunId, value.parentSessionIdentity, value.sessionOwnerId, value.sessionFile, value.task]);
+}
+
+/** Persist/update the declaration inside its lifecycle owner's durable run directory. */
+export function writeChildLifecycleDeclaration(ownerDirectory: string, declaration: ChildLifecycleDeclaration): void {
+	if (!isDeclaration(declaration)) throw new Error("Invalid child lifecycle declaration");
+	const file = declarationPath(ownerDirectory, declaration.producerRunId)!;
+	const previous = readPath(file, declaration.producerRunId);
+	if (previous && immutableIdentity(previous) !== immutableIdentity(declaration)) throw new Error(`Conflicting lifecycle declaration for producer '${declaration.producerRunId}'`);
+	fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+	const temporary = `${file}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`;
+	try {
+		fs.writeFileSync(temporary, `${JSON.stringify(declaration)}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" });
+		fs.renameSync(temporary, file);
+	} finally {
+		try { fs.unlinkSync(temporary); } catch { /* already renamed */ }
+	}
+}
+
+/** Resolve one retained producer directly, regardless of status-summary projection limits. */
+export function readChildLifecycleDeclaration(ownerDirectory: string, producerRunId: string): ChildLifecycleDeclaration | undefined {
+	const file = declarationPath(ownerDirectory, producerRunId);
+	return file ? readPath(file, producerRunId) : undefined;
+}
+
+/** Enumerate retained owner records in bounded stable pages; the cursor is owner-directory scoped. */
+export function listChildLifecycleDeclarations(ownerDirectory: string, options: { limit?: number; cursor?: string } = {}): ChildLifecycleDeclarationPage {
+	const limit = options.limit ?? MAX_PAGE_SIZE;
+	if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE_SIZE) throw new Error(`Lifecycle page limit must be between 1 and ${MAX_PAGE_SIZE}`);
+	const absoluteOwner = path.resolve(ownerDirectory);
+	let offset = 0;
+	if (options.cursor) {
+		try {
+			const cursor = JSON.parse(Buffer.from(options.cursor, "base64url").toString("utf8")) as { owner?: unknown; offset?: unknown };
+			if (cursor.owner !== absoluteOwner || !Number.isSafeInteger(cursor.offset) || (cursor.offset as number) < 0) throw new Error();
+			offset = cursor.offset as number;
+		} catch {
+			throw new Error("Invalid or foreign child lifecycle cursor");
+		}
+	}
+	const directory = path.join(absoluteOwner, DIRECTORY);
+	let names: string[];
+	try { names = fs.readdirSync(directory).filter((name) => name.endsWith(".json") && ID_PATTERN.test(name.slice(0, -5))).sort(); }
+	catch { return { items: [] }; }
+	const selected = names.slice(offset, offset + limit);
+	const items = selected.map((name) => readPath(path.join(directory, name), name.slice(0, -5))).filter((item): item is ChildLifecycleDeclaration => Boolean(item));
+	const nextOffset = offset + selected.length;
+	return nextOffset < names.length
+		? { items, nextCursor: Buffer.from(JSON.stringify({ owner: absoluteOwner, offset: nextOffset }), "utf8").toString("base64url") }
+		: { items };
+}

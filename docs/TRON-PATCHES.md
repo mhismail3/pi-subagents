@@ -2,6 +2,15 @@
 
 This fork is based on upstream `v0.76.1`. These changes have not yet been proposed upstream.
 
+## Provider-owned child lifecycle declaration store
+
+- **Purpose:** define one versioned declaration per producer in the lifecycle owner's private run directory, with stable producer lookup and owner-scoped bounded pagination that remains independent of recent status projections. Immutable producer identity cannot be overwritten by a conflicting update; malformed or over-version records fail closed.
+- **Maintainer source:** task #573 / approved #554 design, provider-owned lifecycle declaration portion.
+- **Tests:** `test/integration/child-lifecycle-declaration.test.ts` verifies persisted declarations, pagination of 40 retained records beyond the 32-item page, exact lookup beyond the first page, invalid IDs/cursors, malformed versions, and conflicting identity. A negative-control run before implementation failed to resolve the missing provider contract module.
+- **Status:** storage contract primitive only; launch-path publication across all Pi kinds, readiness transitions, scheduler receipts, and producer-owned invocation remain incomplete.
+- **Upstream status:** not yet proposed.
+- **Artifact:** `artifacts/pi-subagents-0.76.1-tron.4.tgz`; SHA-256 is recorded in the lane 573 summary.
+
 ## External CLI transcript capability declaration
 
 - **Purpose:** make external CLI runners explicitly state that they do not own a Pi transcript. The declaration is present in runner status and workflow receipt metadata; external artifact paths remain artifacts, never Pi transcript references.
