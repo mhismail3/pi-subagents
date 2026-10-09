@@ -35,10 +35,10 @@ and their resolved `tools` allow `subagent`.
 | Council of advisors | `../council-mode/SKILL.md` |
 | Management, status, steering, authoring, or inspection | `action` |
 
-To launch a workflow script, write it as one ```` ```js workflow ```` fenced
-block in your reply, then call `subagent({ workflow: true, ... })` in the same
-reply. Use `workflow: "./path/to/script.js"` for a script file and
-`workflow: "<name>"` for a named resource.
+To launch a workflow script, write it to a file under the request cwd, such as
+`.pi/<name>.js`, then call `subagent({ workflow: "./.pi/<name>.js", ... })`. Use
+`workflow: "<name>"` for a named resource. A reply block with
+`subagent({ workflow: true, ... })` is supported but not suggested.
 
 A workflow script is code-driven: `runs.run(...)` for keyed steps,
 `runs.all([...])` for fanout, plain JavaScript for branching and aggregation.

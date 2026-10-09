@@ -51,9 +51,9 @@ must resume it by key.
 
 ### Forked context
 
-Write this block in the reply, then call `subagent({ workflow: true })` (see [Scripted workflows](#scripted-workflows)):
+Save this body as `.pi/<name>.js` and call `subagent({ workflow: "./.pi/<name>.js" })` (see [Scripted workflows](#scripted-workflows)):
 
-```js workflow
+```js
 return runs.run("oracle-check", { agent: "oracle", task: "Review my current direction and challenge assumptions.", context: "fork" });
 ```
 
@@ -80,15 +80,14 @@ workflow whenever the parent is starting a coordinated wave, such as multiple
 reviews, review plus gate monitor, worker then monitor setup, cross-repo prep
 lanes, or a fanout that the parent will consume together.
 
-Write the script as one ```` ```js workflow ```` fenced block in the reply, then
-call `subagent({ workflow: true, ... })` in the same reply. The block is plain
-text, so it needs no JSON string escaping; a line containing only ```` ``` ````
-(three or more backticks) ends it. A reply carries one block and one
-`workflow: true` call. Use `workflow: "./path/to/script.js"` for a script file.
-Later examples that show only a ```` ```js workflow ```` block run with
-`subagent({ workflow: true })`.
+Write the script to a file under the request cwd, such as `.pi/<name>.js`, and
+launch it with `workflow: "./.pi/<name>.js"`. A script file is the default. The
+file body is plain JavaScript, so it needs no JSON string escaping. A reply block
+(one ```` ```js workflow ```` fenced block with `subagent({ workflow: true, ... })` in the
+same reply) is also supported but not suggested. Examples below show script bodies;
+save each one under the request cwd to run it.
 
-```js workflow
+```js
 const scan = await runs.run("scan", { label: "Map target behavior", agent: "scout", task: "Map the target" });
 const reviews = await runs.all([
   { key: "correctness", label: "Review target correctness", agent: "reviewer", task: "Review correctness: " + scan.output },
@@ -98,7 +97,7 @@ return reviews.map(result => result.output);
 ```
 
 ```js
-subagent({ workflow: true, async: true })
+subagent({ workflow: "./.pi/<name>.js", async: true })
 ```
 
 Scripts run in a timed worker with only `runs.run`, `runs.all`, `runs.status`, `runs.ref/refs`, `emit`, captured `console`, and standard JavaScript. Pass explicit task text to `runs.run`. Mission-attached workflows also get `await state.get(key)` and `await state.set(key, value)` for durable JSON state shared across workflows on the same mission; `mission: false` workflows have no `state` global. Stable keys are required. Child launches follow ordinary single-agent execution controls. Give each child a distinct decision and output path when reports must outlive the workflow, then consume the aggregate workflow result before opening individual reports. Do not ask children to write `reports/...` or other repo-root scratch paths in task text.
@@ -192,12 +191,12 @@ fleet. If `PI_SUBAGENT_WAIT_TOOL_ENABLED` disables blocking, direct waits return
 immediately, but headless `agent_end` auto-drain still surfaces provider,
 reconciliation, or timeout failures.
 
-```js workflow
+```js
 return runs.run("main", { agent: "worker", task: "Run the full test suite" });
 ```
 
 ```typescript
-subagent({ workflow: true, async: true })
+subagent({ workflow: "./.pi/<name>.js", async: true })
 ```
 
 File-only output mode works for workflow script child launches. Use relative child output paths for scratch reports so the runtime stores them under the run artifact directory and age-based cleanup can remove them. Use absolute paths only for user-approved durable destinations, such as session memory, a docs folder outside the repo, or a known handoff path. For cross-codebase waves, include the repo slug or lane key in each output path so reports from different repositories cannot collide.
@@ -206,12 +205,12 @@ The `output` field is the API binding; a filename mentioned in task text is only
 
 For review fanout where the parent continues a local audit:
 
-```js workflow
+```js
 return runs.run("correctness", { agent: "reviewer", task: "Review the current diff for correctness issues. Do not edit files." });
 ```
 
 ```typescript
-const run = subagent({ workflow: true, async: true, context: "fresh" })
+const run = subagent({ workflow: "./.pi/<name>.js", async: true, context: "fresh" })
 // Continue local inspection, then later call status with the returned id.
 ```
 
@@ -274,8 +273,8 @@ A cooperating terminal runtime can register read-only external records through `
 Schedules are durable project records under `.pi/subagents/schedules/`. They are enabled by default; set `{ "scheduledRuns": { "enabled": false } }` in `~/.pi/agent/extensions/subagent/config.json` to disable them. Only schedule explicit work the user asked for. To keep schedules outside the project repository, set `{ "scheduledRuns": { "storeRoot": "~/.pi/subagent-schedules" } }` in the same config: `storeRoot` accepts an absolute path or a `~/`-prefixed path, and records land under `<storeRoot>/<sha256(path.resolve(cwd)) first 20 hex>/<scheduleId>/`.
 
 ```typescript
-// One-shot reviewer, after a ```js workflow block with the script
-subagent({ action: "schedule.create", id: "evening-review", name: "Evening review", at: "+30m", workflow: true })
+// One-shot reviewer; the script body lives in .pi/<name>.js
+subagent({ action: "schedule.create", id: "evening-review", name: "Evening review", at: "+30m", workflow: "./.pi/<name>.js" })
 
 // Fixed recurring workflow from a script file
 subagent({ action: "schedule.create", id: "backlog", every: "6h", catchUp: "latest", workflow: "./.pi/workflows/backlog.js" })
@@ -290,7 +289,7 @@ subagent({ action: "schedule.run-due" })
 subagent({ action: "schedule.delete", id: "backlog" })
 ```
 
-`schedule.create` accepts exactly one target, a workflow script (`workflow: true` or a script path; the script text is stored at creation), and exactly one trigger (`at`, or a fixed `every` interval using `m`, `h`, `d`, or `w`). Runs always launch async with fresh context and no automatic mission; mission attachment is deferred from this first slice. `overlap` is currently `skip`; `catchUp` supports `latest` and `none`. `schedule.run-due` is the headless external-launcher seam. Calendar recurrence, cron, and the schedule inspector are deferred from this first safe slice. Definitions, bounded history, append-only events, and per-run receipts remain project-scoped across Pi sessions.
+`schedule.create` accepts exactly one target, a workflow script path (`workflow: "./.pi/<name>.js"`; the script text is stored at creation; `workflow: true` with a reply block is also accepted), and exactly one trigger (`at`, or a fixed `every` interval using `m`, `h`, `d`, or `w`). Runs always launch async with fresh context and no automatic mission; mission attachment is deferred from this first slice. `overlap` is currently `skip`; `catchUp` supports `latest` and `none`. `schedule.run-due` is the headless external-launcher seam. Calendar recurrence, cron, and the schedule inspector are deferred from this first safe slice. Definitions, bounded history, append-only events, and per-run receipts remain project-scoped across Pi sessions.
 
 Humans can use `/subagents-doctor` for the same read-only report. It checks runtime paths, discovery counts, async support, current session context, and intercom bridge state.
 
@@ -317,7 +316,7 @@ A soft interrupt cancels the current child turn and leaves the run paused. It do
 
 Per-run control thresholds can be overridden when a task legitimately runs without observable output for longer than usual:
 
-```js workflow
+```js
 return runs.run("slow-tests", {
   agent: "worker",
   task: "Run the slow migration test suite",
@@ -427,8 +426,8 @@ Project panes run a separate Pi session from the target directory. Subagents lau
 
 ```typescript
 subagent({ action: "mission.create", mission: { title: "Ship auth refresh", objective: "Implement and validate refresh handling" } })
-subagent({ workflow: true, missionId: "<mission-id>" }) // after a ```js workflow block
-subagent({ workflow: true, mission: false }) // after a ```js workflow block
+subagent({ workflow: "./.pi/<name>.js", missionId: "<mission-id>" }) // script body in .pi/<name>.js
+subagent({ workflow: "./.pi/<name>.js", mission: false }) // script body in .pi/<name>.js
 subagent({ action: "mission.list", missionScope: "global" })
 subagent({ action: "mission.resolve-decision", missionId: "<mission-id>", id: "<decision-id>", summary: "Settled: ship the v2 API; no schema freeze needed." })
 subagent({ action: "project.open", cwd: "/path/to/other-repo", message: "Own this mission for the project and report back with receipts." })
@@ -442,7 +441,7 @@ subagent({ action: "mission.close", missionId: "<mission-id>", missionStatus: "c
 When multiple agents might write concurrently, use worktrees instead of letting
 them share one filesystem view.
 
-```js workflow
+```js
 const results = await runs.all([
   { key: "feature-a", agent: "worker", task: "Implement feature A", worktree: true },
   { key: "feature-b", agent: "worker", task: "Implement feature B", worktree: true }
@@ -490,12 +489,12 @@ The intended oracle loop is:
 4. the main agent decides what direction to approve
 5. only then should `worker` implement
 
-```js workflow
+```js
 // Advisory review in a branched thread. Oracle defaults to forked context.
 return runs.run("oracle-check", { agent: "oracle", task: "Review my current direction, challenge assumptions, and propose the best next move." });
 ```
 
-```js workflow
+```js
 // Implementation only after explicit approval, in a later reply. Worker defaults to fresh context.
 return runs.run("implementation", { agent: "worker", task: "Implement the approved approach: ..." });
 ```
