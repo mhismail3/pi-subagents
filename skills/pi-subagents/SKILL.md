@@ -24,8 +24,8 @@ does the work itself where that is cheaper.
 ```typescript
 subagent({ agent: "worker", task: "<brief>" })                    // one child; async by default
 subagent({ workflow: "parallel", args: { tasks: [{ agent, task, cwd?, model?, label? }] } })  // independent children
-subagent({ workflow: true })              // runs the one ```js workflow block in this same reply
 subagent({ workflow: "./lane.js", args }) // script file, path relative to the request cwd
+subagent({ workflow: true })              // supported, not recommended: the one ```js workflow block in this same reply
 subagent({ action: "validate", workflow: "./lane.js" })          // check a script without launching
 subagent({ action: "status", id })        // options: { view: "fleet" } or { view: "transcript", index: 0 }
 subagent({ action: "resume", id, message })   // completed or paused child; returns a new run id
@@ -46,11 +46,11 @@ needs.
 ## Workflow scripts
 
 Use a script when later steps depend on earlier results, or for keyed,
-retried, aggregated, or resumed children. Write one ```` ```js workflow ````
-block in the reply and call `subagent({ workflow: true })` in the same reply.
-For a long script, write it to a file and pass `workflow: "./path.js"`; calls in
-one reply run at the same time, so write the file in one reply and `validate` or
-launch it in the next. When a `workflow: true` call reports the block missing,
+retried, aggregated, or resumed children. Write the script to a file under the
+request cwd, such as `./.pi/<name>.js`, and pass `workflow: "./.pi/<name>.js"`;
+calls in one reply run at the same time, so write the file in one reply and
+`validate` or launch it in the next. One ```` ```js workflow ```` block in the
+reply with `subagent({ workflow: true })` is supported but not recommended. When a `workflow: true` call reports the block missing,
 pass the source as `options: { script: "..." }` in place of `workflow: true` for
 the rest of the turn: on some hosts, text after a tool call reaches the session
 as a summary without the block.
