@@ -1764,7 +1764,7 @@ Answer only from the supplied synthetic text.
 		// Seen live: a model put the script itself in the workflow string.
 		const scriptText = await executor.executePublic("script-text", { workflow: "return 1", async: false }, new AbortController().signal, undefined, makeMinimalCtx(tempDir));
 		assert.equal(scriptText.isError, true);
-		assert.match(scriptText.content[0]?.text ?? "", /write it in one ```js workflow block in the same reply and call subagent\(\{ workflow: true \}\)/);
+		assert.match(scriptText.content[0]?.text ?? "", /write it to a file under the request cwd \(e\.g\. \.\/\.pi\/<name>\.js\) and call subagent\(\{ workflow: "\.\/\.pi\/<name>\.js" \}\); workflow: true with a ```js workflow block in the same reply is also supported/);
 		assert.doesNotMatch(empty.content[0]?.text ?? "", /validation failed|valid JavaScript/);
 		assert.equal(mockPi.callCount(), 0);
 	});
