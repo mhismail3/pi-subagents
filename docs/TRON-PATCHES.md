@@ -129,3 +129,15 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 ### tron.5 release
 
 - Package version `0.76.1-tron.5`. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
+
+## Reply-block guidance is secondary to script files (tron.6)
+
+- **Purpose:** model-facing guidance (tool description, `workflow` schema, error and doctor hints, executor script-text hint, scheduled-run hint, workflow docs, and the `skills/pi-subagents` and `skills/council-mode` references) recommends a script file under the request cwd (`workflow: "./.pi/<name>.js"`) and describes `workflow: true` (one reply block) as supported but not recommended. Behaviour is unchanged. This follows the Tron maintainer decision that workflow scripts stay out of chat (Tron #646).
+- **Change:** commits `3b391aea` (source, tests, docs) and `f192a228` (skills). Skill examples are script bodies, so their fences are tagged `js`.
+- **Tests:** the pinned wording in the tool-description, schema, doctor and single-execution (`reports missing and empty workflow script files before validation`) tests is updated. Reverting the executor hint to the previous source fails that integration case. The skill policy tests (`pi-subagents-policy-guidance`, `writer-budget-guidance`) run against the edited skills.
+- **Upstream status:** not yet proposed.
+- **Drop condition:** remove when upstream model-facing guidance recommends script files over reply blocks.
+
+### tron.6 release
+
+- Package version `0.76.1-tron.6`. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
