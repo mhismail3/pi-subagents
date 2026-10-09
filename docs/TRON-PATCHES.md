@@ -104,7 +104,7 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 ## Supervisor progress delivered as stored context (tron.5)
 
 - **Purpose:** a supervisor request without a reply (progress) reaches the parent as one displayed `subagent_supervisor_request` custom message with `triggerTurn: false`, instead of being deleted. Decisions and questions are unchanged. This restores the parent's access to child progress without interrupting it (Tron maintainer decision on #611).
-- **Change:** `src/intercom/native-supervisor-channel.ts`, commit `3b40dda9`.
+- **Change:** `src/intercom/native-supervisor-channel.ts`, commit `b4980655`.
 - **Tests:** supervisor ask registration and native supervisor channel unit tests: one stored, displayed send, no turn, request file removed, and decisions still wake.
 - **Upstream status:** not yet proposed. Upstream #2229/#2230 deliberately removed progress from parent turns; this keeps that (no turn) but retains the context.
 - **Drop condition:** remove when upstream delivers progress as non-turn context.
@@ -112,7 +112,7 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 ## Causing tool call in child lifecycle declarations (tron.5)
 
 - **Purpose:** each child lifecycle declaration (now version 2) records `launchToolCallId`, the exact tool execution that caused this child run to launch, so a host can prove the backward edge from a parent tool call, including code-mode nested calls, to its children. It is absent only for launches no tool execution caused (scheduler timers, automatic revival), which state their launch kind.
-- **Change:** `src/runs/shared/child-lifecycle-declaration.ts`, `src/runs/shared/child-lifecycle-launch.ts` and launch owners, commit `9c89d552`.
+- **Change:** `src/runs/shared/child-lifecycle-declaration.ts`, `src/runs/shared/child-lifecycle-launch.ts` and launch owners, commit `544eb099`.
 - **Tests:** child lifecycle declaration and launch integration tests, per launch kind.
 - **Upstream status:** not yet proposed.
 - **Drop condition:** remove when upstream declarations carry the causing tool call.
