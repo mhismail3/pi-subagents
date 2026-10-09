@@ -51,11 +51,11 @@ Use direct `{ agent, task }` for one bounded child. Use a workflow script when t
 
 The `workflow` field selects the script source:
 
-- `workflow: true` runs the one ```` ```js workflow ```` fenced block written in the same assistant reply as the `subagent` call. The script is plain text in the reply, so it needs no JSON string escaping. A reply can carry exactly one such block and one `workflow: true` call; zero or several blocks fail. A reply with no tagged block may instead carry exactly one plain ```` ```js ```` block, which then runs. A line containing only ```` ``` ```` (three or more backticks, optionally followed by spaces or tabs) ends the block, so keep Markdown fences inside quoted strings.
-- A string containing `/` (or `\` in a Windows path), such as `workflow: "./workflows/review.js"`, is a script file.
-- Any other string, such as `workflow: "review"`, is a [named workflow resource](#named-workflow-resources-for-permission-extensions). The string `"true"` is read as `workflow: true`, because some MCP clients send the boolean as a string.
+- A string containing `/` (or `\` in a Windows path), such as `workflow: "./.pi/review.js"`, is a script file read from the request `cwd`. This is the recommended form: write the script to a file under the request `cwd`, such as `.pi/<name>.js`, and pass its relative path.
+- Any other string, such as `workflow: "review"`, is a [named workflow resource](#named-workflow-resources-for-permission-extensions).
+- `workflow: true` runs the one ```` ```js workflow ```` fenced block written in the same assistant reply as the `subagent` call. This form is supported but not recommended for scripts. The script is plain text in the reply, so it needs no JSON string escaping. A reply can carry exactly one such block and one `workflow: true` call; zero or several blocks fail. A reply with no tagged block may instead carry exactly one plain ```` ```js ```` block, which then runs. A line containing only ```` ``` ```` (three or more backticks, optionally followed by spaces or tabs) ends the block, so keep Markdown fences inside quoted strings. The string `"true"` is read as `workflow: true`, because some MCP clients send the boolean as a string.
 
-`workflow: true` works only from a model tool call. Slash commands, RPC, and schedules pass scripts through their own inputs. Examples below that show only a ```` ```js workflow ```` block run with `subagent({ workflow: true })` in the same reply.
+`workflow: true` works only from a model tool call. Slash commands, RPC, and schedules pass scripts through their own inputs. The examples below are script bodies: save one under the request `cwd` (for example `.pi/<name>.js`) and call `subagent({ workflow: "./.pi/<name>.js" })`. The same body may instead be the one ```` ```js workflow ```` block of a reply that calls `subagent({ workflow: true })`.
 
 For multi-step or parallel work, make exactly one top-level `subagent` workflow call with `async:true` and launch children only inside it. Read this guide for recipes rather than constructing a second top-level orchestration. Available sandbox helpers include `runs.run`, `runs.all`, `runs.lanes`, `runs.steer`, `runs.status`, `runs.ref`/`runs.refs`, `emit`, `console`, standard JavaScript, and mission `state` when enabled. No filesystem, shell, arbitrary Pi tools, or host globals are available; named resources alone may grant `runs.host` authority.
 
@@ -67,15 +67,15 @@ Omitting a child's `async` preserves awaited final-result semantics, even if the
 
 A workflow can finish dispatch while these children remain running. Its summary and child rows identify that distinction, and launch receipts do not generate child-completion notices. Consume the later child result before treating its work or report as complete.
 
-Validate a script without launching children:
+Validate a script without launching children. Save the first block as `.pi/scan.js`, then validate it by path:
 
-```js workflow
+```js
 const results = await runs.all([{ key: "scan", agent: "scout", task: "Scan" }]);
 return results[0].output;
 ```
 
 ```js
-subagent({ action: "validate", workflow: true });
+subagent({ action: "validate", workflow: "./.pi/scan.js" });
 ```
 
 For a script stored in a file, pass its path:
@@ -112,7 +112,7 @@ The host resolves the name and validates bounded plain-JSON `args` before starti
 
 Composite workflows have no default parent deadline. Add bounds only when the workflow contract calls for them:
 
-```js workflow
+```js
 const scan = await runs.run("scan", { agent: "scout", task: "Inspect the named files." });
 return runs.run("review", { agent: "reviewer", task: "Review:\n" + scan.output });
 ```
@@ -138,7 +138,7 @@ The optional `preflight` lane hints apply only to raw scripts (`workflow: true` 
 
 The result is `{ ok, errors }`. Invalid scripts return a tool error and include line and column data when available. Validation checks syntax, portable nested-async rules, literal `runs.run` and `runs.all` keys and child `baseRef` values, duplicate literal keys in one `runs.all` group, direct keyed access to a known `runs.all` result, and statically clear non-JSON boundary values. It also looks up literal `agent` names in `runs.run`, `runs.all`, and `runs.lanes` children against the agents discovered for the request `cwd` and `agentScope`, and reports unknown or ambiguous names with a close match when one exists. Children with their own `cwd`, `agentScope`, or `resume`, object spreads, and names built at runtime are left to launch time. Dynamic keys and other runtime-only values are accepted without a warning. Validation does not launch children or create run artifacts. Executing a workflow runs the same agent-name check first, so an unknown literal agent fails before any child launches.
 
-```js workflow
+```js
 const scan = await runs.run("scan", { label: "Map codebase behavior", agent: "scout", task: "Scan the codebase" });
 const reviews = await runs.all([
   { key: "correctness", label: "Review codebase correctness", agent: "reviewer", task: "Review correctness: " + scan.output },
@@ -153,7 +153,7 @@ subagent({ workflow: true });
 
 Keep helper functions portable across Node and Bun. Use top-level `await`, plain helper functions that return `runs.run(...)`, or explicit Promise chains. Do not define nested `async function` helpers, async arrows, or async methods inside a workflow script; native async helpers hide child-launch observation in Bun and are rejected.
 
-```js workflow
+```js
 function scan() {
   return runs.run("scan", { label: "Map codebase behavior", agent: "scout", task: "Scan the codebase" });
 }
@@ -163,7 +163,7 @@ return result.output;
 
 Chaining is still supported. The supported form is scripted chaining: await one `runs.run(...)` result, then pass its output into the next step. Parallel fanout uses `runs.all(...)` inside the same script.
 
-```js workflow
+```js
 const plan = await runs.run("plan", { label: "Plan migration behavior", agent: "scout", task: "Plan the migration" });
 const patch = await runs.run("patch", { label: "Implement migration behavior", agent: "worker", task: "Implement this plan:\n" + plan.output });
 return patch.output;
@@ -173,7 +173,7 @@ return patch.output;
 
 For a bounded set of independent chains, `runs.lanes(...)` removes the mechanical loop that would otherwise connect each lane's stages. It is a helper inside a workflow script, not a new top-level `subagent` execution mode:
 
-```js workflow
+```js
 const board = await runs.lanes([
   {
     key: "api",
@@ -218,7 +218,7 @@ Two ways to put a small classifier (a script, a lookup, a fast evaluation model)
 
 **A typed gate** runs a command after a child finishes and turns its JSON stdout into that child's `structuredOutput`:
 
-```js workflow
+```js
 const review = await runs.run("review", {
   agent: "reviewer", task: args.packet,
   output: "reports/review.md", outputMode: "file-only",
@@ -272,7 +272,7 @@ The first named resource version supports only `npm test` and `npm run typecheck
 
 Use `await runs.steer(key, message, options?)` after `runs.run` or `runs.all` has launched that stable key. Scripts do not target raw run ids. The optional fields are `mode: "steer" | "follow_up" | "auto"`, a non-negative child `index`, and a positive `ackTimeoutMs`.
 
-```js workflow
+```js
 const writer = runs.run("writer", { agent: "worker", task: "Implement the change" });
 const evidence = await runs.run("evidence", { agent: "scout", task: "Find the exact contract" });
 const receipt = await runs.steer("writer", "Also check: " + evidence.output, { mode: "follow_up" });
@@ -287,7 +287,7 @@ Always await or return a `runs.steer` promise. The workflow waits for an observe
 
 `runs.run` starts a keyed child when you call it. You do not need separate `runs.start`, `runs.next`, or `runs.collect` helpers for rolling councils or staged reviews. This is the advanced exception to ordinary `runs.all` fanout: keep launched promises only when the script later observes each one with direct `await`, `Promise.race`, or `Promise.all`. Use `Promise.race` to wait for the next completed child, steer a still-running sibling by its stable key, and use `Promise.all` to collect the remaining children.
 
-```js workflow
+```js
 let pending = [
   { key: "analysis-a", promise: runs.run("analysis-a", { agent: "reviewer", task: "Analyze option A" }).then((result) => ({ key: "analysis-a", result })) },
   { key: "analysis-b", promise: runs.run("analysis-b", { agent: "reviewer", task: "Analyze option B" }).then((result) => ({ key: "analysis-b", result })) },
@@ -308,7 +308,7 @@ The workflow trace records the run completions and steering receipt. Scripts can
 
 Use named outputs when later workflow steps need structured data or durable references:
 
-```js workflow
+```js
 const inventory = await runs.run("inventory", {
   agent: "scout",
   task: "List the files that need review.",
@@ -327,7 +327,7 @@ return runs.run("review", {
 
 For dynamic fanout, have one step return a structured list, check it in JavaScript, then map the bounded entries into `runs.all(...)`:
 
-```js workflow
+```js
 const targets = await runs.run("targets", {
   agent: "scout",
   task: "Return up to five source files that need review.",
@@ -348,7 +348,7 @@ return runs.all(files.map((file, index) => ({
 
 For intermediate data that only later steps need, prefer the prior child's returned output or `structuredOutput` instead of writing shared files:
 
-```js workflow
+```js
 const scan = await runs.run("scan", { agent: "scout", task: "Find the files that need fixes." });
 return runs.run("fix", { agent: "worker", task: "Implement these findings:\n" + scan.output });
 ```
@@ -359,7 +359,7 @@ return runs.run("fix", { agent: "worker", task: "Implement these findings:\n" + 
 
 Legacy top-level `chain`, `tasks`, `parallel`, `chainDir`, `/chain`, `/parallel`, `/run-chain`, and durable `.chain.md` execution are no longer the public workflow API. Rewrite them as JavaScript. The exception is `disabledFeatures: ["workflow-scripts"]`, which replaces workflow scripts with top-level `chain` and `tasks` (see [configuration](configuration.md#chain-and-tasks-without-workflow-scripts)).
 
-```js workflow
+```js
 // Old shape, no longer supported:
 // { chain: [{ agent: "scout", task: "Scan" }, { agent: "worker", task: "Fix from {previous}" }] }
 
@@ -368,7 +368,7 @@ const scan = await runs.run("scan", { agent: "scout", task: "Scan" });
 return runs.run("fix", { agent: "worker", task: "Fix from: " + scan.output });
 ```
 
-```js workflow
+```js
 // Old shape, no longer supported:
 // { tasks: [{ agent: "reviewer", task: "Review API" }, { agent: "reviewer", task: "Review UI" }] }
 

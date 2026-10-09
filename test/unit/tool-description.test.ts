@@ -72,7 +72,7 @@ describe("registered subagent tool description", () => {
 		for (const description of [DEFAULT_SUBAGENT_TOOL_DESCRIPTION, FULL_SUBAGENT_TOOL_DESCRIPTION, COMPACT_SUBAGENT_TOOL_DESCRIPTION]) {
 			for (const contract of [
 				/one child with \{agent,task\?\}/,
-				/Workflow script: write it as one ```js workflow block in this reply, then call subagent\(\{workflow:true,\.\.\.\}\)/,
+				/Workflow script: write it to a file under request cwd, such as \.pi\/<name>\.js, then call subagent\(\{workflow:'\.\/\.pi\/<name>\.js',\.\.\.\}\)/,
 				/workflow:'\.\/path\.js' \(any value with '\/'\) loads a file from request cwd; other strings name a resource/,
 				/agent\/task exclude workflow; task excludes action.*agent may target management actions/,
 				/Raw-script sandboxes add deeply frozen args/,

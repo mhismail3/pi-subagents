@@ -204,7 +204,7 @@ describe("SubagentParams schema", { skip: !schemasAvailable ? "typebox not avail
 		const workflow = SubagentParams?.properties?.workflow;
 		assert.equal(hasAnyOfType(workflow, "boolean"), true);
 		assert.equal(anyOfBranches(workflow).find((branch) => branch.type === "string")?.minLength, 1);
-		assert.match(String(workflow?.description ?? ""), /true: run the one ```js workflow block written in this same reply/);
+		assert.match(String(workflow?.description ?? ""), /true: run the one ```js workflow block in this reply \(false invalid; not recommended\)/);
 		assert.match(String(workflow?.description ?? ""), /String with '\/': script file read from request cwd/);
 		assert.match(String(workflow?.description ?? ""), /Other string: named workflow resource/);
 		assert.match(String(workflow?.description ?? ""), /no runs.host/);

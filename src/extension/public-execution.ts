@@ -54,7 +54,7 @@ export type PublicSubagentExecutionNormalization<T> =
 	| { ok: false; error: string; mode: PublicSubagentExecutionMode };
 
 const RAW_SCRIPT_FORMS = "workflow: true or a workflow script path";
-const REMOVED_WORKFLOW_SCRIPT = "workflowScript was removed; write the script in one ```js workflow block in this reply and call subagent({ workflow: true }), or pass a script file as workflow: \"./path/to/script.js\".";
+const REMOVED_WORKFLOW_SCRIPT = "workflowScript was removed; write the script to a file under the request cwd and pass workflow: \"./path/to/script.js\", or write it in one ```js workflow block in this reply and call subagent({ workflow: true }).";
 const REMOVED_WORKFLOW_SCRIPT_PATH = "workflowScriptPath was removed; pass the script file as workflow: \"./path/to/script.js\" (a workflow value containing '/' is a path).";
 
 /** A workflow value containing "/" or "\" is a script path; named workflow resource names contain neither. */
@@ -106,7 +106,7 @@ export function normalizePublicSubagentExecution<T extends PublicSubagentExecuti
 	if (params.workflow === "true") params = { ...params, workflow: true };
 	const workflow = params.workflow;
 	if (workflow !== undefined && workflow !== true && (typeof workflow !== "string" || !workflow.trim())) {
-		return { ok: false, error: "workflow must be true (the ```js workflow block in this reply), a script path containing '/', or a named workflow resource.", mode: "workflow" };
+		return { ok: false, error: "workflow must be a script path containing '/' (recommended), true (the ```js workflow block in this reply), or a named workflow resource.", mode: "workflow" };
 	}
 	const hasNamedWorkflow = typeof workflow === "string" && !isWorkflowScriptPath(workflow);
 	// workflowScript is the internal script carrier; model tool calls cannot set it.

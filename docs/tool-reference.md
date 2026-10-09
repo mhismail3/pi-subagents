@@ -8,7 +8,7 @@ Call `{ action: "guide", topic: "tool-reference" }` for this reference or `topic
 
 ## Execution examples
 
-Chaining is code-driven through a workflow script. Write the script as one ```` ```js workflow ```` fenced block in the reply, then call `subagent({ workflow: true, ... })` in the same reply. A `workflow` string containing `/` is a script file, and any other string is a named resource. `workflowScript` and `workflowScriptPath` were removed; use these forms instead.
+Chaining is code-driven through a workflow script. Write the script to a file under the request `cwd`, such as `.pi/<name>.js`, then call `subagent({ workflow: "./.pi/<name>.js", ... })`. A `workflow` string containing `/` is a script file, and any other string is a named resource. `workflow: true` runs the one ```` ```js workflow ```` block written in the same reply; it is supported but not recommended. `workflowScript` and `workflowScriptPath` were removed; use these forms instead.
 
 Use `await runs.run(...)` for sequential steps and `await runs.all([{ key, agent, task }, ...])` for ordinary parallel fanout. `runs.all` resolves to an ordered array, not a key map, so use indexes, destructuring, or `.map(...)`, not `results.<key>`. Do not read `.output` from an unawaited `runs.run` launch. Stored `runs.run` promises are only for the advanced rolling fanout pattern under [Workflow steering](#workflow-steering), where every promise is later observed with direct `await`, `Promise.race`, or `Promise.all`. Legacy top-level `chain`, `tasks`, and `parallel` inputs are not supported, except that `disabledFeatures: ["workflow-scripts"]` replaces workflow scripts with top-level `chain` and `tasks` (see [configuration](configuration.md#chain-and-tasks-without-workflow-scripts)). Helper functions must be plain functions or explicit Promise chains. Nested `async function` helpers, async arrows, and async methods are rejected so child-launch tracking stays portable across Node and Bun. For permission-sensitive host calls, use an extension-owned named resource such as `{ workflow: "run-ci", args: { command: "npm test" } }`; raw scripts (`workflow: true` or a script path) have unknown resource provenance and cannot call `runs.host`. A resolved resource may internally use `runs.host(key, { kind: "command", command, timeoutMs, output?, role?, provider? })` within its authority ceiling; there is no per-step `cwd`, and commands and relative output paths use the workflow `cwd`. Set `cwd` on the outer `subagent({...})` request instead, or put a trusted directory change in the command (for example, `cd /path/to/worktree && npm test`).
 
@@ -33,20 +33,20 @@ The host resolves the script and authority internally and records bounded proven
 { action: "schedule.create", every: "6h", workflow: "./workflows/review.js", args: { target: "src/workflows" } }
 ```
 
-Each script below is the ```` ```js workflow ```` block of a reply that then calls `subagent({ workflow: true })`:
+Each script below is a file body: save it under the request `cwd` (for example `.pi/<name>.js`) and call `subagent({ workflow: "./.pi/<name>.js" })`. It may instead be the ```` ```js workflow ```` block of a reply that calls `subagent({ workflow: true })`:
 
-```js workflow
+```js
 // One child; return the child promise explicitly
 return runs.run("main", { agent: "scout", task: "Analyze the auth flow" });
 ```
 
-```js workflow
+```js
 // Sequential workflow
 const scan = await runs.run("scan", { agent: "scout", task: "Analyze auth" });
 return (await runs.run("implement", { agent: "worker", task: "Implement from: " + scan.output })).output;
 ```
 
-```js workflow
+```js
 // Parallel workflow
 const results = await runs.all([
   { key: "backend", agent: "reviewer", task: "Review backend" },
@@ -133,7 +133,7 @@ The workflow trace records the attempt and receipt. Always await, return, or inc
 
 For advanced rolling fanout, keep the launched `runs.run` promises in ordinary JavaScript data only when every promise is later observed with direct `await`, `Promise.race`, or `Promise.all`. `Promise.race` gives the next completed child, `runs.steer` can challenge a still-running keyed sibling, and `Promise.all` collects the rest. No separate `runs.start`, `runs.next`, or `runs.collect` API is exposed.
 
-```js workflow
+```js
 let pending = [
   { key: "writer", promise: runs.run("writer", { agent: "worker", task: "Draft the fix" }).then((result) => ({ key: "writer", result })) },
   { key: "reviewer", promise: runs.run("reviewer", { agent: "reviewer", task: "Review likely risks" }).then((result) => ({ key: "reviewer", result })) }
@@ -160,7 +160,7 @@ Workflows get `await state.get(key)` and `await state.set(key, value)` through t
 
 Completed workflow children from the current parent session stay addressable as retained children. `{ action: "children.list" }` lists up to the last 10 with their run ids and explicit `resumable` or `not resumable` state. This workflow-only roster is not an exhaustive list of direct native children. Resume only rows reported `resumable`. When the exact run id of an intended direct child is known, inspect it with `{ action: "status", id: "<run-id>" }`; if status identifies the candidate, attempt `{ action: "resume", id: "<run-id>", message: "..." }`. Resume performs the authoritative eligibility check and may reject the attempt. Start a same-role fallback challenge, labeled as fallback, only when no known candidate exists or resume rejects eligibility. A later workflow continues a resumable child by passing `resume` instead of `agent`:
 
-```js workflow
+```js
 let writer = await runs.run("implement", { agent: "worker", task: "Implement the accepted contract" });
 for (const pass of [1, 2]) {
   if (!writer.runId) throw new Error("writer did not return a retained run id");
@@ -404,7 +404,7 @@ Prefer an inline JSON object. JSON-encoded object strings are tolerated only dur
 
 When one host-run command is the entire verification contract, use the `gate` shorthand instead of a full `acceptance` object:
 
-```js workflow
+```js
 return runs.run("impl", { agent: "worker", task: "Implement the fix", gate: "npm test" });
 ```
 
@@ -414,7 +414,7 @@ return runs.run("impl", { agent: "worker", task: "Implement the fix", gate: "npm
 
 A gate given as `{ command, output: "json" }` runs like a string gate, and then parses the command's stdout:
 
-```js workflow
+```js
 return runs.run("review", {
   agent: "reviewer", task: "Review the change", output: "reports/review.md", outputMode: "file-only",
   gate: { command: "classify --report reports/review.md", output: "json",
@@ -514,7 +514,7 @@ Intentionally unsupported: native Pi child options such as model override, struc
 
 Pass `share: true` to export a full session to HTML, upload it to a secret GitHub Gist through your `gh` credentials, and return a `https://shittycodingagent.ai/session/?<gistId>` URL.
 
-```js workflow
+```js
 return runs.run("main", { agent: "scout", task: "..." });
 ```
 
