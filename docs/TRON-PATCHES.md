@@ -141,3 +141,14 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 ### tron.6 release
 
 - Package version `0.76.1-tron.6`. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
+
+## A workflow's outcome waits for its child launches (tron.7)
+
+- **Purpose:** `runWorkflowScript` settles on a stop, reload or timeout without waiting for a `runs.run` launch that is still stopping its child, and that launch then records the child's outcome in the workflow's mission (`updateMission` of its workflow children) and status. The executor published the workflow's terminal outcome first, so an owner that joins that terminal state (a stopped Tron Home task, then its disposed fixture root) moved on while those writes were still to come; Tron's nested E2E failed teardown with `ENOTEMPTY ... agent/missions` (Tron #1078). Both the async and foreground workflow hosts now track their launches (`src/workflows/workflow-launch-join.ts`) and join them before publishing the outcome, bounded by `WORKFLOW_LAUNCH_JOIN_MS` (30 s); a launch still running at the bound is reported with a `[pi-subagents] Workflow '<id>' published its outcome with N child launch(es) still settling` warning instead of holding the workflow forever. `runWorkflowScript` itself keeps settling without its launches, so a host without a join is unchanged.
+- **Tests:** `test/unit/workflow-launch-join.test.ts` (a stopped workflow's outcome follows its stopping launch's recorded outcome; an unsettled launch is reported at the bound). Tron's `home-task-subagents-controls.e2e.test.ts` holds the stopped child runner's terminal state and asserts that the stopped task settles only after the workflow's mission names that child's outcome; it fails with `tron.6`.
+- **Upstream status:** not yet proposed.
+- **Drop condition:** remove when upstream hosts join in-flight workflow launches before publishing a workflow outcome.
+
+### tron.7 release
+
+- Package version `0.76.1-tron.7`. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
