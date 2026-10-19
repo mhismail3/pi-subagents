@@ -164,3 +164,15 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 ### tron.8 release
 
 - Package version `0.76.1-tron.8`. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
+
+## Custom-message runs stay out of watchdog user scope (tron.9)
+
+- **Purpose:** Pi 1.2 fires `before_agent_start` for runs a custom message starts (`sendMessage(..., { triggerTurn: true })`, as subagent wakes do), with no `prompt`. The watchdog then took the event's system prompt as the user's prompt and showed it to its reviewer as a requirement, once Tron moved to Pi 1.3.0 (Tron #1340).
+- **Change:** a cherry-pick of upstream `a938bf67` (#2928): a `custom` run adds nothing to the watchdog's user scope, and the system prompt is never read as a prompt.
+- **Tests:** upstream's `watchdog-runtime` cases (50 pass). Tron's nested Gateway suite and the previous (tron.8) -> candidate -> previous rollback probe pass on Pi 1.3.0.
+- **Upstream status:** upstream fix (released in 0.79.0); this is a backport.
+- **Drop condition:** remove when the fork rebases onto pi-subagents 0.79.0 or later.
+
+### tron.9 release
+
+- Package version `0.76.1-tron.9`. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
