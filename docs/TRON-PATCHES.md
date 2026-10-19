@@ -152,3 +152,15 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 ### tron.7 release
 
 - Package version `0.76.1-tron.7`. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
+
+## Background runs on Pi hosts without chord (tron.8)
+
+- **Purpose:** Pi 1.2.0 removed `@earendil-works/chord` from `pi-coding-agent`, but the detached runner's preflight required the chord aliases on every host from 0.85, so every async launch failed with "does not provide @earendil-works/chord, @earendil-works/chord/context" once Tron moved to Pi 1.3.0 (Tron #1340).
+- **Change:** a cherry-pick of upstream `31022abc` (#2855, released in 0.78.0): chord is aliased whenever the host provides it and required only when the host manifest declares it.
+- **Tests:** upstream's `host-peer-runtime-imports` cases and the async spawn preload test. Tron's nested Gateway suite (Home task subagents, managed attribution, workflow children, rollback) passes on Pi 1.3.0 with this build and fails without it.
+- **Upstream status:** upstream fix; this is a backport.
+- **Drop condition:** remove when the fork rebases onto pi-subagents 0.78.0 or later.
+
+### tron.8 release
+
+- Package version `0.76.1-tron.8`. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
