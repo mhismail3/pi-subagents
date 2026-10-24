@@ -200,13 +200,9 @@ Native `oracle` runs inside Pi and can use its configured read tools. The Claude
 
 ### Web research prerequisites
 
-The `researcher` and `evidence-auditor` builtins use `web_search`, `fetch_content`, `get_search_content`, and selective `source_check` validation. Those require [pi-web-access](https://github.com/nicobailon/pi-web-access):
+The `researcher` and `evidence-auditor` builtins require the host's shared `web_search` capability: `op:search` with one query, `op:read` for an original public source, and `op:content` for bounded stored passages. The host registers it through required child extensions, so it survives the builtins' explicit empty `extensions` list. Ambient provider discovery is disabled for these two roles to avoid divergent same-name schemas and hidden paid fallbacks.
 
-```bash
-pi install npm:pi-web-access
-```
-
-The provider must be loaded in the child and register all four tools, including `source_check`, before launch; a missing required tool prevents a successful run. Foreground children do not load ambient parent extensions: configure `extensions` or `subagentOnlyExtensions` explicitly, or use background extension discovery as described in [Tool and extension selection](#tool-and-extension-selection). For `researcher`, fetched-source inspection is a fallback for a registered `source_check` call failing, not for missing registration.
+No `fetch_content`, `get_search_content`, `web_fetch` or `source_check` registration is required or retained. The calling researcher assesses support from cited original passages itself, preserving uncertainty and disclosing blocked, quota, timeout and partial outcomes. A missing shared capability fails launch before the first model turn; it is not silently replaced by an installed provider.
 
 ## Overriding builtins and custom agents
 
