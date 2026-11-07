@@ -4309,7 +4309,8 @@ async function runSinglePath(data: ExecutionContextData, deps: ExecutorDeps): Pr
 			cwd: singleCwd,
 			requestedCwd: data.requestedCwd,
 			signal,
-			abortedAsStopped: params.workflowParentRunId !== undefined,
+			// The signal is the parent's: its tool call (a user stop) or its workflow.
+			abortedAsStopped: true,
 			interruptSignal: interruptController.signal,
 			allowIntercomDetach: agentConfig.systemPrompt?.includes(INTERCOM_BRIDGE_MARKER) === true,
 			intercomEvents: deps.pi.events,

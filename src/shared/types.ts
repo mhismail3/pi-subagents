@@ -2529,7 +2529,7 @@ export interface RunSyncOptions {
 	/** Original cwd input retained for launch diagnostics. */
 	requestedCwd?: string;
 	signal?: AbortSignal;
-	/** Report a child ended by `signal` as stopped; set for workflow children, whose signal is the workflow's. */
+	/** Report a child ended by `signal` as stopped: the signal is its parent's (a stopped tool call or workflow), never the child's own failure. */
 	abortedAsStopped?: boolean;
 	interruptSignal?: AbortSignal;
 	timeoutMs?: number;

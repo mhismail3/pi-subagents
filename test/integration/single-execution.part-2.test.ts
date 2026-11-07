@@ -282,6 +282,31 @@ if (!fs.existsSync(${JSON.stringify(holdPath)})) { console.log('{}'); } else {
 		fs.rmSync(resultPath, { force: true });
 	});
 
+	it("reports a foreground child stopped by its parent's abort as stopped, not failed (Tron #2238)", { skip: !createSubagentExecutor ? "executor not importable" : undefined }, async () => {
+		const nonce = `foreground-abort-${Date.now()}`;
+		mockPi.onCall({ matchArgIncludes: nonce, hangUntilAbort: true });
+		const controller = new AbortController();
+		const running = makeExecutor([makeAgent("echo")]).execute(
+			"foreground-abort-stopped",
+			{ async: false, agent: "echo", task: `Hold until stopped ${nonce}`, acceptance: false },
+			controller.signal,
+			undefined,
+			makeMinimalCtx(tempDir),
+		);
+		const deadline = Date.now() + 10_000;
+		while (!mockPi.sessions.some((session) => String(session.task ?? "").includes(nonce))) {
+			if (Date.now() > deadline) throw new Error("the foreground child never started");
+			await new Promise((resolve) => setTimeout(resolve, 10));
+		}
+		controller.abort();
+		const result = await running;
+		assert.equal(result.isError, true);
+		assert.equal(result.details.results.length, 1);
+		assert.equal(result.details.results[0]?.stopped, true);
+		assert.equal(result.details.results[0]?.timedOut, undefined);
+		assert.equal(result.details.results[0]?.error, "Subagent stopped before completion.");
+	});
+
 	it("inherits workflow-level worktree isolation and allows a child opt-out", { skip: !createSubagentExecutor || process.platform === "win32" ? "executor unavailable or worktree paths differ on Windows" : undefined }, async () => {
 		execFileSync("git", ["init"], { cwd: tempDir, stdio: "ignore" });
 		execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: tempDir });

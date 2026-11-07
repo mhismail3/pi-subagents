@@ -176,3 +176,15 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 ### tron.9 release
 
 - Package version `0.76.1-tron.9`. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
+
+## A foreground child its parent's stop ended is stopped (tron.11)
+
+- **Purpose:** a stop of the parent's turn (Tron's phone abort) ends a live foreground `subagent` child through the tool call's signal. The child was reported failed: `abortedAsStopped` was set only for workflow children, so `result.stopped` stayed unset and Tron projected the child's process row and its delegated run as failed problems (Tron #2238).
+- **Change:** the single foreground path always reports a child its parent's signal ended as stopped. The signal belongs to the parent (its tool call or its workflow), never to the child's own failure; a session shutdown, an interrupt or a timeout keeps its own outcome.
+- **Tests:** `test/integration/single-execution.part-2.test.ts` "reports a foreground child stopped by its parent's abort as stopped, not failed" fails with `tron.10`. Tron's `delegation-process.e2e.test.ts` asserts the stopped child row and run at the real Gateway process boundary.
+- **Upstream status:** not yet proposed.
+- **Drop condition:** remove when upstream reports a foreground child ended by its parent's abort signal as stopped.
+
+### tron.11 release
+
+- Package version `0.76.1-tron.11`. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
