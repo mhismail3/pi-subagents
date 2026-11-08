@@ -2,6 +2,14 @@
 
 This fork is based on upstream `v0.76.1`. These changes have not yet been proposed upstream.
 
+## Workflow sandbox realm isolation
+
+- **Purpose:** keep workflow API objects, promises, results and errors out of the worker-host realm; close constructor/stack-formatter escapes and refuse dynamic imports before script effects.
+- **Upstream source:** `125ba5d75b262f5c1d5a61081ad39e49bae52c9d`, `90b66cd8803c01cef5c84e983a69c732e8513fc2`, and `1f9e47b9dd948f0edb731e4193e7796a60d6444c` ([GHSA-6v8j-6w28-2w8r](https://github.com/nicobailon/pi-subagents/security/advisories/GHSA-6v8j-6w28-2w8r)), adapted to the existing inline worker rather than adopting the newer release's packaging or lifecycle changes.
+- **Tests:** `test/unit/workflow-sandbox-security.test.ts` exercises constructor/engine-error escapes, locked stack formatters, full-program import refusal, and ordinary child/state/emit behavior through `runWorkflowScript`; the existing scripted-workflow suite covers normal execution contracts.
+- **Scope:** no retention, notice, or child lifecycle changes. Source preparation only: package version remains `0.76.1-tron.10`; activation requires a separately rebuilt and reviewed closure/pin.
+- **Drop condition:** remove this adaptation when the fork adopts equivalent upstream worker isolation and refusal checks, retaining the boundary regressions.
+
 ## Provider-owned child lifecycle declaration store
 
 - **Purpose:** define one versioned declaration per producer in the lifecycle owner's private run directory, with stable producer lookup and owner-scoped bounded pagination that remains independent of recent status projections. Immutable producer identity cannot be overwritten by a conflicting update; malformed or over-version records fail closed.

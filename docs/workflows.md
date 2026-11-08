@@ -59,6 +59,8 @@ The `workflow` field selects the script source:
 
 For multi-step or parallel work, make exactly one top-level `subagent` workflow call with `async:true` and launch children only inside it. Read this guide for recipes rather than constructing a second top-level orchestration. Available sandbox helpers include `runs.run`, `runs.all`, `runs.lanes`, `runs.steer`, `runs.status`, `runs.ref`/`runs.refs`, `emit`, `console`, standard JavaScript, and mission `state` when enabled. No filesystem, shell, arbitrary Pi tools, or host globals are available; named resources alone may grant `runs.host` authority.
 
+The workflow API, promises, results and errors are created in a code-generation-disabled runtime realm, separate from the worker host. Host responses cross as JSON; console formatting does not invoke custom inspectors. Stack formatters are locked in both VM realms, and worker function constructors cannot compile strings. Dynamic `import()` is rejected before execution, including source outside a prematurely closed wrapper. `test/unit/workflow-sandbox-security.test.ts` exercises these refusal boundaries alongside ordinary child/state/emit behavior.
+
 Workflow-level child controls default onto each `runs.run`/`runs.all` launch; explicit child fields override them. See [retained children](tool-reference.md#retained-children) for follow-up challenges, [output binding](tool-reference.md#output-mode-details) for durable artifacts, and [schedules](missions.md#schedules) for delayed/recurring scripts.
 
 Child results cross into the script as plain JSON data. Non-JSON host metadata is omitted, so use returned fields such as `runId`, `ok`, `output`, and `structuredOutput` for workflow control.
