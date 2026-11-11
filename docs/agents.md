@@ -275,6 +275,8 @@ Advertisement is opt-in discovery, not automatic routing. The catalog is sorted 
 
 The file catalog snapshot refreshes at session start/reload and after extension-owned agent-management mutations. External file or settings edits require `/reload`; ordinary turns do not poll the filesystem. Tool availability and capability-ceiling filtering are checked in memory on every prompt. A failed management-triggered refresh withdraws the catalog until a successful refresh, without changing the persisted mutation's result.
 
+Global package discovery yields to the event loop and uses the owned setup-command runner with the existing five-second lookup bound. Reload cancels and joins superseded lookups; session shutdown cancels and joins the current lookup before returning. An unavailable global root still permits local discovery; unverified process-tree settlement is reported diagnostically.
+
 The catalog is sent as Pi's `advertised_subagents` prompt section. When it changes mid-session, Pi appends it as a small system message instead of changing the system prompt, so the provider prompt cache is kept. This only works if no other loaded extension returns a replacement `systemPrompt` from `before_agent_start`; in that case Pi folds section changes back into the system prompt and the cache is lost for that request.
 
 ## Prompt assembly

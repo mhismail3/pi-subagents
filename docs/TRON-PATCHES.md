@@ -2,6 +2,13 @@
 
 This fork is based on upstream `v0.76.1`. These changes have not yet been proposed upstream.
 
+## Advertisement lookup shutdown ownership
+
+- **Purpose:** the advertisement owner cancels superseded global npm lookups and cancels/joins its lookup during session shutdown. The resolver uses the existing owned setup-command runner instead of resolving a timeout before npm has exited. Optional discovery failure still permits local agents; unknown tree settlement is diagnostic.
+- **Upstream proposal:** [pi-subagents #2474 follow-up](https://github.com/nicobailon/pi-subagents/issues/2474#issuecomment-6790124055); downstream incident Tron #2486.
+- **Tests:** `test/unit/global-npm-root.test.ts` asserts immediate PID absence at timeout/abort return; `test/unit/advertisement-barrier.test.ts` preserves first-prompt catalog/loader behavior, local discovery after npm self-signal, and PID absence when real extension shutdown hooks return. Tron's real Gateway prompt/restart journey holds npm discovery across shutdown and checks that it has exited before the next process launches.
+- **Drop condition:** remove when upstream advertisement shutdown cancels and joins every pending npm lookup, retaining the process-boundary regressions.
+
 ## Workflow sandbox realm isolation
 
 - **Purpose:** keep workflow API objects, promises, results and errors out of the worker-host realm; close constructor/stack-formatter escapes and refuse dynamic imports before script effects.

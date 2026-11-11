@@ -435,6 +435,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 	let advertisedAgents: AgentConfig[] = [];
 	let advertisedContext: Pick<ExtensionContext, "cwd" | "model"> | undefined;
 	let advertisementGeneration = 0;
+	let advertisementAbort: AbortController | undefined;
 	let globalRoot: string | null = null;
 	let advertisementReady: Promise<void | { error: unknown }> = Promise.resolve();
 	let notifySessionChange = () => {};
@@ -456,18 +457,19 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 	};
 	const beginAdvertisement = (ctx: ExtensionContext) => {
 		const generation = ++advertisementGeneration;
+		advertisementAbort?.abort();
+		advertisementAbort = new AbortController();
 		notifySessionChange();
 		sessionChanged = new Promise<void>((resolve) => { notifySessionChange = resolve; });
 		advertisedAgents = [];
 		advertisedContext = { cwd: ctx.cwd, model: ctx.model };
 		globalRoot = null;
-		advertisementReady = resolveGlobalNpmRoot().then((root) => {
+		advertisementReady = Promise.all([advertisementReady, resolveGlobalNpmRoot({ signal: advertisementAbort.signal })]).then(([, root]) => {
 			if (generation !== advertisementGeneration) return;
 			globalRoot = root;
 			refreshAdvertisedAgents();
 		}).catch((error) => {
 			if (generation !== advertisementGeneration) return;
-			// Settle without an unhandled rejection if no turn follows session_start.
 			console.error("Failed to refresh advertised agents:", error);
 			return { error };
 		});
@@ -1175,6 +1177,9 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 	});
 
 	pi.on("session_shutdown", async (event) => {
+		++advertisementGeneration;
+		advertisementAbort?.abort();
+		await advertisementReady;
 		completionNotifier.sessionShutdown(event?.reason);
 		parentWake.sessionShutdown(event?.reason);
 		runtimeEntry.cleanup();

@@ -80,16 +80,50 @@ describe("resolveGlobalNpmRoot", () => {
 		assert.ok(Date.now() - started < 700, "timeout must not wait for a descendant holding stdout open");
 	});
 
-	it("terminates the owned npm process on timeout", async () => {
-		if (process.platform === "win32") return; // Windows npm.cmd needs a shell.
+	it("joins the owned npm process on timeout", async () => {
+		if (process.platform === "win32") return;
 		const { dir, env } = fixture("exit 1");
 		const pidFile = path.join(dir, "npm.pid");
 		const executable = path.join(dir, "bin", "npm");
 		fs.writeFileSync(executable, `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);\n`, { mode: 0o755 });
 		assert.equal(await resolveGlobalNpmRoot({ env, timeoutMs: 500 }), null);
 		const pid = Number(fs.readFileSync(pidFile, "utf8"));
-		await new Promise<void>((resolve) => setTimeout(resolve, 30));
-		assert.throws(() => process.kill(pid, 0), { code: "ESRCH" }, "timed-out npm must exit");
+		assert.throws(() => process.kill(pid, 0), { code: "ESRCH" }, "timed-out npm must already be joined");
+	});
+
+	it("aborts and joins npm before returning", { timeout: 10_000 }, async () => {
+		if (process.platform === "win32") return;
+		const { dir, env } = fixture("exit 1");
+		const pidFile = path.join(dir, "npm.pid");
+		fs.writeFileSync(path.join(dir, "bin", "npm"), `#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);\n`, { mode: 0o755 });
+		const controller = new AbortController();
+		const watcher = fs.watch(dir);
+		const started = new Promise<void>((resolve) => watcher.on("change", () => {
+			if (fs.existsSync(pidFile)) resolve();
+		}));
+		const lookup = resolveGlobalNpmRoot({ env, signal: controller.signal });
+		let pid: number | undefined;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		try {
+			await started;
+			pid = Number(fs.readFileSync(pidFile, "utf8"));
+			controller.abort();
+			const deadline = new Promise<never>((_, reject) => {
+				timer = setTimeout(() => reject(new Error("abort did not settle npm")), 700);
+			});
+			assert.equal(await Promise.race([lookup, deadline]), null);
+			assert.throws(() => process.kill(pid!, 0), { code: "ESRCH" });
+		} finally {
+			if (timer) clearTimeout(timer);
+			controller.abort();
+			if (pid !== undefined) {
+				try { process.kill(pid, "SIGKILL"); } catch (error) {
+					if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+				}
+			}
+			await lookup;
+			watcher.close();
+		}
 	});
 
 	it("returns immediately to the event loop while a slow npm command runs", async () => {

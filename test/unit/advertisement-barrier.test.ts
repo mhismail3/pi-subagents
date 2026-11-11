@@ -34,14 +34,16 @@ it("session startup yields to the event loop and both first advertisements await
 const fs = require("node:fs");
 const phase = process.env.TEST_NPM_PHASE;
 if (phase === "failure") { console.error("private npm failure"); process.exit(1); }
-setTimeout(() => { if (phase === "old") fs.writeFileSync(${JSON.stringify(oldDone)}, "done"); if (phase !== "timeout") console.log(phase === "latest" ? ${JSON.stringify(newerRoot)} : ${JSON.stringify(globalRoot)}); }, phase === "timeout" ? 6000 : phase === "old" ? 2500 : phase === "seed" || phase === "latest" ? 150 : 300);
+if (phase === "signal") process.kill(process.pid, "SIGKILL");
+if (phase === "shutdown") { fs.writeFileSync(process.env.TEST_SHUTDOWN_PID, String(process.pid)); setInterval(() => {}, 1000); }
+else setTimeout(() => { if (phase === "old") fs.writeFileSync(${JSON.stringify(oldDone)}, "done"); if (phase !== "timeout") console.log(phase === "latest" ? ${JSON.stringify(newerRoot)} : ${JSON.stringify(globalRoot)}); }, phase === "timeout" ? 6000 : phase === "old" ? 2500 : phase === "seed" || phase === "latest" ? 150 : 300);
 `);
 		const npm = path.join(bin, process.platform === "win32" ? "npm.cmd" : "npm");
 		fs.writeFileSync(npm, process.platform === "win32"
 			? `@echo off\r\n"${process.execPath}" "%~dp0fake-npm.cjs" %*\r\n`
 			: `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/fake-npm.cjs" "$@"\n`);
 		if (process.platform !== "win32") fs.chmodSync(npm, 0o755);
-		const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`, HOME: path.join(temp, "home"), USERPROFILE: path.join(temp, "home"), PI_CODING_AGENT_DIR: path.join(temp, "home"), TEST_PROJECT: path.join(fixtureRoot, "project"), TEST_OLD_DONE: oldDone, TEST_NPM_PHASE: "initial", APPDATA: path.join(temp, "missing-appdata") };
+		const env = { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`, HOME: path.join(temp, "home"), USERPROFILE: path.join(temp, "home"), PI_CODING_AGENT_DIR: path.join(temp, "home"), TEST_PROJECT: path.join(fixtureRoot, "project"), TEST_OLD_DONE: oldDone, TEST_SHUTDOWN_PID: path.join(temp, "shutdown.pid"), TEST_NPM_PHASE: "initial", APPDATA: path.join(temp, "missing-appdata") };
 		delete env.PI_OFFLINE;
 		delete env[SUBAGENT_CHILD_ENV];
 		const output = execFileSync(process.execPath, ["--experimental-strip-types", "--import", "./test/support/register-loader.mjs", "--input-type=module", "--eval", String.raw`
@@ -129,20 +131,40 @@ setTimeout(() => { if (phase === "old") fs.writeFileSync(${JSON.stringify(oldDon
 				.then((result) => JSON.stringify(result), (error) => error.message);
 			assert.match(runtime, /new-specialist/, "execution must resolve the advertised agent");
 			assert.doesNotMatch(runtime, /Unknown agent|not found/i);
-			await new Promise((resolve) => setTimeout(resolve, 2600));
-			assert.equal(fs.existsSync(process.env.TEST_OLD_DONE), true, "old lookup completed");
+			assert.equal(fs.existsSync(process.env.TEST_OLD_DONE), false, "superseded lookup was canceled and joined");
 			const afterStale = await advertise();
 			assert.match(afterStale, /<name>new-specialist<\/name>/);
 			assert.doesNotMatch(afterStale, /<name>global-specialist<\/name>/);
-			process.env.TEST_NPM_PHASE = "failure";
-			start({ reason: "reload" }, ctx);
-			const local = await advertise();
-			assert.match(local, /<name>local-specialist<\/name>/);
-			assert.doesNotMatch(local, /<name>(global|new)-specialist<\/name>/);
+			for (const phase of ["failure", "signal"]) {
+				process.env.TEST_NPM_PHASE = phase;
+				start({ reason: "reload" }, ctx);
+				const local = await advertise();
+				assert.match(local, /<name>local-specialist<\/name>/);
+				assert.doesNotMatch(local, /<name>(global|new)-specialist<\/name>/);
+			}
 			fs.writeFileSync(path.join(process.env.PI_CODING_AGENT_DIR, "settings.json"), "{");
 			start({ reason: "reload" }, ctx);
 			await assert.rejects(tools.get("subagent").execute("invalid", { action: "list" }, new AbortController().signal, undefined, ctx), /Failed to parse settings file/);
-			console.log("responsive session_start; complete first prompt and loader");
+			fs.writeFileSync(path.join(process.env.PI_CODING_AGENT_DIR, "settings.json"), "{}");
+			process.env.TEST_NPM_PHASE = "shutdown";
+			const watcher = fs.watch(path.dirname(process.env.TEST_SHUTDOWN_PID));
+			const lookupStarted = new Promise((resolve) => watcher.on("change", () => {
+				if (fs.existsSync(process.env.TEST_SHUTDOWN_PID)) resolve();
+			}));
+			let npmPid;
+			try {
+				start({ reason: "reload" }, ctx);
+				await lookupStarted;
+				npmPid = Number(fs.readFileSync(process.env.TEST_SHUTDOWN_PID, "utf8"));
+				for (const shutdown of hooks.get("session_shutdown")) await shutdown({ reason: "shutdown" }, ctx);
+				assert.throws(() => process.kill(npmPid, 0), { code: "ESRCH" }, "shutdown returned before npm exited");
+			} finally {
+				watcher.close();
+				if (npmPid !== undefined) {
+					try { process.kill(npmPid, "SIGKILL"); } catch (error) { if (error.code !== "ESRCH") throw error; }
+				}
+			}
+			console.log("responsive session_start; complete first prompt and loader; shutdown joined npm");
 		`], { cwd: repo, env, encoding: "utf8", timeout: 30_000 });
 		assert.match(output, /responsive session_start; complete first prompt and loader/);
 	} finally {
