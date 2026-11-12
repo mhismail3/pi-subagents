@@ -459,7 +459,9 @@ export function createDefaultChildSessionFactory(options: DefaultChildSessionFac
 				skillsOverride: launch.noSkills ? (base) => ({ ...base, skills: [] }) : undefined,
 				noPromptTemplates: true,
 				noThemes: true,
-				noContextFiles: launch.noContextFiles,
+				agentsFilesOverride: launch.noContextFiles ? ({ agentsFiles }) => ({
+					agentsFiles: agentsFiles.filter(file => path.resolve(file.path) === path.join(agentDir, "AGENTS.md")),
+				}) : undefined,
 				additionalExtensionPaths: builtinMcp ? [...launch.extensionPaths, "builtin:mcp"] : launch.extensionPaths,
 				extensionFactories: [...launch.hooks, ...(commands ? [{ name: "pi-subagents:commands", factory: (api: ExtensionAPI) => {
 					api.registerTool(commands.wrap(pi.createBashTool(launch.cwd, { commandPrefix: settingsManager.getShellCommandPrefix(), shellPath: settingsManager.getShellPath() }) as unknown as ToolDefinition));
