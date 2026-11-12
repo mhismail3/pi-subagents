@@ -2263,7 +2263,7 @@ function loadAgentsFromDefinitionFiles(files: AgentDefinitionFile[], source: Age
 			: frontmatter.inheritProjectContext === "false"
 				? false
 				: defaultInheritProjectContext(localName);
-		const inheritGlobalContext = frontmatter.inheritGlobalContext === "true";
+		const inheritGlobalContext = frontmatter.inheritGlobalContext !== "false";
 		const inheritSkills = frontmatter.inheritSkills === "true"
 			? true
 			: frontmatter.inheritSkills === "false"

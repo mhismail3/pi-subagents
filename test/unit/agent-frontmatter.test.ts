@@ -1785,7 +1785,7 @@ Do work
 		assert.equal(worker?.inheritSkills, true);
 	});
 
-	it("defaults inheritGlobalContext to false when frontmatter omits it", () => {
+	it("defaults inheritGlobalContext to true when frontmatter omits it", () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-agent-prompt-inheritance-frontmatter-"));
 		tempDirs.push(dir);
 		const agentsDir = path.join(dir, ".pi", "agents");
@@ -1800,7 +1800,7 @@ Do work
 
 		const result = discoverAgents(dir, "project");
 		const worker = result.agents.find((agent) => agent.name === "worker");
-		assert.equal(worker?.inheritGlobalContext, false);
+		assert.equal(worker?.inheritGlobalContext, true);
 	});
 });
 

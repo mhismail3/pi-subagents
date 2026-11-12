@@ -2,9 +2,9 @@
 
 ## Native child global rules
 
-- **Purpose:** native Pi children always inherit the global `AGENTS.md`; agent-type project-context exclusion filters project files without dropping the global file. Uses the existing SDK resource override, with no new flag or reader.
+- **Purpose:** native Pi children load the global `AGENTS.md` independently of project-context selection. Agent file, runtime and creation defaults enable global inheritance; explicit global exclusion remains an opt-out. The existing SDK resource override filters project files, and the prompt filter preserves global instructions while excluding project instructions. No new flag or context reader.
 - **Maintainer source:** context architecture C1, slice 2.2.
-- **Tests:** Tron’s real managed-child request boundary verifies the global marker with project context excluded. Herdr remote Pi and external CLI context policies remain owned by those runners.
+- **Tests:** Tron’s real managed-child request boundary verifies the global marker with project context excluded. The owning prompt-runtime XML case preserves global text while excluding repository text; the owning agent-frontmatter case proves the default. Herdr remote Pi and external CLI context loading remain owned by those runners.
 - **Drop condition:** remove when upstream preserves global agent rules independently of native project-context selection, retaining the real child boundary proof.
 
 This fork is based on upstream `v0.76.1`. These changes have not yet been proposed upstream.

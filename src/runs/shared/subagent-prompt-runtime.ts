@@ -65,7 +65,6 @@ const PARENT_ONLY_CUSTOM_MESSAGE_TYPES = new Set([
 	"subagent-control-notice",
 ]);
 const SUBAGENT_ORCHESTRATION_SKILL_NAME_PATTERN = /<name>\s*pi-subagents\s*<\/name>/;
-const PROJECT_CONTEXT_XML_HEADER = "\n\n<project_context>\n\n";
 const PROJECT_CONTEXT_LEGACY_HEADER = "\n\n# Project Context\n\nProject-specific instructions and guidelines:\n\n";
 const SKILLS_HEADER = "\n\nThe following skills provide specialized instructions for specific tasks.";
 const DATE_HEADER = "\nCurrent date:";
@@ -109,18 +108,7 @@ function findSectionEnd(prompt: string, startIndex: number, nextHeaders: string[
 }
 
 export function stripProjectContext(prompt: string): string {
-	const xmlStartIndex = prompt.indexOf(PROJECT_CONTEXT_XML_HEADER);
-	if (xmlStartIndex !== -1) {
-		const closingTag = "</project_context>";
-		const closingIndex = prompt.indexOf(closingTag, xmlStartIndex + PROJECT_CONTEXT_XML_HEADER.length);
-		if (closingIndex !== -1) {
-			return `${prompt.slice(0, xmlStartIndex)}${prompt.slice(closingIndex + closingTag.length)}`;
-		}
-	}
-	const legacyStartIndex = prompt.indexOf(PROJECT_CONTEXT_LEGACY_HEADER);
-	if (legacyStartIndex === -1) return prompt;
-	const endIndex = findSectionEnd(prompt, legacyStartIndex + PROJECT_CONTEXT_LEGACY_HEADER.length, [SKILLS_HEADER, DATE_HEADER]);
-	return `${prompt.slice(0, legacyStartIndex)}${prompt.slice(endIndex)}`;
+	return filterProjectContext(prompt, true);
 }
 
 const GLOBAL_CONTEXT_FILE_NAMES = new Set(["agents.md", "agents.override.md", "claude.md"]);
@@ -152,12 +140,12 @@ function isGlobalContextFile(filePath: string): boolean {
 	return canonicalDirectory(path.dirname(expanded)) === canonicalDirectory(getAgentDir());
 }
 
-function stripGlobalInstructionsFromXmlContext(context: string): string {
+function filterXmlContext(context: string, keepGlobal: boolean): string {
 	const block = /<project_instructions\s+path=(["'])(.*?)\1\s*>[\s\S]*?<\/project_instructions>\s*/gi;
-	return context.replace(block, (match, _quote: string, filePath: string) => isGlobalContextFile(filePath) ? "" : match);
+	return context.replace(block, (match, _quote: string, filePath: string) => isGlobalContextFile(filePath) === keepGlobal ? match : "");
 }
 
-function stripGlobalInstructionsFromLegacyContext(context: string): string {
+function filterLegacyContext(context: string, keepGlobal: boolean): string {
 	const sections = [...context.matchAll(/^## ([^\r\n]+)(?:\r?\n|$)/gm)]
 		.filter((match) => isContextFilePath(match[1]!.trim()));
 	let rewritten = "";
@@ -167,22 +155,26 @@ function stripGlobalInstructionsFromLegacyContext(context: string): string {
 		const start = section.index!;
 		const end = sections[index + 1]?.index ?? context.length;
 		rewritten += context.slice(cursor, start);
-		if (!isGlobalContextFile(section[1]!.trim())) rewritten += context.slice(start, end);
+		if (isGlobalContextFile(section[1]!.trim()) === keepGlobal) rewritten += context.slice(start, end);
 		cursor = end;
 	}
 	return `${rewritten}${context.slice(cursor)}`;
 }
 
 export function stripGlobalContext(prompt: string): string {
+	return filterProjectContext(prompt, false);
+}
+
+function filterProjectContext(prompt: string, keepGlobal: boolean): string {
 	const rewrittenXml = prompt.replace(/<project_context>[\s\S]*?<\/project_context>/gi, (context) => {
-		const rewritten = stripGlobalInstructionsFromXmlContext(context);
+		const rewritten = filterXmlContext(context, keepGlobal);
 		return /<project_instructions\b/i.test(rewritten) ? rewritten : "";
 	});
 	const legacyStartIndex = rewrittenXml.indexOf(PROJECT_CONTEXT_LEGACY_HEADER);
 	if (legacyStartIndex === -1) return rewrittenXml;
 	const legacyEndIndex = findSectionEnd(rewrittenXml, legacyStartIndex + PROJECT_CONTEXT_LEGACY_HEADER.length, [SKILLS_HEADER, DATE_HEADER]);
 	const legacyContext = rewrittenXml.slice(legacyStartIndex, legacyEndIndex);
-	return `${rewrittenXml.slice(0, legacyStartIndex)}${stripGlobalInstructionsFromLegacyContext(legacyContext)}${rewrittenXml.slice(legacyEndIndex)}`;
+	return `${rewrittenXml.slice(0, legacyStartIndex)}${filterLegacyContext(legacyContext, keepGlobal)}${rewrittenXml.slice(legacyEndIndex)}`;
 }
 
 export function stripInheritedSkills(prompt: string): string {

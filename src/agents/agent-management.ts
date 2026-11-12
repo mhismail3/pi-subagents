@@ -1203,7 +1203,7 @@ export function handleCreate(params: ManagementParams, ctx: ManagementContext): 
 		systemPrompt: "",
 		systemPromptMode: defaultSystemPromptMode(name),
 		inheritProjectContext: defaultInheritProjectContext(name),
-		inheritGlobalContext: false,
+		inheritGlobalContext: true,
 		inheritSkills: defaultInheritSkills(),
 	};
 	const applyError = applyAgentConfig(agent, cfg);
