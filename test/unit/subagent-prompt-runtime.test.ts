@@ -543,7 +543,7 @@ describe("subagent prompt runtime", () => {
 		assert.ok(rewritten.includes("Current date: 2026-04-16"));
 	});
 
-	it("strips an XML <project_context> block as full project context removal", () => {
+	it("removes project instructions while retaining global instructions in XML context", () => {
 		const globalDir = getAgentDir();
 		const prompt = [
 			"You are a subagent.",
@@ -554,8 +554,8 @@ describe("subagent prompt runtime", () => {
 			"Current working directory: /repo",
 		].join("");
 		const rewritten = stripProjectContext(prompt);
-		assert.ok(!rewritten.includes("<project_context>"));
-		assert.ok(!rewritten.includes("<project_instructions"));
+		assert.ok(rewritten.includes("Global rules"));
+		assert.ok(!rewritten.includes("Repo rules"));
 		assert.ok(rewritten.includes("Current working directory: /repo"));
 	});
 
