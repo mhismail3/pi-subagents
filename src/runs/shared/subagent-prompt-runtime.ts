@@ -148,6 +148,7 @@ function filterXmlContext(context: string, keepGlobal: boolean): string {
 function filterLegacyContext(context: string, keepGlobal: boolean): string {
 	const sections = [...context.matchAll(/^## ([^\r\n]+)(?:\r?\n|$)/gm)]
 		.filter((match) => isContextFilePath(match[1]!.trim()));
+	if (keepGlobal && !sections.some((section) => isGlobalContextFile(section[1]!.trim()))) return "";
 	let rewritten = "";
 	let cursor = 0;
 	for (let index = 0; index < sections.length; index++) {
