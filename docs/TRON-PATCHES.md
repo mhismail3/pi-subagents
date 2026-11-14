@@ -1,5 +1,12 @@
 # Tron-only patch series
 
+## Status coverage and test-root ownership
+
+- **Purpose:** test entrypoints own their temporary root rather than inheriting a production subagent store. Status and fleet display keep readable runs visible while explicitly reporting unavailable records without rewriting them or inferring process completion. Targeted status with no recorded process proof says unknown.
+- **Downstream incident:** Tron #2525.
+- **Tests:** the existing temp-paths subprocess writes profile, settings and malformed status fixtures with inherited production-shaped roots and proves those roots remain absent. Existing run-status tests exercise truncated JSON and directory-shaped status files through the public status and fleet tools, retaining valid runs and the corrupt records and markers unchanged.
+- **Drop condition:** upstream entrypoints isolate inherited runtime roots and display surfaces report incomplete status coverage without making control or liveness claims.
+
 ## Native child global rules
 
 - **Purpose:** native Pi children load the global `AGENTS.md` independently of project-context selection. Agent file, runtime and creation defaults enable global inheritance; explicit global exclusion remains an opt-out. The existing SDK resource override filters project files, and the prompt filter preserves global instructions while excluding project instructions. No new flag or context reader.

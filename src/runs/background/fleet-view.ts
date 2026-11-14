@@ -17,7 +17,7 @@ import {
 import { readStatus } from "../../shared/utils.ts";
 import { formatNestedRunStatusLines } from "../shared/nested-render.ts";
 import { contextModeLabel, summarizeContextModes } from "../shared/context-mode.ts";
-import { formatAsyncRunOutputPath, formatAsyncRunProgressLabel, listAsyncRuns, type AsyncRunSummary } from "./async-status.ts";
+import { formatAsyncRunOutputPath, formatAsyncRunProgressLabel, formatUnavailableAsyncStatus, listAsyncRuns, type AsyncRunSummary } from "./async-status.ts";
 import { isTrustedRecordedSessionFile } from "../../shared/session-file-trust.ts";
 
 const DEFAULT_TRANSCRIPT_LINES = 80;
@@ -397,6 +397,7 @@ export function inspectSubagentFleet(_params: FleetViewParams, deps: FleetViewDe
 		};
 	}
 
+	const diagnostics: string[] = [];
 	let asyncRuns: AsyncRunSummary[];
 	try {
 		asyncRuns = listAsyncRuns(deps.asyncDirRoot ?? DIRS.async, {
@@ -405,6 +406,7 @@ export function inspectSubagentFleet(_params: FleetViewParams, deps: FleetViewDe
 			resultsDir: deps.resultsDir ?? DIRS.results,
 			kill: deps.kill,
 			now: deps.now,
+			onStatusUnavailable: (message) => diagnostics.push(message),
 		});
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
@@ -417,6 +419,8 @@ export function inspectSubagentFleet(_params: FleetViewParams, deps: FleetViewDe
 		? [...deps.state.foregroundRuns.values()].filter((run) => run.sessionId === deps.state?.currentSessionId && !activeForegroundIds.has(run.runId) && run.children.some((child) => child.status === "detached"))
 		: [];
 	const total = foregroundControls.length + detachedForegroundRuns.length + asyncRuns.length;
+	const unavailable = formatUnavailableAsyncStatus(diagnostics);
+	if (total === 0 && unavailable) return { content: [{ type: "text", text: unavailable }], isError: true, details: { mode: "management", results: [] } };
 	if (total === 0) {
 		return {
 			content: [{ type: "text", text: "No active subagent fleet. Background runs that already finished are available through completion notifications or subagent({ action: \"status\", id: \"...\" })." }],
@@ -431,12 +435,13 @@ export function inspectSubagentFleet(_params: FleetViewParams, deps: FleetViewDe
 	if (detachedForegroundLines.length) lines.push(...detachedForegroundLines, "");
 	const asyncLines = formatAsyncFleetLines(asyncRuns, deps.now?.() ?? Date.now());
 	if (asyncLines.length) lines.push(...asyncLines, "");
+	if (unavailable) lines.push(unavailable, "");
 	lines.push("Commands:");
 	lines.push("  Refresh fleet: subagent({ action: \"status\", view: \"fleet\" })");
 	lines.push("  Tail run transcript: subagent({ action: \"status\", id: \"<run-id>\", view: \"transcript\" })");
 	lines.push("  Tail child transcript: subagent({ action: \"status\", id: \"<run-id>\", index: 0, view: \"transcript\" })");
 
-	return { content: [{ type: "text", text: lines.join("\n").trimEnd() }], details: { mode: "management", results: [] } };
+	return { content: [{ type: "text", text: lines.join("\n").trimEnd() }], isError: unavailable ? true : undefined, details: { mode: "management", results: [] } };
 }
 
 function validateTranscriptIndex(index: number | undefined, steps: AsyncJobStep[]): number | undefined {

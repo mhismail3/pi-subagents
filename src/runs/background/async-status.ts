@@ -151,6 +151,7 @@ export interface AsyncRunSummary {
 }
 
 interface AsyncRunListOptions {
+	onStatusUnavailable?: (message: string) => void;
 	states?: Array<AsyncRunSummary["state"]>;
 	sessionId?: string;
 	limit?: number;
@@ -563,7 +564,12 @@ export function listAsyncRuns(asyncDirRoot: string, options: AsyncRunListOptions
 			if (options.reconcile === false) observeStatus?.(status);
 		} catch (error) {
 			observeStatus?.(null);
-			if (!activeEntries.has(entry) || !isAsyncStatusIsolationError(asyncDir, error)) throw error;
+			if (!isAsyncStatusIsolationError(asyncDir, error)) throw error;
+			if (options.onStatusUnavailable) {
+				options.onStatusUnavailable(`${entry}: ${getErrorMessage(error)}`);
+				continue;
+			}
+			if (!activeEntries.has(entry)) throw error;
 			isolateCorruptActiveRun(asyncDir, entry, error, options.now);
 			continue;
 		}
@@ -601,7 +607,12 @@ export function listAsyncRuns(asyncDirRoot: string, options: AsyncRunListOptions
 			summary = statusToSummary(asyncDir, status, nestedWarnings, nestedRoute);
 		} catch (error) {
 			observeStatus?.(null);
-			if (!activeEntries.has(entry) || !isAsyncStatusIsolationError(asyncDir, error)) throw error;
+			if (!isAsyncStatusIsolationError(asyncDir, error)) throw error;
+			if (options.onStatusUnavailable) {
+				options.onStatusUnavailable(`${entry}: ${getErrorMessage(error)}`);
+				continue;
+			}
+			if (!activeEntries.has(entry)) throw error;
 			isolateCorruptActiveRun(asyncDir, entry, error, options.now);
 			continue;
 		}
@@ -722,6 +733,11 @@ function formatRunHeader(run: AsyncRunSummary): string {
 	const context = contextModeLabel(run.context);
 	const lane = run.lane ? ` | lane ${run.lane.key}` : "";
 	return `${run.id} | ${run.state}${activity ? ` | ${activity}` : ""} | ${run.mode}${context ? ` ${context}` : ""} | ${stepLabel}${pending}${lane} | ${cwd}`;
+}
+
+export function formatUnavailableAsyncStatus(messages: readonly string[]): string | undefined {
+	if (messages.length === 0) return undefined;
+	return ["Status coverage is incomplete.", ...messages, "Unreadable records were not changed; liveness and completion are unknown."].join("\n");
 }
 
 export function formatAsyncRunList(runs: AsyncRunSummary[], heading = "Active async runs"): string {

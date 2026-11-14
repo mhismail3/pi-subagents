@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-const configuredTempRoot = process.env.PI_SUBAGENTS_TEMP_ROOT?.trim();
+const configuredTempRoot = process.env.PI_SUBAGENTS_TEST_LOADER === undefined ? undefined : process.env.PI_SUBAGENTS_TEMP_ROOT?.trim();
 const tempRoot = configuredTempRoot
 	? path.resolve(configuredTempRoot)
 	: fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-test-root-"));
