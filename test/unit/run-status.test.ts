@@ -6,7 +6,7 @@ import { afterEach, describe, it } from "node:test";
 import { EXTERNAL_JOB_PROVIDER_REGISTRY_KEY, registerExternalJobProvider } from "../../src/api/external-job-provider.ts";
 import { updateActiveRunIndex } from "../../src/runs/background/active-run-index.ts";
 import { summarizeAsyncStatus } from "../../src/runs/background/async-status.ts";
-import { formatAsyncResultTranscript, formatAsyncRunTranscript } from "../../src/runs/background/fleet-view.ts";
+import { formatAsyncResultTranscript, formatAsyncRunTranscript, inspectSubagentFleet } from "../../src/runs/background/fleet-view.ts";
 import { inspectSubagentStatus } from "../../src/runs/background/run-status.ts";
 import { resolveExternalCliRunnerStatus } from "../../src/runs/shared/external-cli-contract.ts";
 import { createNestedRoute, writeNestedEvent } from "../../src/runs/shared/nested-events.ts";
@@ -26,6 +26,39 @@ function textContent(result: ReturnType<typeof inspectSubagentStatus>): string {
 }
 
 describe("async run status inspection", () => {
+	it("reports incomplete status coverage without hiding readable runs or changing malformed records", () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-run-status-unavailable-"));
+		try {
+			const asyncRoot = path.join(root, "runs");
+			const goodDir = path.join(asyncRoot, "good-run");
+			fs.mkdirSync(goodDir, { recursive: true });
+			fs.writeFileSync(path.join(goodDir, "status.json"), JSON.stringify({ runId: "good-run", mode: "single", state: "running", startedAt: 100, lastUpdate: 200, steps: [{ agent: "worker", status: "running" }] }));
+			updateActiveRunIndex(goodDir, "running");
+			for (const shape of ["truncated", "directory"] as const) {
+				const badDir = path.join(asyncRoot, `bad-${shape}`);
+				const statusPath = path.join(badDir, "status.json");
+				fs.mkdirSync(badDir, { recursive: true });
+				if (shape === "directory") fs.mkdirSync(statusPath);
+				else fs.writeFileSync(statusPath, "{truncated");
+				updateActiveRunIndex(badDir, "running");
+				const deps = { asyncDirRoot: asyncRoot, resultsDir: path.join(root, "results"), kill: () => true, now: () => 250 };
+				for (const result of [inspectSubagentStatus({}, deps), inspectSubagentFleet({}, deps)]) {
+					const text = textContent(result);
+					assert.equal(result.isError, true);
+					assert.match(text, /good-run/);
+					assert.match(text, new RegExp(`bad-${shape}`));
+					assert.match(text, /Status coverage is incomplete/);
+					assert.match(text, /liveness and completion are unknown/);
+					assert.doesNotMatch(text, /No active (?:async runs|subagent fleet)/);
+				}
+				assert.equal(fs.existsSync(path.join(asyncRoot, ".active-runs", `bad-${shape}`)), true);
+				if (shape === "directory") assert.equal(fs.statSync(statusPath).isDirectory(), true);
+				else assert.equal(fs.readFileSync(statusPath, "utf8"), "{truncated");
+			}
+		} finally {
+			fs.rmSync(root, { recursive: true, force: true });
+		}
+	});
 	it("preserves short transcript ANSI escaping and the unindented binary placeholder", () => {
 		const text = formatAsyncResultTranscript({
 			id: "short-preview", state: "complete",
@@ -383,6 +416,7 @@ describe("async run status inspection", () => {
 			const text = textContent(result);
 			assert.equal(result.isError, undefined);
 			assert.match(text, /Adapter: external-cli v1 \(one-shot-stdin\)/);
+			assert.match(text, /Process terminal: unknown \(no observation recorded\)/);
 			assert.match(text, /Unsupported resume: The one-shot stdin adapter has no durable external session identity/);
 		} finally {
 			fs.rmSync(root, { recursive: true, force: true });
