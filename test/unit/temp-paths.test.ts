@@ -79,7 +79,7 @@ describe("shared temp paths", () => {
 		}
 	});
 
-	it("isolates agent-dir profile writes from an inherited PI_CODING_AGENT_DIR", () => {
+	it("isolates profile and status writes from inherited production agent and subagent roots", () => {
 		const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-agent-isolation-"));
 		const tempRoot = path.join(fixture, "temp-root");
 		const callerAgentDir = path.join(fixture, "caller-agent");
@@ -98,7 +98,10 @@ const profilesDir = getSubagentProfilesDir();
 fs.mkdirSync(profilesDir, { recursive: true });
 fs.writeFileSync(path.join(profilesDir, "isolated.json"), JSON.stringify({ subagents: { agentOverrides: { worker: { thinking: "high" } } } }));
 const result = applySubagentProfile("isolated");
-console.log(JSON.stringify({ agentDir: getAgentDir(), profilePath: path.join(profilesDir, "isolated.json"), settingsPath: result.settingsPath, tempDir: os.tmpdir(), testParentPid: process.env.PI_SUBAGENTS_TEST_PARENT_PID }));
+const statusPath = path.join(process.env.PI_SUBAGENTS_TEMP_ROOT, "async-subagent-runs", "fixture", "status.json");
+fs.mkdirSync(path.dirname(statusPath), { recursive: true });
+fs.writeFileSync(statusPath, "{truncated");
+console.log(JSON.stringify({ agentDir: getAgentDir(), profilePath: path.join(profilesDir, "isolated.json"), settingsPath: result.settingsPath, tempDir: os.tmpdir(), testParentPid: process.env.PI_SUBAGENTS_TEST_PARENT_PID, writesExist: fs.existsSync(result.settingsPath) && fs.existsSync(statusPath) }));
 `;
 			const env = {
 				...process.env,
@@ -117,16 +120,16 @@ console.log(JSON.stringify({ agentDir: getAgentDir(), profilePath: path.join(pro
 				env,
 			});
 			assert.equal(result.status, 0, result.stderr);
-			const output = JSON.parse(result.stdout.trim()) as { agentDir: string; profilePath: string; settingsPath: string; tempDir: string; testParentPid: string };
-			const isolatedAgentDir = path.join(tempRoot, "home", ".pi", "agent");
+			const output = JSON.parse(result.stdout.trim()) as { agentDir: string; profilePath: string; settingsPath: string; tempDir: string; testParentPid: string; writesExist: boolean };
+			assert.notEqual(output.tempDir, tempRoot);
+			const isolatedAgentDir = path.join(output.tempDir, "home", ".pi", "agent");
 			assert.equal(output.agentDir, isolatedAgentDir);
 			assert.equal(output.profilePath, path.join(isolatedAgentDir, "profiles", "pi-subagents", "isolated.json"));
 			assert.equal(output.settingsPath, path.join(isolatedAgentDir, "settings.json"));
-			assert.equal(output.tempDir, tempRoot);
 			assert.equal(output.testParentPid, String(result.pid));
-			if (process.platform === "darwin") assert.equal(fs.existsSync(path.join(tempRoot, ".metadata_never_index")), true);
-			assert.equal(fs.existsSync(output.profilePath), true);
-			assert.equal(fs.existsSync(output.settingsPath), true);
+			assert.equal(output.writesExist, true);
+			assert.equal(fs.existsSync(output.tempDir), false);
+			assert.equal(fs.existsSync(tempRoot), false);
 			assert.equal(fs.existsSync(callerAgentDir), false);
 		} finally {
 			fs.rmSync(fixture, { recursive: true, force: true });
