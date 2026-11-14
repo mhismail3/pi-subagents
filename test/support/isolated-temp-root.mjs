@@ -10,7 +10,7 @@ if (process.env.PI_SUBAGENTS_TEST_LOADER === undefined) {
 	for (const name of Object.keys(process.env)) if (name.startsWith("PI_") && !harnessInput.test(name)) delete process.env[name];
 }
 
-const configuredTempRoot = process.env.PI_SUBAGENTS_TEMP_ROOT?.trim();
+const configuredTempRoot = process.env.PI_SUBAGENTS_TEST_LOADER === undefined ? undefined : process.env.PI_SUBAGENTS_TEMP_ROOT?.trim();
 const tempRoot = configuredTempRoot
 	? path.resolve(configuredTempRoot)
 	// Short on purpose: under macOS's /var/folders/<hash>/T/, a longer name pushes nested Unix socket

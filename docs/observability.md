@@ -273,7 +273,11 @@ A proof is `observed` only after the live parent observes the exact detached run
 
 When a finished run's runner PID is confirmed dead and `process-terminal.json` is still `pending`, for example because the Pi that launched it has exited, a status read writes `process-terminal-unobserved.json` with an `unknown` proof (reason `observer-unavailable`). It never touches `process-terminal.json`; status readers report it only while `process-terminal.json` is still `pending` for the same runner, so a close that is observed later still wins.
 
-The `subagent:process-terminal` event and RPC `ping.capabilities.processTerminalProof` expose this status. Process proof is point-in-time evidence and remains separate from execution success or stopped/non-resumable state.
+The `subagent:process-terminal` event and RPC `ping.capabilities.processTerminalProof` expose this status. Process proof is point-in-time evidence and remains separate from execution success or stopped/non-resumable state. Targeted status reports unknown when no observation was recorded, including historical terminal records.
+
+Status and fleet discovery retain readable runs when another indexed record cannot be read or validated. They report incomplete coverage as a tool error, identify the unavailable records, and make no liveness or completion claim for them. Unreadable records and their active markers are not changed by these display reads. Control and admission readers remain strict.
+
+Test entrypoints allocate a fresh temporary root even when launched with a production `PI_SUBAGENTS_TEMP_ROOT`. Only nested test processes reuse the test loader's root; fixture status, result, profile and settings writes stay inside it.
 
 ### Child session events
 
