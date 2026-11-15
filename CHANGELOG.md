@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Required host extensions accept `toolNames`: an extension loads only for a child whose own `tools` list names one of them and whose effective allowlist still allows it, so an agent opts in per definition. A capability ceiling never opts a child in, and `toolNames` cannot be combined with `requireForAllRunners`.
+
 ## [0.76.1] - 2026-10-05
 
 ### Highlights
