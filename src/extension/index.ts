@@ -21,7 +21,8 @@ import { keyText, type ExtensionAPI, type ExtensionContext, type ToolDefinition 
 import { Box, Container, Spacer, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
 import { clearAgentDiscoveryCache, discoverAgentSnapshot, discoverAgents, discoverAgentsAll, type AgentConfig, type AgentScope } from "../agents/agents.ts";
 import { resolveGlobalNpmRoot } from "../agents/global-npm-root.ts";
-import { buildAdvertisedAgentCatalog, buildAdvertisedAgentPrompt } from "../agents/advertised-agent-prompt.ts";
+import { advertisedAgentsFor, buildAdvertisedAgentCatalog, buildAdvertisedAgentPrompt } from "../agents/advertised-agent-prompt.ts";
+import { subagentTypesRenderer } from "../api/subagent-types.ts";
 import { clearRuntimeAgentsForPi, listRuntimeAgentConfigs, mergeRuntimeAgents } from "../agents/runtime-agent-registry.ts";
 import { registerRuntimeAgentEventListener } from "../agents/runtime-agent-events.ts";
 import { ensureAccessibleDir } from "../shared/accessible-dir.ts";
@@ -799,8 +800,10 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		// Structured sections let Pi append a transcript delta instead of replacing the
 		// cached system prompt. Set the section on every turn it applies: Pi rebuilds the
 		// options each turn, and an unset turn records a removal.
-		const catalog = buildAdvertisedAgentCatalog(advertisedAgents, resolveCurrentSubagentCapabilityCeiling(sessionId));
-		if (catalog) event.systemPromptOptions.sections.advertised_subagents = catalog;
+		const ceiling = resolveCurrentSubagentCapabilityCeiling(sessionId);
+		const render = subagentTypesRenderer();
+		const section = render ? render(advertisedAgentsFor(advertisedAgents, ceiling)) : buildAdvertisedAgentCatalog(advertisedAgents, ceiling);
+		if (section) event.systemPromptOptions.sections[render ? "subagent_types" : "advertised_subagents"] = section;
 	});
 
 	registerWaitTool(pi, state, waitToolConfig.enabled, waitSubscriptionManager, waitToolConfig.defaultTimeoutMs, undefined, supervisorChannel.hasPendingRequests);
@@ -1199,7 +1202,10 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		mode: config.toolActivation,
 		advertisedPrompt: async () => {
 			await waitForAdvertisement();
-			return buildAdvertisedAgentPrompt(advertisedAgents, resolveCurrentSubagentCapabilityCeiling(state.currentSessionId ?? undefined));
+			const ceiling = resolveCurrentSubagentCapabilityCeiling(state.currentSessionId ?? undefined);
+			const render = subagentTypesRenderer();
+			const section = render?.(advertisedAgentsFor(advertisedAgents, ceiling));
+			return render ? section && `<subagent_types>\n${section}\n</subagent_types>` : buildAdvertisedAgentPrompt(advertisedAgents, ceiling);
 		},
 	});
 }

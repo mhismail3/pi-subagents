@@ -4,6 +4,7 @@
  * children are built in the parent process; background children are built in
  * the detached runner from the step it received in its config.
  */
+import { resolveChildTaskContext, writeRetainedChildTaskContext } from "../../api/child-task-context.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ChildWatchdogConfig, ChildWatchdogStatusEvent } from "../../watchdog/child-status.ts";
@@ -46,12 +47,13 @@ export const MCP_DIRECT_TOOLS_ENV = "MCP_DIRECT_TOOLS";
  * launches inherits. Serialized into the background runner config; the
  * foreground path passes the executor's full `ChildRuntimeConfig`.
  */
-export type InheritedChildRuntime = Pick<ChildRuntimeConfig, "depth" | "maxDepth" | "nestedRoute" | "nestedParent" | "capabilityCeiling" | "thinkingCeiling" | "runFanoutBudget" | "requiredExtensions">;
+export type InheritedChildRuntime = Pick<ChildRuntimeConfig, "depth" | "maxDepth" | "nestedRoute" | "nestedParent" | "capabilityCeiling" | "thinkingCeiling" | "runFanoutBudget" | "requiredExtensions" | "taskPrefix">;
 
 export function inheritedChildRuntime(config: ChildRuntimeConfig | undefined): InheritedChildRuntime | undefined {
 	if (!config) return undefined;
 	return {
 		depth: config.depth,
+		...(config.taskPrefix !== undefined ? { taskPrefix: config.taskPrefix } : {}),
 		...(config.maxDepth !== undefined ? { maxDepth: config.maxDepth } : {}),
 		...(config.nestedRoute ? { nestedRoute: config.nestedRoute } : {}),
 		...(config.nestedParent ? { nestedParent: config.nestedParent } : {}),
@@ -147,6 +149,7 @@ export interface InProcessChildLaunch {
 
 /** Actual host create-input boundary. Evidence remains explicitly opt-in and dormant in production. */
 export function createReportedChildSessionInput(launch: InProcessChildLaunch, transcriptWriter?: ChildTranscriptWriter): ChildSessionLaunch {
+	if (launch.lifecycle) writeRetainedChildTaskContext(launch.lifecycle.ownerDirectory, launch.config.taskPrefix);
 	return withChildSessionErrorReporting(launch.session, transcriptWriter);
 }
 
@@ -190,6 +193,7 @@ function childStorage(input: BuildInProcessChildLaunchInput): ChildSessionStorag
 }
 
 export function buildInProcessChildLaunch(input: BuildInProcessChildLaunchInput): InProcessChildLaunch {
+	const taskPrefix = resolveChildTaskContext(input.parentSessionId, input.inherited?.taskPrefix);
 	const requiredExtensions = input.requiredExtensions ?? input.inherited?.requiredExtensions ?? resolveRequiredChildExtensions(input.parentSessionId);
 	const agentCapabilityCeiling: ResolvedSubagentCapabilityCeiling | undefined = input.descendantAllowedAgents === undefined
 		? undefined
@@ -260,6 +264,7 @@ export function buildInProcessChildLaunch(input: BuildInProcessChildLaunchInput)
 
 	const config: ChildRuntimeConfig = {
 		cwd: input.cwd,
+		...(taskPrefix !== undefined ? { taskPrefix } : {}),
 		...(input.runId ? { runId: input.runId } : {}),
 		agent: input.childAgentName,
 		childIndex: input.childIndex,

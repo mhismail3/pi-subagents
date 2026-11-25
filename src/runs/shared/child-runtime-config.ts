@@ -70,6 +70,7 @@ export interface ChildRuntimeConfig {
 	orchestratorTarget?: string;
 	orchestratorSessionId?: string;
 	parentSessionId?: string;
+	taskPrefix?: string;
 	supervisorChannelDir?: string;
 	/** Route the child reports nested runs on; set only for fanout-authorized children. */
 	nestedRoute?: ChildNestedRoute;

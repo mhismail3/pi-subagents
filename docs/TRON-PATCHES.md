@@ -1,5 +1,24 @@
 # Tron-only patch series
 
+## Index-length skill descriptions
+
+- **Purpose:** the packaged `council-mode` and `pi-subagents` skills carry the host's approved one-line descriptions (at most 160 characters), so the host's skills index lists them without truncation or overflow. Bodies are unchanged.
+- **Drop condition:** upstream ships descriptions within the host index limit.
+
+## Host-rendered subagent types
+
+- **Purpose:** `subagent-types` lets the host register one renderer for the advertised agents. With it registered, the extension sets a `subagent_types` section from the same filtered, sorted agents instead of its `advertised_subagents` catalog; without it, the catalog is unchanged.
+- **Tests:** `test/unit/advertised-agent-prompt.test.ts` covers the shared agent selection and the single registration; the host's integration test proves the section.
+- **Drop condition:** upstream lets a host render the advertised agent section.
+
+## Hosted child task context
+
+- **Purpose:** `child-task-context` owns a session-scoped host registration, validates its UTF-8 prefix at 4 KiB (4,096 bytes; launch refuses a larger prefix with its byte count and the limit), snapshots it into child runtime configuration, and prepends it once at the actual native USER or external TASK delivery boundary. The prefix grants no tools or authority. Workflow, slash and RPC entrypoints use the same launch owner rather than rewriting tool arguments.
+- **Limit decision:** Tron Home, 2026-11-16, raised the plan's 2,048-byte design bound to 4 KiB: the approved Tron handoff is 2,000 bytes with a 28-character workspace root, so 2,048 refused delegation for any root longer than about 76 characters.
+- **Retention:** the child lifecycle owner retains `child-task-context.json` privately. Resume reloads that original prefix independently of the live registration; detached native recovery applies it after selecting the recovery task. Public lifecycle/status projections do not carry it. Disposal removes only its own registration.
+- **Tests:** existing in-process, lifecycle/resume, detached recovery, generic CLI, six named CLI dispatch, native nested-provider and Herdr owner cases cover the contract. The test-root owner allocates private short roots on macOS so its Unix sockets fit the platform address bound.
+- **Drop condition:** upstream provides equivalent host-owned task context at every actual delivery boundary, including retained resumes, without caller-side task mutation.
+
 ## Status coverage and test-root ownership
 
 - **Purpose:** test entrypoints own their temporary root rather than inheriting a production subagent store. Status and fleet display keep readable runs visible while explicitly reporting unavailable records without rewriting them or inferring process completion. Targeted status with no recorded process proof says unknown.

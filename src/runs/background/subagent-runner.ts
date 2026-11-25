@@ -1,3 +1,4 @@
+import { prepareChildTask } from "../../api/child-task-context.ts";
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -887,7 +888,7 @@ export async function runSingleStepInner(
 			const placedRunId = `${ctx.id}-${ctx.flatIndex}`;
 			const session = await prepareInternalHerdrExternalAdapter({ adapter: step.runner.adapter as HerdrExternalAdapterId, machine: step.machine, runId: placedRunId }, {});
 			let timedOut = false, stopped = false, retain = false;
-			const evidenceInput = { runId: placedRunId, requestId: `prompt-${ctx.flatIndex}`, task: buildExternalCliPrompt(step.systemPrompt ?? "", task), cwd: externalCwd, nativeSessionId: session.launch.nativeSessionId };
+			const evidenceInput = { runId: placedRunId, requestId: `prompt-${ctx.flatIndex}`, task: buildExternalCliPrompt(step.systemPrompt ?? "", task, ctx.inheritedChildRuntime?.taskPrefix), cwd: externalCwd, nativeSessionId: session.launch.nativeSessionId };
 			let resolveInterruption!: (value: "timeout" | "stop") => void, rejectInterruption!: (error: unknown) => void;
 			const interruption = new Promise<"timeout" | "stop">((resolve, reject) => { resolveInterruption = resolve; rejectInterruption = reject; });
 			ctx.registerTimeout?.(() => { timedOut = true; retain = true; resolveInterruption("timeout"); });
@@ -937,7 +938,7 @@ export async function runSingleStepInner(
 			command: adapterLaunch?.command ?? runner.command,
 			args: adapterLaunch?.args ?? runner.args,
 			cwd: externalCwd,
-			prompt: buildExternalCliPrompt(step.systemPrompt ?? "", task),
+			prompt: buildExternalCliPrompt(step.systemPrompt ?? "", task, ctx.inheritedChildRuntime?.taskPrefix),
 			asyncDir: path.dirname(ctx.outputFile),
 			stepIndex: ctx.flatIndex,
 			environment: adapterLaunch?.environment,
@@ -1016,7 +1017,7 @@ export async function runSingleStepInner(
 			provider: runner.provider,
 			options: runner.options,
 			cwd: step.cwd ?? ctx.cwd,
-			prompt: buildExternalCliPrompt(step.systemPrompt ?? "", task),
+			prompt: buildExternalCliPrompt(step.systemPrompt ?? "", task, ctx.inheritedChildRuntime?.taskPrefix),
 			asyncDir: path.dirname(ctx.outputFile),
 			stepIndex: ctx.flatIndex,
 			runId: ctx.id,
@@ -1209,7 +1210,7 @@ export async function runSingleStepInner(
 		const run = await runChildSession(omitUndefinedProperties({
 			factory: ctx.childSessions,
 			launch,
-			prompt: `Task: ${recoveryTask}`,
+			prompt: prepareChildTask(`Task: ${recoveryTask}`, launch.config.taskPrefix),
 			childWatchdog,
 			childEventContext: { runId: ctx.id, stepIndex: ctx.flatIndex, agent: step.agent },
 			appendChildEvent: (event) => appendDiagnosticJsonl(eventsPath, JSON.stringify(event), typeof event.type === "string" ? event.type : undefined),

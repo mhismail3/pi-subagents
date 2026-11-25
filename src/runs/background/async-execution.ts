@@ -72,7 +72,8 @@ import {
 import { inheritedNestedParentAddressOf, inheritedNestedRouteOf, nestedResultsPath, nestedSummaryFromAsyncStatus, writeNestedEvent } from "../shared/nested-events.ts";
 import { SUBAGENT_PARENT_SESSION_ENV, type ChildRuntimeConfig } from "../shared/child-runtime-config.ts";
 import { childSessionFactoryModule } from "../shared/child-session.ts";
-import { inheritedChildRuntime } from "../shared/child-launch.ts";
+import { inheritedChildRuntime, type InheritedChildRuntime } from "../shared/child-launch.ts";
+import { resolveChildTaskContext, writeRetainedChildTaskContext } from "../../api/child-task-context.ts";
 import { resultFilePath } from "./result-files.ts";
 import { updateActiveRunIndex } from "./active-run-index.ts";
 import { validateToolBudgetConfig } from "../shared/tool-budget.ts";
@@ -263,6 +264,7 @@ interface AsyncChainParams {
 }
 
 interface AsyncSingleParams {
+	taskPrefix?: string;
 	launchToolCallId?: string;
 	agent: string;
 	task?: string;
@@ -703,7 +705,11 @@ function spawnRunner(cfg: object, suffix: string, cwd: string, initialStatus: Om
 	const runnerProcessInstanceId = randomUUID();
 	const hasRevivalLease = typeof (cfg as { revivalLease?: unknown }).revivalLease === "object";
 	const launchBarrierToken = hasRevivalLease ? undefined : runnerProcessInstanceId;
-	const launchConfig = { ...cfg, runnerProcessInstanceId, ...(launchBarrierToken ? { launchBarrierToken } : {}) };
+	const inherited = (cfg as { inheritedChildRuntime?: InheritedChildRuntime }).inheritedChildRuntime;
+	const taskPrefix = resolveChildTaskContext(launchParentSessionId, inherited?.taskPrefix);
+	const launchConfig = { ...cfg, ...(taskPrefix !== undefined ? { inheritedChildRuntime: { ...inherited, depth: inherited?.depth ?? 0, taskPrefix } } : {}), runnerProcessInstanceId, ...(launchBarrierToken ? { launchBarrierToken } : {}) };
+	const contextDirectory = (cfg as { asyncDir?: string }).asyncDir;
+	if (contextDirectory) writeRetainedChildTaskContext(contextDirectory, taskPrefix);
 	writePrivateAtomicJson(cfgPath, launchConfig);
 	const command = binaryHost ?? nodeExecutable;
 	const launchForStartup = launchConfig as typeof launchConfig & { asyncDir?: unknown; id?: unknown; sessionId?: unknown; completionOwnerId?: unknown; revivalLease?: unknown };
@@ -2202,7 +2208,8 @@ export function executeAsyncSingle(
 				piPackageRoot,
 				childSessionFactoryModule: childSessionFactoryModule(),
 				projectTrusted: ctx.projectTrusted,
-				inheritedChildRuntime: inheritedChildRuntime(ctx.childRuntime),
+				inheritedChildRuntime: params.taskPrefix === undefined ? inheritedChildRuntime(ctx.childRuntime)
+					: { ...inheritedChildRuntime(ctx.childRuntime), depth: ctx.childRuntime?.depth ?? 0, taskPrefix: params.taskPrefix },
 				worktreeSetupHook,
 				worktreeSetupHookTimeoutMs,
 				worktreeBaseDir,

@@ -68,6 +68,7 @@ export const SUBAGENT_TOOL_PROMPT_SNIPPET = "For operator-requested delegation, 
 const STRUCTURED_SUBAGENT_TOOL_PROMPT_SNIPPET = "For operator-requested delegation, use subagents; compose multi-child work in one chain or tasks call.";
 export const SUBAGENT_TOOL_PROMPT_GUIDELINES = [
 	"Do not invoke subagents unless the operator requested delegation directly or through applicable instructions.",
+	"Delegated runners do not inherit Gateway-only extensions. The launch owner supplies the Tron handoff; do not hand-copy it. Write a workflow script to a git-ignored file under the request cwd (for example .pi/<name>.js) and pass workflow: './<path>.js' relative to that cwd; absolute paths such as /tmp fail. Use another string only to name an existing resource when one fits. Never use workflow: true, which runs a script written in the reply and prints it in chat; agent excludes workflow. Never assume children have parent presentation tools or grant them broader authority.",
 ];
 
 export const COMPACT_SUBAGENT_TOOL_DESCRIPTION = DEFAULT_SUBAGENT_TOOL_DESCRIPTION;

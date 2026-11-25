@@ -35,13 +35,18 @@ function wrapAdvertisedAgentCatalog(body: string): string {
  * prompt sections, which add the tag from the section key. The byte budget applies to
  * the wrapped form, so both deliveries carry the same entries.
  */
+/** The file-defined agents that opted into discovery and the capability ceiling allows, sorted by name. */
+export function advertisedAgentsFor(agents: readonly AgentConfig[], capabilityCeiling?: ResolvedSubagentCapabilityCeiling): AgentConfig[] {
+	return agents
+		.filter((agent) => agent.source !== "runtime" && agent.advertise === true && agent.disabled !== true && isAgentAllowedByCapabilityCeiling(agent.name, capabilityCeiling))
+		.sort((left, right) => left.name.localeCompare(right.name));
+}
+
 export function buildAdvertisedAgentCatalog(
 	agents: readonly AgentConfig[],
 	capabilityCeiling?: ResolvedSubagentCapabilityCeiling,
 ): string | undefined {
-	const advertised = agents
-		.filter((agent) => agent.source !== "runtime" && agent.advertise === true && agent.disabled !== true && isAgentAllowedByCapabilityCeiling(agent.name, capabilityCeiling))
-		.sort((left, right) => left.name.localeCompare(right.name));
+	const advertised = advertisedAgentsFor(agents, capabilityCeiling);
 	if (advertised.length === 0) return undefined;
 
 	const renderBody = (entries: string[]) => [

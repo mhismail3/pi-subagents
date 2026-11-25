@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readRetainedChildTaskContext } from "../../api/child-task-context.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
@@ -1010,6 +1011,7 @@ type ForegroundResumeSourceTarget = NonNullable<ReturnType<typeof resolveForegro
 type NestedResumeSourceTarget = {
 	kind: "revive";
 	source: "nested";
+	asyncDir?: string;
 	runId: string;
 	state: "complete" | "failed" | "paused";
 	agent: string;
@@ -1558,6 +1560,7 @@ function resolveNestedResumeTarget(match: ResolvedSubagentRunId & { kind: "neste
 	return compactOptional<NestedResumeSourceTarget>({
 		kind: "revive",
 		source: "nested",
+		asyncDir,
 		runId: run.id,
 		state,
 		agent,
@@ -2242,6 +2245,7 @@ async function resumeAsyncRun(input: {
 	const result = await executeAsyncSingle(runId, compactOptional<Parameters<typeof executeAsyncSingle>[1]>({
 		launchToolCallId: input.params.launchToolCallId ?? undefined,
 		agent: target.agent,
+		taskPrefix: readRetainedChildTaskContext(target.source === "foreground" ? path.join(DIRS.async, target.runId) : target.asyncDir),
 		task: buildRevivedAsyncTask(target as Parameters<typeof buildRevivedAsyncTask>[0], effectiveFollowUp),
 		goal: effectiveFollowUp,
 		agentConfig,

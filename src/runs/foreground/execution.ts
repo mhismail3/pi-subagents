@@ -2,6 +2,7 @@
  * Core execution logic for running subagents
  */
 
+import { prepareChildTask } from "../../api/child-task-context.ts";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import type { Message } from "@earendil-works/pi-ai";
@@ -1446,7 +1447,7 @@ async function runSingleAttempt(
 				}
 				options.onChildSession?.({ steer: (text) => created.steer(text), followUp: (text) => created.followUp(text) });
 				messageBaseline = created.messages.length;
-				await created.prompt(`Task: ${task}`);
+				await created.prompt(prepareChildTask(`Task: ${task}`, launch.config.taskPrefix));
 				settle(undefined);
 			} catch (error) {
 				settle(error ?? new Error("Child session failed."));
