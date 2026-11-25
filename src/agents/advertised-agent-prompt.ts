@@ -41,14 +41,19 @@ const CATALOG_INTRODUCTION = "The following file-defined subagents opted into di
  * is kept so a release that rewords the introduction does not change the section of a
  * resumed session and cost it the provider's prompt cache. The entries are always current.
  */
+/** The file-defined agents that opted into discovery and the capability ceiling allows, sorted by name. */
+export function advertisedAgentsFor(agents: readonly AgentConfig[], capabilityCeiling?: ResolvedSubagentCapabilityCeiling): AgentConfig[] {
+	return agents
+		.filter((agent) => agent.source !== "runtime" && agent.advertise === true && agent.disabled !== true && isAgentAllowedByCapabilityCeiling(agent.name, capabilityCeiling))
+		.sort((left, right) => left.name.localeCompare(right.name));
+}
+
 export function buildAdvertisedAgentCatalog(
 	agents: readonly AgentConfig[],
 	capabilityCeiling?: ResolvedSubagentCapabilityCeiling,
 	recordedCatalog?: string,
 ): string | undefined {
-	const advertised = agents
-		.filter((agent) => agent.source !== "runtime" && agent.advertise === true && agent.disabled !== true && isAgentAllowedByCapabilityCeiling(agent.name, capabilityCeiling))
-		.sort((left, right) => left.name.localeCompare(right.name));
+	const advertised = advertisedAgentsFor(agents, capabilityCeiling);
 	if (advertised.length === 0) return undefined;
 
 	const introduction = recordedCatalog?.split("\n", 1)[0] || CATALOG_INTRODUCTION;

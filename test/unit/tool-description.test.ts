@@ -12,6 +12,7 @@ import {
 	DEFAULT_SUBAGENT_TOOL_DESCRIPTION,
 	FULL_SUBAGENT_TOOL_DESCRIPTION,
 	SUBAGENT_SAFETY_GUIDANCE,
+	SUBAGENT_TOOL_PROMPT_GUIDELINES,
 	SUBAGENT_TOOL_PROMPT_SNIPPET,
 } from "../../src/extension/tool-description.ts";
 import { resolveDisabledFeatureSurface } from "../../src/shared/disabled-features.ts";
@@ -54,7 +55,7 @@ describe("registered subagent tool description", () => {
 
 	it("uses a one-line snippet only by default", () => {
 		assert.equal(buildSubagentToolDescription(), DEFAULT_SUBAGENT_TOOL_DESCRIPTION);
-		assert.deepEqual(buildSubagentToolPromptMetadata(), { promptSnippet: SUBAGENT_TOOL_PROMPT_SNIPPET });
+		assert.deepEqual(buildSubagentToolPromptMetadata(), { promptSnippet: SUBAGENT_TOOL_PROMPT_SNIPPET, promptGuidelines: SUBAGENT_TOOL_PROMPT_GUIDELINES });
 		assert.ok(!SUBAGENT_TOOL_PROMPT_SNIPPET.includes("\n"));
 		for (const toolDescriptionMode of ["full", "compact", "custom"] as const) {
 			assert.deepEqual(buildSubagentToolPromptMetadata({ toolDescriptionMode }), {});

@@ -66,6 +66,9 @@ export const DEFAULT_SUBAGENT_TOOL_DESCRIPTION = essentials(allEnabled);
 
 export const SUBAGENT_TOOL_PROMPT_SNIPPET = "Delegate focused work to child agents; compose multi-child work in one workflow call.";
 const STRUCTURED_SUBAGENT_TOOL_PROMPT_SNIPPET = "Delegate focused work to child agents; compose multi-child work in one chain or tasks call.";
+export const SUBAGENT_TOOL_PROMPT_GUIDELINES = [
+	"Delegated runners do not inherit Gateway-only extensions. The launch owner supplies the Tron handoff; do not hand-copy it. Write a workflow script to a git-ignored file under the request cwd (for example .pi/<name>.js) and pass workflow: './<path>.js' relative to that cwd; absolute paths such as /tmp fail. Use another string only to name an existing resource when one fits. Never use workflow: true, which runs a script written in the reply and prints it in chat; agent excludes workflow. Never assume children have parent presentation tools or grant them broader authority.",
+];
 
 export const COMPACT_SUBAGENT_TOOL_DESCRIPTION = DEFAULT_SUBAGENT_TOOL_DESCRIPTION;
 
@@ -87,10 +90,9 @@ export interface ToolDescriptionOptions {
 	disabledFeatures?: DisabledFeatureSurface;
 }
 
-// No promptGuidelines: the description carries the authorization rule, so it is stated once.
-export function buildSubagentToolPromptMetadata(config: Pick<ExtensionConfig, "toolDescriptionMode"> = {}, disabledFeatures?: DisabledFeatureSurface): { promptSnippet?: string } {
+export function buildSubagentToolPromptMetadata(config: Pick<ExtensionConfig, "toolDescriptionMode"> = {}, disabledFeatures?: DisabledFeatureSurface): { promptSnippet?: string; promptGuidelines?: string[] } {
 	if (config.toolDescriptionMode !== undefined) return {};
-	return { promptSnippet: disabledFeatures?.features.has("workflow-scripts") ? STRUCTURED_SUBAGENT_TOOL_PROMPT_SNIPPET : SUBAGENT_TOOL_PROMPT_SNIPPET };
+	return { promptSnippet: disabledFeatures?.features.has("workflow-scripts") ? STRUCTURED_SUBAGENT_TOOL_PROMPT_SNIPPET : SUBAGENT_TOOL_PROMPT_SNIPPET, promptGuidelines: SUBAGENT_TOOL_PROMPT_GUIDELINES };
 }
 
 export function resolveToolDescriptionMode(config: Pick<ExtensionConfig, "toolDescriptionMode">, options?: ToolDescriptionOptions): ToolDescriptionMode {

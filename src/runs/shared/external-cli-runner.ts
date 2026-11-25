@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { prepareChildTask } from "../../api/child-task-context.ts";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -29,8 +30,8 @@ const MAX_OVERSIZED_LINE_PREFIX_BYTES = 512;
 const MAX_SKIPPABLE_LINE_BYTES = 8 * 1024 * 1024;
 const PARSER_PROGRESS_INTERVAL_MS = 100;
 
-export function buildExternalCliPrompt(systemInstructions: string, task: string): string {
-	return `<System instructions>\n${systemInstructions.trim()}\n\n<Task>\n${task}`;
+export function buildExternalCliPrompt(systemInstructions: string, task: string, taskPrefix?: string): string {
+	return `<System instructions>\n${systemInstructions.trim()}\n\n<Task>\n${prepareChildTask(task, taskPrefix)}`;
 }
 
 export interface ExternalCliParserProgress {

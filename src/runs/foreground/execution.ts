@@ -1,3 +1,4 @@
+import { prepareChildTask } from "../../api/child-task-context.ts";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import type { Message } from "@earendil-works/pi-ai";
@@ -1505,7 +1506,7 @@ async function runSingleAttempt(
 				});
 				messageBaseline = created.messages.length;
 				// A runtime replacement can stop a child that detached while it was still being created.
-				if (!hostStopReason) await created.prompt(`Task: ${task}`);
+				if (!hostStopReason) await created.prompt(prepareChildTask(`Task: ${task}`, launch.config.taskPrefix));
 				// A structured child that finished normally without calling structured_output gets one more turn (#2997).
 				if (options.structuredOutput
 					&& !structuredOutputToolInvoked

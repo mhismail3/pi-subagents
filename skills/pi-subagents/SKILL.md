@@ -1,9 +1,6 @@
 ---
 name: pi-subagents
-description: |
-  Delegate work to Pi subagents after the operator asks for it: one child,
-  parallel or scripted workflows, async runs, resume/steer/stop, review fanout,
-  and multi-lane or worktree orchestration.
+description: Use operator-requested subagents for bounded handoffs, review, workflows, async work, isolation and coordination.
 ---
 
 # Pi Subagents
