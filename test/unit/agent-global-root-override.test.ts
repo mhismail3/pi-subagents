@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, before, it } from "node:test";
 import { clearAgentDiscoveryCache, discoverAgentSnapshot, discoverAgents } from "../../src/agents/agents.ts";
+import { resolveGlobalNpmRoot } from "../../src/agents/global-npm-root.ts";
 
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-agent-global-root-"));
 const fixtureRoot = path.join(temp, "quote's & space");
@@ -71,7 +72,10 @@ it("explicit null skips global lookup while retaining local agents and does not 
 	assert.equal(fs.existsSync(invocationFile), false);
 });
 
-it("preserves synchronous custom-prefix lookup without an override", () => {
+it("finds a custom prefix without an override only after the async lookup, never spawning npm itself", async () => {
+	assert.equal(discoverAgents(project, "both").agents.some((agent) => agent.name === "global-a"), false);
+	assert.equal(fs.existsSync(invocationFile), false);
+	assert.equal(await resolveGlobalNpmRoot(), fs.realpathSync(rootA));
 	const result = discoverAgents(project, "both");
 	assert.equal(result.agents.some((agent) => agent.name === "global-a" && agent.source === "package"), true);
 	assert.equal(fs.readFileSync(invocationFile, "utf8").trim(), "x");

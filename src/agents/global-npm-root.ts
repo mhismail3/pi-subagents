@@ -2,6 +2,13 @@ import { exec, execFile } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
+let knownRoot: string | null = null;
+
+export function knownGlobalNpmRoot(): string | null {
+	const offline = process.env.PI_OFFLINE?.toLowerCase();
+	return offline === "1" || offline === "true" || offline === "yes" ? null : knownRoot;
+}
+
 /** Optional global package discovery; a failure never prevents local discovery. */
 export async function resolveGlobalNpmRoot(options: {
 	env?: NodeJS.ProcessEnv;
@@ -18,7 +25,11 @@ export async function resolveGlobalNpmRoot(options: {
 	if ((options.platform ?? process.platform) === "win32" && env.APPDATA) {
 		const appDataRoot = path.join(env.APPDATA, "npm", "node_modules");
 		try {
-			if ((await fs.stat(appDataRoot)).isDirectory()) return await fs.realpath(appDataRoot);
+			if ((await fs.stat(appDataRoot)).isDirectory()) {
+				const root = await fs.realpath(appDataRoot);
+				if (!options.env) knownRoot = root;
+				return root;
+			}
 		} catch {
 			// Invalid APPDATA roots fall back to npm (including disappearing directories).
 		}
@@ -59,7 +70,9 @@ export async function resolveGlobalNpmRoot(options: {
 	});
 	if (!output) return null;
 	try {
-		return await fs.realpath(output);
+		const root = await fs.realpath(output);
+		if (!options.env) knownRoot = root;
+		return root;
 	} catch {
 		return null;
 	}
