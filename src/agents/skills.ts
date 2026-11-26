@@ -2,12 +2,12 @@
  * Skill resolution and caching for subagent extension
  */
 
-import { execSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { parseFrontmatter } from "./frontmatter.ts";
+import { knownGlobalNpmRoot } from "./global-npm-root.ts";
 import { getAgentDir, getProjectConfigDir } from "../shared/utils.ts";
 
 export type SkillSource =
@@ -123,37 +123,6 @@ function extractSkillPathsFromPackageRoot(packageRoot: string, source: SkillSour
 		.map((entry) => ({ path: path.resolve(packageRoot, entry), source }));
 }
 
-let cachedGlobalNpmRoot: string | null = null;
-
-function getGlobalNpmRoot(): string | null {
-	const offline = process.env.PI_OFFLINE?.toLowerCase();
-	if (offline === "1" || offline === "true" || offline === "yes") return null;
-	if (cachedGlobalNpmRoot !== null) return cachedGlobalNpmRoot;
-
-	const windowsGlobalRoot = process.platform === "win32" && process.env.APPDATA
-		? path.join(process.env.APPDATA, "npm", "node_modules")
-		: undefined;
-	if (windowsGlobalRoot) {
-		try {
-			if (fs.statSync(windowsGlobalRoot).isDirectory()) {
-				cachedGlobalNpmRoot = fs.realpathSync(windowsGlobalRoot);
-				return cachedGlobalNpmRoot;
-			}
-		} catch {
-			// Fall through if the directory disappears while resolving it.
-		}
-	}
-
-	try {
-		cachedGlobalNpmRoot = fs.realpathSync(execSync("npm root -g", { encoding: "utf-8", timeout: 5000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }).trim());
-		return cachedGlobalNpmRoot;
-	} catch {
-		// Global npm root is optional in constrained environments.
-		cachedGlobalNpmRoot = ""; // Empty string means "tried but failed"
-		return null;
-	}
-}
-
 function collectInstalledPackageSkillPaths(cwd: string, agentDir: string): SkillSearchPath[] {
 	const projectConfigDir = getProjectConfigDir(cwd);
 	const dirs: SkillSearchPath[] = [
@@ -161,7 +130,7 @@ function collectInstalledPackageSkillPaths(cwd: string, agentDir: string): Skill
 		{ path: path.join(agentDir, "npm", "node_modules"), source: "user-package" },
 	];
 
-	const globalRoot = getGlobalNpmRoot();
+	const globalRoot = knownGlobalNpmRoot();
 	if (globalRoot) {
 		dirs.push({ path: globalRoot, source: "user-package" });
 	}
@@ -383,7 +352,7 @@ function inferSkillSource(filePath: string, cwd: string, agentDir: string, sourc
 	if (isWithinPath(filePath, userSkillsRoot) || isWithinPath(filePath, userAgentsRoot)) return "user";
 	if (isWithinPath(filePath, userAgentRoot)) return "user-settings";
 
-	const globalRoot = getGlobalNpmRoot();
+	const globalRoot = knownGlobalNpmRoot();
 	if (globalRoot && isWithinPath(filePath, globalRoot)) return "user-package";
 
 	return "unknown";

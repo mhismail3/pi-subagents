@@ -2,7 +2,6 @@
  * Agent discovery and configuration
  */
 
-import { execSync } from "node:child_process";
 import * as fs from "node:fs";
 import { parse as parseYaml } from "yaml";
 import * as os from "node:os";
@@ -19,6 +18,7 @@ import { KNOWN_FIELDS } from "./agent-serializer.ts";
 import { parseChain, parseJsonChain } from "./chain-serializer.ts";
 import { mergeAgentsForScope } from "./agent-selection.ts";
 import { parseFrontmatter, parseFrontmatterList } from "./frontmatter.ts";
+import { knownGlobalNpmRoot } from "./global-npm-root.ts";
 import { buildRuntimeName, parsePackageName } from "./identity.ts";
 import { parseModelScopeConfig, type ModelScopeConfig } from "../runs/shared/model-scope.ts";
 export { BUILTIN_AGENT_NAMES } from "./builtin-names.ts";
@@ -391,8 +391,6 @@ interface PackageSubagentPaths {
 	settingsErrors: Partial<Record<PackageSettingsScope, Error>>;
 }
 
-let cachedGlobalNpmRoot: string | null = null;
-
 function readJsonFileBestEffort(filePath: string): unknown {
 	try {
 		return JSON.parse(fs.readFileSync(filePath, "utf-8"));
@@ -479,34 +477,6 @@ function resolveSettingsPackageRoot(source: string, baseDir: string): string | u
 		return parsed ? path.join(baseDir, "git", parsed.host, parsed.repoPath) : undefined;
 	}
 	return undefined;
-}
-
-function getGlobalNpmRoot(): string | null {
-	const offline = process.env.PI_OFFLINE?.toLowerCase();
-	if (offline === "1" || offline === "true" || offline === "yes") return null;
-	if (cachedGlobalNpmRoot !== null) return cachedGlobalNpmRoot;
-
-	const windowsGlobalRoot = process.platform === "win32" && process.env.APPDATA
-		? path.join(process.env.APPDATA, "npm", "node_modules")
-		: undefined;
-	if (windowsGlobalRoot) {
-		try {
-			if (fs.statSync(windowsGlobalRoot).isDirectory()) {
-				cachedGlobalNpmRoot = fs.realpathSync(windowsGlobalRoot);
-				return cachedGlobalNpmRoot;
-			}
-		} catch {
-			// Fall through if the directory disappears while resolving it.
-		}
-	}
-
-	try {
-		cachedGlobalNpmRoot = fs.realpathSync(execSync("npm root -g", { encoding: "utf-8", timeout: 5000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }).trim());
-		return cachedGlobalNpmRoot;
-	} catch {
-		cachedGlobalNpmRoot = "";
-		return null;
-	}
 }
 
 function stringArray(value: unknown): string[] {
@@ -646,7 +616,7 @@ function collectPackageSubagentPaths(cwd: string, options: { includeUser: boolea
 	}
 
 	if (options.includeUser) {
-		const globalRoot = options.globalNpmRoot === undefined ? getGlobalNpmRoot() : options.globalNpmRoot;
+		const globalRoot = options.globalNpmRoot === undefined ? knownGlobalNpmRoot() : options.globalNpmRoot;
 		if (globalRoot) {
 			packageRoots.push(...collectPackageRootsFromNodeModules(globalRoot, watchPaths).map((root) => ({ root, scope: "user" as const })));
 		}
@@ -2654,7 +2624,7 @@ function discoveryCacheKey(cwd: string, preferredModelProvider: string | undefin
 	return JSON.stringify([
 		path.resolve(cwd),
 		preferredModelProvider ?? null,
-		globalNpmRoot === undefined ? ["default"] : ["override", globalNpmRoot],
+		globalNpmRoot === undefined ? ["default", knownGlobalNpmRoot()] : ["override", globalNpmRoot],
 		getProjectConfigDir(path.resolve(cwd)),
 		getAgentDir(),
 		os.homedir(),

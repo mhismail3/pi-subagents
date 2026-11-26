@@ -5,6 +5,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { resolveGlobalNpmRoot } from "../../src/agents/global-npm-root.ts";
 import {
 	buildSkillInjection,
 	clearSkillCache,
@@ -334,7 +335,7 @@ describe("skills filesystem fallback", () => {
 		assert.equal(resolved[0]?.source, "project-package");
 	});
 
-	it("skips optional global npm discovery in offline mode", () => {
+	it("never spawns npm during discovery; only the async lookup does, and not offline", () => {
 		const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 		const binDir = path.join(tempDir, "bin");
 		const fakeHome = path.join(tempDir, "home");
@@ -354,10 +355,12 @@ describe("skills filesystem fallback", () => {
 
 		const script = `
 			import fs from "node:fs";
-			const [{ clearSkillCache, discoverAvailableSkills }, { discoverAgents }] = await Promise.all([
+			const [{ clearSkillCache, discoverAvailableSkills }, { discoverAgents }, { resolveGlobalNpmRoot }] = await Promise.all([
 				import("./src/agents/skills.ts"),
 				import("./src/agents/agents.ts"),
+				import("./src/agents/global-npm-root.ts"),
 			]);
+			await resolveGlobalNpmRoot();
 			discoverAvailableSkills(process.cwd());
 			discoverAgents(process.cwd(), "both");
 			if (fs.existsSync(process.env.PI_DISCOVERY_MARKER)) {
@@ -367,6 +370,10 @@ describe("skills filesystem fallback", () => {
 			clearSkillCache();
 			discoverAvailableSkills(process.cwd());
 			discoverAgents(process.cwd(), "both");
+			if (fs.existsSync(process.env.PI_DISCOVERY_MARKER)) {
+				throw new Error("synchronous discovery invoked npm");
+			}
+			await resolveGlobalNpmRoot();
 		`;
 		execFileSync(
 			process.execPath,
@@ -384,7 +391,7 @@ describe("skills filesystem fallback", () => {
 				stdio: "pipe",
 			},
 		);
-		assert.deepEqual(fs.readFileSync(marker, "utf-8").trim().split(/\r?\n/), ["npm-root-called", "npm-root-called"]);
+		assert.deepEqual(fs.readFileSync(marker, "utf-8").trim().split(/\r?\n/), ["npm-root-called"]);
 	});
 
 	it("keeps optional global discovery silent when no package manager is available", () => {
@@ -458,6 +465,7 @@ Windows global agent.
 			process.env.APPDATA = appData;
 			process.env.PATH = `${binDir}${path.delimiter}${previousPath ?? ""}`;
 
+			await resolveGlobalNpmRoot();
 			const skills = await importSkillsFresh();
 			assert.ok(skills.discoverAvailableSkills(tempDir).some((skill) => skill.name === "windows-global-skill"));
 
@@ -530,6 +538,7 @@ Fallback global agent.
 			process.env.PI_TEST_NPM_MARKER = marker;
 			process.env.PI_TEST_FALLBACK_ROOT = fallbackRoot;
 
+			await resolveGlobalNpmRoot();
 			const skills = await importSkillsFresh();
 			assert.ok(skills.discoverAvailableSkills(tempDir).some((skill) => skill.name === "fallback-global-skill"));
 
