@@ -7461,6 +7461,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 						type: "text",
 						text: buildDoctorReport(omitUndefinedProperties({
 							cwd: requestCwd,
+							projectTrusted: sessionProjectTrust(ctx) !== false,
 							config: deps.config,
 							state: deps.state,
 							context: paramsWithResolvedCwd.context === "profile" ? undefined : paramsWithResolvedCwd.context,

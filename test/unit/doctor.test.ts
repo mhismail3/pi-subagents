@@ -237,4 +237,23 @@ describe("buildDoctorReport", () => {
 			fs.rmSync(root, { recursive: true, force: true });
 		}
 	});
+
+	it("discovers agents with the session's project trust", () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-doctor-trust-"));
+		const seen: unknown[] = [];
+		try {
+			for (const projectTrusted of [false, true]) buildDoctorReport({
+				cwd: root, projectTrusted, config: {}, state: makeState(root), ...NO_USAGE,
+				deps: {
+					isAsyncAvailable: () => true,
+					discoverAgentsAll: (_cwd, _provider, options) => { seen.push(options?.projectTrusted); return { projectTrusted: options?.projectTrusted !== false, builtin: [], user: [], project: [], chains: [], chainDiagnostics: [], cwd: root, userDir: root, projectDir: null, userChainDir: root, projectChainDir: null, userSettingsPath: path.join(root, "user.json"), projectSettingsPath: null }; },
+					discoverAvailableSkills: () => [],
+					diagnoseIntercomBridge: () => ({ active: false, mode: "off", wantsIntercom: false, supervisorChannelAvailable: false, extensionDir: "none" }),
+				},
+			});
+			assert.deepEqual(seen, [false, true]);
+		} finally {
+			fs.rmSync(root, { recursive: true, force: true });
+		}
+	});
 });

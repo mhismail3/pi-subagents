@@ -33,6 +33,7 @@ interface DoctorDeps {
 
 interface DoctorReportInput {
 	cwd: string;
+	projectTrusted: boolean;
 	config: ExtensionConfig;
 	state: SubagentState;
 	context?: "fresh" | "fork";
@@ -137,7 +138,7 @@ function formatSessionLines(input: DoctorReportInput): string[] {
 function formatDiscovery(input: DoctorReportInput, deps: DoctorDeps): string[] {
 	return [
 		lineFromCheck("agents", () => {
-			const discovered = deps.discoverAgentsAll(input.cwd);
+			const discovered = deps.discoverAgentsAll(input.cwd, undefined, { projectTrusted: input.projectTrusted });
 			const agentCounts = {
 				builtin: discovered.builtin.length,
 				package: discovered.package?.length ?? 0,

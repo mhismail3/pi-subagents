@@ -351,4 +351,18 @@ describe("agent discovery snapshots", () => {
 		assert.deepEqual(names(projectDiscoveryCwd(outside, project)), ["outside-agent"]);
 		assert.equal(projectDiscoveryCwd(path.join(project, "..x"), project), project);
 	});
+
+	it("reads no Project-root agent source while the project is untrusted, and the cache keys on trust", () => {
+		writeAgent(path.join(project, ".pi", "agents", "root-agent.md"), "root-agent", "Root agent");
+		writeAgent(path.join(project, ".agents", "legacy-agent.md"), "legacy-agent", "Legacy agent");
+		writeJson(path.join(project, ".pi", "settings.json"), { subagents: { agentOverrides: { "root-agent": { disabled: false } } } });
+		const projectNames = (projectTrusted?: boolean) => discoverAgents(project, "both", undefined, projectTrusted === undefined ? {} : { projectTrusted }).agents.filter((agent) => agent.source === "project").map((agent) => agent.name).sort();
+		assert.deepEqual(projectNames(), ["legacy-agent", "root-agent"]);
+		assert.deepEqual(projectNames(false), []);
+		assert.deepEqual(projectNames(true), ["legacy-agent", "root-agent"]);
+		const all = discoverAgentsAll(project, undefined, { projectTrusted: false });
+		assert.deepEqual(all.project, []);
+		assert.equal(all.projectSettingsPath, null);
+		assert.deepEqual(discoverAgents(project, "project", undefined, { projectTrusted: false }).agents.filter((agent) => agent.source === "project"), []);
+	});
 });

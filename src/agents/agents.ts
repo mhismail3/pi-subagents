@@ -930,8 +930,8 @@ function getUserAgentSettingsPath(): string {
 	return path.join(getAgentDir(), "settings.json");
 }
 
-function getProjectAgentSettingsPath(cwd: string): string | null {
-	const projectRoot = findConfiguredProjectRoot(cwd);
+function getProjectAgentSettingsPath(cwd: string, projectTrusted = true): string | null {
+	const projectRoot = projectTrusted ? findConfiguredProjectRoot(cwd) : null;
 	return projectRoot ? path.join(getProjectConfigDir(projectRoot), "settings.json") : null;
 }
 
@@ -2445,8 +2445,8 @@ function isDirectory(p: string): boolean {
 	}
 }
 
-function resolveNearestProjectAgentDirs(cwd: string): { readDirs: string[]; candidateDirs: string[]; preferredDir: string | null } {
-	const projectRoot = findConfiguredProjectRoot(cwd);
+function resolveNearestProjectAgentDirs(cwd: string, projectTrusted = true): { readDirs: string[]; candidateDirs: string[]; preferredDir: string | null } {
+	const projectRoot = projectTrusted ? findConfiguredProjectRoot(cwd) : null;
 	if (!projectRoot) return { readDirs: [], candidateDirs: [], preferredDir: null };
 
 	const legacyDir = path.join(projectRoot, ".agents");
@@ -2459,8 +2459,8 @@ function resolveNearestProjectAgentDirs(cwd: string): { readDirs: string[]; cand
 	return { readDirs, candidateDirs, preferredDir };
 }
 
-function resolveNearestProjectChainDirs(cwd: string): { readDirs: string[]; preferredDir: string | null } {
-	const projectRoot = findConfiguredProjectRoot(cwd);
+function resolveNearestProjectChainDirs(cwd: string, projectTrusted: boolean): { readDirs: string[]; preferredDir: string | null } {
+	const projectRoot = projectTrusted ? findConfiguredProjectRoot(cwd) : null;
 	if (!projectRoot) return { readDirs: [], preferredDir: null };
 
 	const preferredDir = path.join(getProjectConfigDir(projectRoot), "chains");
@@ -2575,6 +2575,8 @@ function settingsAgentScanDirs(entries: string[], isExcluded: (filePath: string)
 }
 
 export interface AgentDiscoveryAllResult {
+	/** The project trust this snapshot was discovered with. */
+	projectTrusted: boolean;
 	builtin: AgentConfig[];
 	package: AgentConfig[];
 	user: AgentConfig[];
@@ -2619,6 +2621,7 @@ interface LoadedAgentDirectory {
 
 interface AgentDiscoverySources {
 	cwd: string;
+	projectTrusted: boolean;
 	preferredModelProvider?: string;
 	userDir: string;
 	userDirOld: string;
@@ -2715,6 +2718,7 @@ function discoveryFingerprint(sources: AgentDiscoverySources): string {
 function discoveryCacheKey(cwd: string, preferredModelProvider: string | undefined, globalNpmRoot: string | null | undefined, projectTrusted: boolean): string {
 	return JSON.stringify([
 		path.resolve(cwd),
+		projectTrusted,
 		preferredModelProvider ?? null,
 		globalNpmRoot === undefined ? ["default", knownGlobalNpmRoot()] : ["override", globalNpmRoot],
 		projectTrusted,
@@ -2798,6 +2802,7 @@ function buildAgentDiscoverySources(cwd: string, preferredModelProvider: string 
 	const userDir = process.env.PI_CODING_AGENT_DIR ? userDirOld : fs.existsSync(userDirNew) ? userDirNew : userDirOld;
 	return {
 		cwd: effectiveCwd,
+		projectTrusted,
 		...(preferredModelProvider !== undefined ? { preferredModelProvider } : {}),
 		userDir,
 		userDirOld,
@@ -3007,6 +3012,7 @@ function buildAllDiscovery(sources: AgentDiscoverySources, includeChains: boolea
 		...Array.from(projectChainMap.values()),
 	];
 	return {
+		projectTrusted: sources.projectTrusted,
 		builtin: applySubagentMaxThinking(configured.builtin, configured.maxThinking),
 		package: applySubagentMaxThinking(configured.package, configured.maxThinking),
 		user: applySubagentMaxThinking(configured.user, configured.maxThinking),
@@ -3055,9 +3061,10 @@ function discoverAgentsUncached(cwd: string, scope: AgentScope, preferredModelPr
 	const effectiveCwd = path.resolve(cwd);
 	const userDirOld = path.join(getAgentDir(), "agents");
 	const userDirNew = path.join(os.homedir(), ".agents");
-	const { readDirs: projectAgentDirs, candidateDirs: projectCandidateDirs, preferredDir: projectAgentsDir } = resolveNearestProjectAgentDirs(effectiveCwd);
+	const projectTrusted = options.projectTrusted !== false;
+	const { readDirs: projectAgentDirs, candidateDirs: projectCandidateDirs, preferredDir: projectAgentsDir } = resolveNearestProjectAgentDirs(effectiveCwd, projectTrusted);
 	const userSettingsPath = getUserAgentSettingsPath();
-	const projectSettingsPath = getProjectAgentSettingsPath(effectiveCwd);
+	const projectSettingsPath = getProjectAgentSettingsPath(effectiveCwd, projectTrusted);
 	const userSettings = selectProviderOverrides(scope === "project" ? EMPTY_SUBAGENT_SETTINGS : readSubagentSettings(userSettingsPath), preferredModelProvider);
 	const projectSettings = selectProviderOverrides(scope === "user" ? EMPTY_SUBAGENT_SETTINGS : readSubagentSettings(projectSettingsPath), preferredModelProvider);
 	const defaultProvider = resolveSubagentDefaultProvider(userSettings, projectSettings, projectSettingsPath);
@@ -3068,7 +3075,7 @@ function discoverAgentsUncached(cwd: string, scope: AgentScope, preferredModelPr
 	const defaultSubagentOnlyExtensions = resolveSubagentDefaultSubagentOnlyExtensions(userSettings, projectSettings, projectSettingsPath);
 	const defaultInheritGlobalContext = resolveSubagentDefaultInheritGlobalContext(userSettings, projectSettings, projectSettingsPath);
 	const modelScope = projectSettings.modelScope ?? userSettings.modelScope;
-	const packageSubagentPaths = collectPackageSubagentPaths(effectiveCwd, { includeUser: scope !== "project", includeProject: scope !== "user", globalNpmRoot: options.globalNpmRoot });
+	const packageSubagentPaths = collectPackageSubagentPaths(effectiveCwd, { includeUser: scope !== "project", includeProject: scope !== "user", globalNpmRoot: options.globalNpmRoot, projectTrusted });
 	const isExcluded = agentExclusions(agentExclusionRoots(userSettingsPath, projectSettingsPath));
 	const directories: AgentDefinitionDirectoryReport[] = [reportAgentDefinitionDirectory("builtin", BUILTIN_AGENTS_DIR, BUILTIN_AGENT_DEFINITION_INSPECTION)];
 	const builtinLoaded = loadAgentsFromDefinitionFiles(BUILTIN_AGENT_DEFINITION_FILES, "builtin");

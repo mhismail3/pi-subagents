@@ -1,4 +1,5 @@
 import * as fs from "node:fs";
+import { sessionProjectTrusted } from "../shared/utils.ts";
 import * as path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
@@ -30,12 +31,12 @@ function sourceRank(source: AgentConfig["source"]): number {
 	return 3;
 }
 
-function allVisibleAgents(pi: RuntimeAgentOwner, cwd: string, preferredModelProvider?: string): AgentConfig[] {
-	const d = discoverAgentsAll(cwd, preferredModelProvider);
+function allVisibleAgents(pi: RuntimeAgentOwner, cwd: string, projectTrusted: boolean, preferredModelProvider?: string): AgentConfig[] {
+	const d = discoverAgentsAll(cwd, preferredModelProvider, { projectTrusted });
 	const allConfigured = [...d.project, ...d.user, ...d.package, ...d.builtin];
 	const visibleConfigured = allConfigured.filter((agent) => !agent.disabled);
 	// Disabled definitions remain in collision checks even though the panel hides them.
-	const agents = mergeRuntimeAgents(pi, { agents: visibleConfigured }, allConfigured, { cwd, scope: "both", preferredModelProvider }).agents;
+	const agents = mergeRuntimeAgents(pi, { agents: visibleConfigured }, allConfigured, { cwd, scope: "both", preferredModelProvider, projectTrusted }).agents;
 	return agents.sort((a, b) => a.name.localeCompare(b.name) || sourceRank(a.source) - sourceRank(b.source));
 }
 
@@ -160,7 +161,7 @@ function readOnlyAgentMessage(agent: AgentConfig, field: EditableOverrideField):
 }
 
 async function selectAgent(pi: RuntimeAgentOwner, ctx: ExtensionContext, args: string): Promise<AgentSelection> {
-	const agents = allVisibleAgents(pi, ctx.cwd, ctx.model?.provider);
+	const agents = allVisibleAgents(pi, ctx.cwd, sessionProjectTrusted(ctx), ctx.model?.provider);
 	const requestedName = args.trim().split(/\s+/)[0] ?? "";
 	if (agents.length === 0) return { kind: "not-found", agents, requestedName: requestedName || undefined };
 
@@ -264,7 +265,7 @@ async function chooseThinking(ctx: ExtensionContext, agent: AgentConfig): Promis
 }
 
 async function chooseOverrideScope(ctx: ExtensionContext, agent: AgentConfig): Promise<"user" | "project" | undefined> {
-	const d = discoverAgentsAll(ctx.cwd);
+	const d = discoverAgentsAll(ctx.cwd, undefined, { projectTrusted: sessionProjectTrusted(ctx) });
 	if (agent.override?.scope) {
 		return agent.source === "project" && agent.override.scope === "user" && d.projectSettingsPath ? "project" : agent.override.scope;
 	}
@@ -387,7 +388,7 @@ async function editSystemPrompt(ctx: ExtensionContext, agent: AgentConfig): Prom
 	}
 	const edited = await ctx.ui.editor(`Edit '${agent.name}' system prompt`, agent.systemPrompt ?? "");
 	if (edited === undefined) return null;
-	const projectOwnsLowerScopeOverride = agent.source === "project" && agent.override?.scope === "user" && discoverAgentsAll(ctx.cwd).projectSettingsPath;
+	const projectOwnsLowerScopeOverride = agent.source === "project" && agent.override?.scope === "user" && discoverAgentsAll(ctx.cwd, undefined, { projectTrusted: sessionProjectTrusted(ctx) }).projectSettingsPath;
 	if (edited.replace(/\s+$/, "") === (agent.systemPrompt ?? "").replace(/\s+$/, "") && !(saveThroughSettings && projectOwnsLowerScopeOverride)) {
 		return `System prompt for '${agent.name}' left unchanged.`;
 	}

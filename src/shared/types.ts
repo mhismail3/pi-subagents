@@ -2431,6 +2431,8 @@ export interface SubagentState {
 	baseCwd: string;
 	/** The session's Project root; agent discovery inside it starts there. */
 	projectDir?: string;
+	/** The session's project trust at its last start or reload; false hides every Project-root agent source. */
+	projectTrusted?: boolean;
 	currentSessionId: string | null;
 	/** Exact SDK runtime session ID (`getSessionId()`) for supervisor ownership and background-work matching; never a session file path. */
 	supervisorOwnerSessionId?: string | null;
