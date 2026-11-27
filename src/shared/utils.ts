@@ -134,6 +134,12 @@ export function sessionProjectDir(ctx: unknown): string | undefined {
 	return typeof value === "string" && value ? value : undefined;
 }
 
+/** The session's project trust (`ctx.isProjectTrusted()`); hosts without trust keep Pi's trusted default. */
+export function sessionProjectTrusted(ctx: unknown): boolean {
+	const read = (ctx as { isProjectTrusted?: unknown } | undefined)?.isProjectTrusted;
+	return typeof read === "function" ? (read as () => boolean).call(ctx) !== false : true;
+}
+
 export function resolveChildCwd(baseCwd: string, childCwd: string | undefined): string {
 	if (!childCwd) return baseCwd;
 	return path.isAbsolute(childCwd) ? childCwd : path.resolve(baseCwd, childCwd);

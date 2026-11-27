@@ -28,7 +28,7 @@ import { registerRuntimeAgentEventListener } from "../agents/runtime-agent-event
 import { ensureAccessibleDir } from "../shared/accessible-dir.ts";
 import { cleanupAllArtifactDirs, cleanupOldArtifacts, getArtifactsDir } from "../shared/artifacts.ts";
 import { resolveCurrentSessionId } from "../shared/session-identity.ts";
-import { getAgentDir, projectDiscoveryCwd, sessionProjectDir } from "../shared/utils.ts";
+import { getAgentDir, projectDiscoveryCwd, sessionProjectDir, sessionProjectTrusted } from "../shared/utils.ts";
 import { isStaleExtensionContextError, MODEL_ONLY_TOOL, withCachedUiContext } from "../shared/extension-context.ts";
 import { currentCompletionOwnerId } from "../shared/completion-owner.ts";
 import { cleanupOldChainDirs } from "../shared/settings.ts";
@@ -434,7 +434,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 	});
 	let refreshResultDelivery = () => {};
 	let advertisedAgents: AgentConfig[] = [];
-	let advertisedContext: Pick<ExtensionContext, "cwd" | "model"> | undefined;
+	let advertisedContext: (Pick<ExtensionContext, "cwd" | "model"> & { projectTrusted: boolean }) | undefined;
 	let advertisementGeneration = 0;
 	let advertisementAbort: AbortController | undefined;
 	let globalRoot: string | null = null;
@@ -453,7 +453,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		advertisedAgents = [];
 		if (!advertisedContext) return;
 		clearAgentDiscoveryCache();
-		advertisedAgents = discoverAgents(advertisedContext.cwd, "both", advertisedContext.model?.provider, { globalNpmRoot: globalRoot }).agents
+		advertisedAgents = discoverAgents(advertisedContext.cwd, "both", advertisedContext.model?.provider, { globalNpmRoot: globalRoot, projectTrusted: advertisedContext.projectTrusted }).agents
 			.filter((agent) => agent.advertise === true);
 	};
 	const beginAdvertisement = (ctx: ExtensionContext) => {
@@ -463,7 +463,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		notifySessionChange();
 		sessionChanged = new Promise<void>((resolve) => { notifySessionChange = resolve; });
 		advertisedAgents = [];
-		advertisedContext = { cwd: projectDiscoveryCwd(ctx.cwd, sessionProjectDir(ctx)), model: ctx.model };
+		advertisedContext = { cwd: projectDiscoveryCwd(ctx.cwd, sessionProjectDir(ctx)), model: ctx.model, projectTrusted: sessionProjectTrusted(ctx) };
 		globalRoot = null;
 		advertisementReady = Promise.all([advertisementReady, resolveGlobalNpmRoot({ signal: advertisementAbort.signal })]).then(([, root]) => {
 			if (generation !== advertisementGeneration) return;
@@ -484,8 +484,9 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 	};
 	const discoverAgentsForRuntime = (requestCwd: string, scope: AgentScope, preferredModelProvider?: string) => {
 		const cwd = projectDiscoveryCwd(requestCwd, state.projectDir);
-		if (listRuntimeAgentConfigs(pi).length === 0) return discoverAgents(cwd, scope, preferredModelProvider, { globalNpmRoot: globalRoot });
-		const snapshot = discoverAgentSnapshot(cwd, scope, preferredModelProvider, { includeChains: false, globalNpmRoot: globalRoot });
+		const projectTrusted = state.projectTrusted !== false;
+		if (listRuntimeAgentConfigs(pi).length === 0) return discoverAgents(cwd, scope, preferredModelProvider, { globalNpmRoot: globalRoot, projectTrusted });
+		const snapshot = discoverAgentSnapshot(cwd, scope, preferredModelProvider, { includeChains: false, globalNpmRoot: globalRoot, projectTrusted });
 		const discovered = snapshot.effective;
 		const all = snapshot.all;
 		const configuredAgents: AgentConfig[] = [
@@ -494,7 +495,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 			...all.user,
 			...all.project,
 		];
-		const merged = mergeRuntimeAgents(pi, discovered, configuredAgents, { cwd, scope, preferredModelProvider });
+		const merged = mergeRuntimeAgents(pi, discovered, configuredAgents, { cwd, scope, preferredModelProvider, projectTrusted });
 		if (discovered.maxThinking === undefined) return merged;
 		return {
 			...merged,
@@ -581,7 +582,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		getSubagentSessionRoot,
 		expandTilde,
 		discoverAgents: discoverAgentsForRuntime,
-		discoverAgentsAll: (cwd, provider) => discoverAgentsAll(projectDiscoveryCwd(cwd, state.projectDir), provider, { globalNpmRoot: globalRoot }),
+		discoverAgentsAll: (cwd, provider) => discoverAgentsAll(projectDiscoveryCwd(cwd, state.projectDir), provider, { globalNpmRoot: globalRoot, projectTrusted: state.projectTrusted !== false }),
 		onAgentsChanged: () => {
 			try {
 				refreshAdvertisedAgents();
@@ -953,6 +954,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		state.widgetsSuspended = false;
 		state.baseCwd = ctx.cwd;
 		state.projectDir = sessionProjectDir(ctx);
+		state.projectTrusted = sessionProjectTrusted(ctx);
 		goalTurnId = 0;
 		const previousRuntimeSessionId = state.currentSessionId;
 		resultDeliveryOwnership.claimPredecessor(previousSessionFile, previousRuntimeSessionId);
