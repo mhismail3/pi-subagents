@@ -28,7 +28,7 @@ import { registerRuntimeAgentEventListener } from "../agents/runtime-agent-event
 import { ensureAccessibleDir } from "../shared/accessible-dir.ts";
 import { cleanupAllArtifactDirs, cleanupOldArtifacts, getArtifactsDir } from "../shared/artifacts.ts";
 import { resolveCurrentSessionId } from "../shared/session-identity.ts";
-import { getAgentDir } from "../shared/utils.ts";
+import { getAgentDir, projectDiscoveryCwd, sessionProjectDir } from "../shared/utils.ts";
 import { isStaleExtensionContextError, MODEL_ONLY_TOOL, withCachedUiContext } from "../shared/extension-context.ts";
 import { currentCompletionOwnerId } from "../shared/completion-owner.ts";
 import { cleanupOldChainDirs } from "../shared/settings.ts";
@@ -463,7 +463,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		notifySessionChange();
 		sessionChanged = new Promise<void>((resolve) => { notifySessionChange = resolve; });
 		advertisedAgents = [];
-		advertisedContext = { cwd: ctx.cwd, model: ctx.model };
+		advertisedContext = { cwd: projectDiscoveryCwd(ctx.cwd, sessionProjectDir(ctx)), model: ctx.model };
 		globalRoot = null;
 		advertisementReady = Promise.all([advertisementReady, resolveGlobalNpmRoot({ signal: advertisementAbort.signal })]).then(([, root]) => {
 			if (generation !== advertisementGeneration) return;
@@ -482,7 +482,8 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		if (scheduledRunManager.observedCompletionRunIds().size > 0) return true;
 		return missionObserverResultCandidateFiles(DIRS.results).length > 0;
 	};
-	const discoverAgentsForRuntime = (cwd: string, scope: AgentScope, preferredModelProvider?: string) => {
+	const discoverAgentsForRuntime = (requestCwd: string, scope: AgentScope, preferredModelProvider?: string) => {
+		const cwd = projectDiscoveryCwd(requestCwd, state.projectDir);
 		if (listRuntimeAgentConfigs(pi).length === 0) return discoverAgents(cwd, scope, preferredModelProvider, { globalNpmRoot: globalRoot });
 		const snapshot = discoverAgentSnapshot(cwd, scope, preferredModelProvider, { includeChains: false, globalNpmRoot: globalRoot });
 		const discovered = snapshot.effective;
@@ -580,7 +581,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		getSubagentSessionRoot,
 		expandTilde,
 		discoverAgents: discoverAgentsForRuntime,
-		discoverAgentsAll: (cwd, provider) => discoverAgentsAll(cwd, provider, { globalNpmRoot: globalRoot }),
+		discoverAgentsAll: (cwd, provider) => discoverAgentsAll(projectDiscoveryCwd(cwd, state.projectDir), provider, { globalNpmRoot: globalRoot }),
 		onAgentsChanged: () => {
 			try {
 				refreshAdvertisedAgents();
@@ -951,6 +952,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 	const resetSessionState = (ctx: ExtensionContext, recovering: boolean, previousSessionFile?: string) => {
 		state.widgetsSuspended = false;
 		state.baseCwd = ctx.cwd;
+		state.projectDir = sessionProjectDir(ctx);
 		goalTurnId = 0;
 		const previousRuntimeSessionId = state.currentSessionId;
 		resultDeliveryOwnership.claimPredecessor(previousSessionFile, previousRuntimeSessionId);

@@ -10,6 +10,8 @@ import { validateAsyncStatusLaneMetadata } from "../runs/shared/lane-metadata.ts
 const DEFAULT_CONFIG_DIR_NAME = ".pi";
 const PI_CODING_AGENT_PACKAGE_NAME = "@earendil-works/pi-coding-agent";
 export const PI_CODING_AGENT_PACKAGE_ROOT_ENV = "PI_SUBAGENTS_PI_CODING_AGENT_PACKAGE_ROOT";
+/** Absolute path of a host module exporting `renderSkills`, Pi's `SkillsRenderer`, for every native child. */
+export const SKILLS_RENDERER_MODULE_ENV = "PI_SUBAGENTS_SKILLS_RENDERER_MODULE";
 export const PROMPT_REDACTED = "[prompt redacted]";
 
 export function resolveWatchPath(
@@ -117,6 +119,19 @@ export function pruneStatusCacheForAsyncRoot(asyncDirRoot: string, runIds: Itera
 
 function getErrorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
+}
+
+/** Agent discovery for a cwd inside the session's Project root starts at that root, so nested `.pi/agents` never shadow it. */
+export function projectDiscoveryCwd(cwd: string, projectDir: string | undefined): string {
+	if (!projectDir) return cwd;
+	const relative = path.relative(path.resolve(projectDir), path.resolve(cwd));
+	return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) ? projectDir : cwd;
+}
+
+/** The Project root Pi binds to the session (`ctx.projectDir`), when the host provides one. */
+export function sessionProjectDir(ctx: unknown): string | undefined {
+	const value = (ctx as { projectDir?: unknown } | undefined)?.projectDir;
+	return typeof value === "string" && value ? value : undefined;
 }
 
 export function resolveChildCwd(baseCwd: string, childCwd: string | undefined): string {

@@ -15,7 +15,7 @@ import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-age
 import { CHILD_COMMAND_TOOL, createChildCommandRuntime } from "./child-commands.ts";
 import { supervisorChannelDir } from "./child-tool-plan.ts";
 import { pinChildCacheRetention } from "../../shared/child-cache-retention.ts";
-import { getAgentDir, PI_CODING_AGENT_PACKAGE_ROOT_ENV } from "../../shared/utils.ts";
+import { getAgentDir, PI_CODING_AGENT_PACKAGE_ROOT_ENV, SKILLS_RENDERER_MODULE_ENV } from "../../shared/utils.ts";
 import { resolvePackageSubpath } from "../background/runner-aliases.ts";
 import { PI_CODING_AGENT_PACKAGE, resolveInstalledPiPackageRoot, resolvePiPackageRoot } from "./pi-spawn.ts";
 import type { ChildRuntimeConfig } from "./child-runtime-config.ts";
@@ -352,6 +352,19 @@ function flushQueuedProviderRegistrations(loader: InstanceType<PiCodingAgentModu
 	return { claimedProviderIds, registered };
 }
 
+type SkillsRenderer = (skills: Array<{ name: string }>, fileReadTool: "read" | "bash" | "indirect", instructions: boolean) => string;
+
+/** The host's skills renderer named by its module path, for in-process and detached children; like inherited skills, it omits the orchestration skill. */
+export async function loadHostSkillsRenderer(): Promise<SkillsRenderer | undefined> {
+	const modulePath = process.env[SKILLS_RENDERER_MODULE_ENV]?.trim();
+	if (!modulePath) return undefined;
+	if (!path.isAbsolute(modulePath)) throw new Error(`${SKILLS_RENDERER_MODULE_ENV} must be an absolute module path`);
+	const loaded = await import(pathToFileURL(modulePath).href) as { renderSkills?: unknown };
+	if (typeof loaded.renderSkills !== "function") throw new Error(`${SKILLS_RENDERER_MODULE_ENV} module exports no renderSkills function`);
+	const render = loaded.renderSkills as SkillsRenderer;
+	return (skills, fileReadTool, instructions) => render(skills.filter((skill) => skill.name !== "pi-subagents"), fileReadTool, instructions);
+}
+
 /**
  * Load the host-owned pi-coding-agent module by absolute package entry so a
  * child cannot resolve an extension-owned copy. Root precedence is the running
@@ -421,6 +434,7 @@ export function createDefaultChildSessionFactory(options: DefaultChildSessionFac
 		async create(launch) {
 			const disposalsAtStart = disposals;
 			const pi = await loadPiCodingAgent();
+			const renderSkills = await loadHostSkillsRenderer();
 			const builtinMcpTools = launch.builtinMcpTools ?? [];
 			const builtinMcp = builtinMcpTools.length ? selectedBuiltinMcpExtension(pi, builtinMcpTools) : undefined;
 			const modelRuntime = launch.parentProviderRegistry
@@ -529,6 +543,8 @@ export function createDefaultChildSessionFactory(options: DefaultChildSessionFac
 					resourceLoader: loader,
 					sessionManager,
 					settingsManager,
+					// Pi 1.6 hosts accept renderSkills; the 0.87 dev typings predate it.
+					...(renderSkills ? { renderSkills } as Record<string, unknown> : {}),
 					sessionStartEvent: { type: "session_start", reason: "startup" },
 				});
 				pinChildCacheRetention(session.agent);

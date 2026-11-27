@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { registerAgent } from "../../src/api/agents.ts";
 import { clearAgentDiscoveryCache, discoverAgentSnapshot, discoverAgents, discoverAgentsAll } from "../../src/agents/agents.ts";
+import { projectDiscoveryCwd } from "../../src/shared/utils.ts";
 import { mergeRuntimeAgents, clearRuntimeAgentsForPi } from "../../src/agents/runtime-agent-registry.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
@@ -228,5 +229,18 @@ describe("agent discovery snapshots", () => {
 
 		assert.equal(discoverAgents(project, "both").agents.some((agent) => agent.name === "worker"), true);
 		assert.equal(discoverAgentsAll(project).chainDiagnostics.some((diagnostic) => diagnostic.filePath === chainPath), true);
+	});
+
+	it("discovers from the session's Project root, not a nested .pi/agents under the chat cwd", () => {
+		const nested = path.join(project, "packages", "app");
+		writeAgent(path.join(project, ".pi", "agents", "root-agent.md"), "root-agent", "Root agent");
+		writeAgent(path.join(nested, ".pi", "agents", "nested-agent.md"), "nested-agent", "Nested agent");
+		const names = (cwd: string) => discoverAgents(cwd, "both").agents.filter((agent) => agent.source === "project").map((agent) => agent.name);
+		assert.deepEqual(names(projectDiscoveryCwd(nested, project)), ["root-agent"]);
+		assert.deepEqual(names(projectDiscoveryCwd(nested, undefined)), ["nested-agent"]);
+		const outside = path.join(tempRoot, "elsewhere");
+		writeAgent(path.join(outside, ".pi", "agents", "outside-agent.md"), "outside-agent", "Outside agent");
+		assert.deepEqual(names(projectDiscoveryCwd(outside, project)), ["outside-agent"]);
+		assert.equal(projectDiscoveryCwd(path.join(project, "..x"), project), project);
 	});
 });
