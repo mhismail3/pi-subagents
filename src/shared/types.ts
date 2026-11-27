@@ -2429,6 +2429,8 @@ export interface ActiveAsyncCapacitySnapshot {
 
 export interface SubagentState {
 	baseCwd: string;
+	/** The session's Project root; agent discovery inside it starts there. */
+	projectDir?: string;
 	currentSessionId: string | null;
 	/** Exact SDK runtime session ID (`getSessionId()`) for supervisor ownership and background-work matching; never a session file path. */
 	supervisorOwnerSessionId?: string | null;

@@ -13,6 +13,7 @@ import { readChildCommandState } from "../../src/runs/shared/child-commands.ts";
 
 function fakePi(override?: ToolDefinition, commandOverride?: ToolDefinition) {
 	const tools = new Map<string, ToolDefinition>();
+	const sessionOptions: Array<Record<string, unknown>> = [];
 	let order: string[] = [];
 	const pi = {
 		createBashTool,
@@ -35,7 +36,9 @@ function fakePi(override?: ToolDefinition, commandOverride?: ToolDefinition) {
 			getExtensions() { return this.result; }
 		},
 		SessionManager: { inMemory: () => ({}) },
-		createAgentSession: async ({ cwd, resourceLoader }) => {
+		createAgentSession: async (options) => {
+			const { cwd, resourceLoader } = options;
+			sessionOptions.push(options);
 			for (const extension of resourceLoader.getExtensions().extensions) for (const { definition } of extension.tools.values()) if (!tools.has(definition.name)) tools.set(definition.name, definition);
 			if (!tools.has("bash")) tools.set("bash", createBashTool(cwd));
 			const ctx = { sessionManager: { getSessionId: () => "child", getSessionFile: () => undefined } } as ExtensionContext;
@@ -48,7 +51,7 @@ function fakePi(override?: ToolDefinition, commandOverride?: ToolDefinition) {
 			} };
 		},
 	} as unknown as PiCodingAgentModule;
-	return { pi, tools, order: () => order };
+	return { pi, tools, sessionOptions, order: () => order };
 }
 function ctxForTest(): ExtensionContext {
 	return { sessionManager: { getSessionId: () => "child", getSessionFile: () => undefined } } as ExtensionContext;
@@ -159,4 +162,28 @@ describe("default child factory command integration", () => {
 		} finally { await factory.dispose(); await fs.promises.rm(channel, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
 	});
 
+
+	it("renders the child's skills with the host renderer named by the environment", async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-child-skills-renderer-"));
+		const modulePath = path.join(dir, "renderer.mjs");
+		fs.writeFileSync(modulePath, "export function renderSkills(skills, tool) { return `<index name=\"skills\" open=\"${tool}\">${skills.map((skill) => skill.name).join(',')}</index>`; }\n");
+		const previous = process.env.PI_SUBAGENTS_SKILLS_RENDERER_MODULE;
+		const fake = fakePi();
+		const factory = createDefaultChildSessionFactory({ loadPiCodingAgent: async () => fake.pi });
+		try {
+			delete process.env.PI_SUBAGENTS_SKILLS_RENDERER_MODULE;
+			await factory.create(launch(dir, `renderer-unset-${randomUUID()}`));
+			assert.equal("renderSkills" in fake.sessionOptions[0]!, false);
+			process.env.PI_SUBAGENTS_SKILLS_RENDERER_MODULE = modulePath;
+			await factory.create(launch(dir, `renderer-${randomUUID()}`));
+			const render = fake.sessionOptions[1]!.renderSkills as (skills: Array<{ name: string }>, tool: string, instructions: boolean) => string;
+			assert.equal(render([{ name: "review" }, { name: "pi-subagents" }], "read", true), '<index name="skills" open="read">review</index>');
+			process.env.PI_SUBAGENTS_SKILLS_RENDERER_MODULE = "relative/renderer.mjs";
+			await assert.rejects(factory.create(launch(dir, `renderer-relative-${randomUUID()}`)), /absolute module path/);
+		} finally {
+			if (previous === undefined) delete process.env.PI_SUBAGENTS_SKILLS_RENDERER_MODULE; else process.env.PI_SUBAGENTS_SKILLS_RENDERER_MODULE = previous;
+			await factory.dispose();
+			await fs.promises.rm(dir, { recursive: true, force: true });
+		}
+	});
 });
