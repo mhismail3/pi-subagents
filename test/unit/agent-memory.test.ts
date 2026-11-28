@@ -547,7 +547,7 @@ Review for threats.
 
 		const res = handleManagementAction("get", { agent: "security-reviewer" }, {
 			cwd: project,
-			modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 		});
 		assert.equal(res.isError, false);
 		assert.match(res.content[0]?.text ?? "", /Memory: project scope, path: security-reviewer/);

@@ -50,7 +50,7 @@ describe("disable-model-invocation filtering", () => {
 		makeProjectSkill(tempDir, "hidden-skill", "User-only skill body.", { disableModelInvocation: true });
 		makeProjectSkill(tempDir, "visible-skill", "Model-invocable body.");
 
-		const skills = discoverAvailableSkills(tempDir);
+		const skills = discoverAvailableSkills(tempDir, true);
 		const hidden = skills.find((skill) => skill.name === "hidden-skill");
 		const visible = skills.find((skill) => skill.name === "visible-skill");
 
@@ -62,7 +62,7 @@ describe("disable-model-invocation filtering", () => {
 	it("still resolves hidden skills when they are named explicitly", () => {
 		makeProjectSkill(tempDir, "hidden-skill", "User-only skill body.", { disableModelInvocation: true });
 
-		const { resolved, missing } = resolveSkills(["hidden-skill"], tempDir);
+		const { resolved, missing } = resolveSkills(["hidden-skill"], tempDir, true);
 		assert.deepEqual(missing, []);
 		assert.equal(resolved.length, 1);
 		assert.equal(resolved[0]?.name, "hidden-skill");
@@ -77,9 +77,9 @@ describe("disable-model-invocation filtering", () => {
 		makeProjectSkill(tempDir, "hidden-skill", "User-only skill body.", { disableModelInvocation: true });
 		makeProjectSkill(tempDir, "visible-skill", "Model-invocable body.");
 
-		const allNames = discoverAvailableSkills(tempDir).map((skill) => skill.name);
+		const allNames = discoverAvailableSkills(tempDir, true).map((skill) => skill.name);
 		assert.ok(allNames.includes("hidden-skill"), "expected hidden-skill to be resolvable");
-		const { resolved } = resolveSkills(allNames, tempDir);
+		const { resolved } = resolveSkills(allNames, tempDir, true);
 		assert.equal(resolved.some((skill) => skill.name === "hidden-skill"), true);
 
 		const injection = buildSkillInjection(resolved);
@@ -90,7 +90,7 @@ describe("disable-model-invocation filtering", () => {
 
 	it("buildSkillInjection returns empty when every resolved skill is hidden", () => {
 		makeProjectSkill(tempDir, "only-hidden", "User-only skill body.", { disableModelInvocation: true });
-		const { resolved } = resolveSkills(["only-hidden"], tempDir);
+		const { resolved } = resolveSkills(["only-hidden"], tempDir, true);
 		assert.equal(buildSkillInjection(resolved), "");
 	});
 
@@ -110,7 +110,7 @@ describe("disable-model-invocation filtering", () => {
 		makeProjectSkill(tempDir, "upgrade-skill", "Project body.", { disableModelInvocation: true });
 
 		clearSkillCache();
-		const winner = discoverAvailableSkills(tempDir).find((skill) => skill.name === "upgrade-skill");
+		const winner = discoverAvailableSkills(tempDir, true).find((skill) => skill.name === "upgrade-skill");
 		assert.equal(winner?.source, "project");
 		assert.equal(winner?.disableModelInvocation, true);
 	});
@@ -130,14 +130,14 @@ describe("disable-model-invocation filtering", () => {
 			});
 		}
 
-		const availableSkills = discoverAvailableSkills(tempDir);
+		const availableSkills = discoverAvailableSkills(tempDir, true);
 		for (const testCase of cases) {
 			const skill = availableSkills.find((entry) => entry.name === testCase.name);
 			assert.equal(skill?.disableModelInvocation, testCase.hidden ? true : undefined, testCase.name);
 		}
 
 		const names = cases.map((testCase) => testCase.name);
-		const { resolved } = resolveSkills(names, tempDir);
+		const { resolved } = resolveSkills(names, tempDir, true);
 		const injection = buildSkillInjection(resolved);
 		for (const testCase of cases) {
 			const matcher = new RegExp(`<name>${testCase.name}</name>`);

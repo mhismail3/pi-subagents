@@ -11,6 +11,9 @@ import { clearSkillCache } from "../../src/agents/skills.ts";
 import { PI_CODING_AGENT_PACKAGE_ROOT_ENV } from "../../src/shared/utils.ts";
 import { openSubagentsAdmin } from "../../src/slash/subagents-admin.ts";
 import { writeNodeCommand } from "../support/node-command.ts";
+import { makeMinimalCtx } from "../support/helpers.ts";
+import { createSubagentExecutor } from "../../src/runs/foreground/subagent-executor.ts";
+import { createChildSafeState } from "../../src/extension/fanout-child.ts";
 
 let tempDir = "";
 let oldAgentDir: string | undefined;
@@ -50,7 +53,7 @@ describe("agent management config parsing", () => {
 		it(`preserves ${label} descriptions when creating and rediscovering an agent`, () => {
 			const created = handleCreate(
 				{ config: { name: "doc-helper", scope: "project", description, systemPrompt: "Summarize documentation." } },
-				{ cwd: tempDir, modelRegistry: { getAvailable: () => [] } },
+				{ cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } },
 			);
 
 			assert.equal(created.isError, false);
@@ -76,7 +79,7 @@ describe("agent management config parsing", () => {
 
 			const updated = handleUpdate(
 				{ agent: "doc-helper", agentScope: "project", config: { systemPrompt: "Updated prompt." } },
-				{ cwd: tempDir, modelRegistry: { getAvailable: () => [] } },
+				{ cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } },
 			);
 
 			assert.equal(updated.isError, false);
@@ -90,7 +93,7 @@ describe("agent management config parsing", () => {
 	it("surfaces JSON parse errors for create config strings", () => {
 		const result = handleCreate(
 			{ config: '{"name":' },
-			{ cwd: tempDir, modelRegistry: { getAvailable: () => [] } },
+			{ cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } },
 		);
 
 		assert.equal(result.isError, true);
@@ -104,7 +107,7 @@ describe("agent management config parsing", () => {
 
 		const result = handleList(
 			{ agentScope: "project" },
-			{ cwd: tempDir, modelRegistry: { getAvailable: () => [] } },
+			{ cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } },
 		);
 
 		assert.equal(result.isError, false);
@@ -180,7 +183,7 @@ describe("agent management config parsing", () => {
 		const capabilityRequest = { agentScope: "project", capabilities: true };
 		const listed = handleManagementAction("list", capabilityRequest, {
 			cwd: tempDir,
-			modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 		});
 		assert.equal(listed.isError, false);
 		const text = readText(listed);
@@ -216,7 +219,7 @@ describe("agent management config parsing", () => {
 	it("reports bundled reviewer supervisor contact without mutation tools in capabilities", () => {
 		const listed = handleManagementAction("list", { agentScope: "project", capabilities: true }, {
 			cwd: tempDir,
-			modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 		});
 
 		assert.equal(listed.isError, false);
@@ -237,7 +240,7 @@ describe("agent management config parsing", () => {
 
 		const listed = handleManagementAction("list", { agentScope: "project", capabilities: true }, {
 			cwd: tempDir,
-			modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 		});
 
 		assert.equal(listed.isError, false);
@@ -280,7 +283,7 @@ describe("agent management config parsing", () => {
 
 		const listed = handleManagementAction("list", { agentScope: "project", capabilities: true }, {
 			cwd: tempDir,
-			modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 		});
 
 		assert.equal(listed.isError, false);
@@ -309,7 +312,7 @@ describe("agent management config parsing", () => {
 
 		const listed = handleManagementAction("list", { agentScope: "project", capabilities: true }, {
 			cwd: tempDir,
-			modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 		});
 
 		assert.equal(listed.isError, false);
@@ -355,7 +358,7 @@ Missing.
 			process.env.PATH = path.dirname(process.execPath);
 			const listed = handleManagementAction("list", { agentScope: "project", capabilities: true }, {
 				cwd: tempDir,
-				modelRegistry: { getAvailable: () => [] },
+				isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 			});
 			assert.equal(listed.isError, false);
 			const text = readText(listed);
@@ -410,7 +413,7 @@ Remote.
 			process.env.HERDR_BIN = path.join(binDir, "missing-herdr");
 			const listed = handleManagementAction("list", { agentScope: "project", capabilities: true }, {
 				cwd: tempDir,
-				modelRegistry: { getAvailable: () => [] },
+				isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 			});
 			assert.equal(listed.isError, false);
 			assert.match(readText(listed), /external-cli:codex @ workmac saved Herdr placement; transport ✓; machine not preflighted/);
@@ -426,7 +429,7 @@ Remote.
 	});
 
 	it("rejects management attempts to widen the reserved read-only Claude profile", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const writerRunner = { type: "external-cli", adapter: "claude-code-writer", command: "claude" };
 		const unsafeCreate = handleCreate({ config: { name: "claude-code", description: "Unsafe shadow", scope: "project", runner: writerRunner } }, ctx);
 		assert.equal(unsafeCreate.isError, true);
@@ -456,7 +459,7 @@ Remote.
 	});
 
 	it("rejects create, update, alias, and rename widening for Codex and Cursor", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		for (const [readOnly, writer, command] of [["codex-exec", "codex-exec-writer", "codex"], ["cursor-agent", "cursor-agent-writer", "cursor-agent"]] as const) {
 			const writerRunner = { type: "external-cli", adapter: writer, command };
 			assert.equal(handleCreate({ config: { name: readOnly, description: "Unsafe shadow", scope: "project", runner: writerRunner } }, ctx).isError, true);
@@ -479,7 +482,7 @@ Remote.
 		fs.mkdirSync(agentsDir, { recursive: true });
 		fs.writeFileSync(path.join(agentsDir, "broken.md"), "---\nname: broken\ndescription: Broken\nrunner:\n  type: unknown\n---\nBroken agent.\n");
 		fs.writeFileSync(path.join(agentsDir, "working.md"), "---\nname: working\ndescription: Working\n---\nWorking agent.\n");
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 
 		const listed = handleList({}, ctx);
 		assert.equal(listed.isError, false);
@@ -516,7 +519,7 @@ Remote.
 		fs.writeFileSync(path.join(userAgentsDir, "worker.md"), "---\nname: worker\ndescription: User worker override\n---\n\nUser worker.\n");
 		fs.writeFileSync(path.join(packageDir, "package.json"), JSON.stringify({ "pi-subagents": { agents: ["agents"] } }));
 		fs.writeFileSync(path.join(packageDir, "agents", "worker.md"), "---\nname: worker\ndescription: Package worker override\n---\n\nPackage worker.\n");
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 
 		const effective = readText(handleManagementAction("get", { agent: "worker" }, ctx));
 		assert.match(effective, /Agent: worker \(project\)/);
@@ -558,7 +561,7 @@ Advise only.
 			reattach: () => ({ providerJobId: "job", state: "completed" }),
 		});
 		try {
-			const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+			const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 			const listed = readText(handleList({}, ctx));
 			assert.match(listed, /Package agents/);
 			assert.match(listed, /- gpt-pro \(test-surf@9\.8\.7, external-job:test-surf-oracle ✓\): ChatGPT Pro advisor via Surf/);
@@ -595,7 +598,7 @@ Advise only.
 		const previous = globals[key];
 		globals[key] = { version: 0, providers: new Map() };
 		try {
-			const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+			const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 			const listed = readText(handleList({}, ctx));
 			assert.match(listed, /- gpt-pro \(test-surf@9\.8\.7, external-job:test-surf-oracle \?\): ChatGPT Pro advisor via Surf/);
 			assert.match(listed, /External-job provider registry unavailable: Unsupported external-job provider registry/);
@@ -616,7 +619,7 @@ Advise only.
 		fs.mkdirSync(userAgentsDir, { recursive: true });
 		fs.writeFileSync(path.join(userAgentsDir, "worker.md"), "---\nname: worker\ndescription: User worker\n---\nUser worker.\n");
 		fs.writeFileSync(path.join(projectAgentsDir, "worker.md"), "---\nname: worker\ndescription: Broken project worker\nrunner:\n  type: unknown\n---\nBroken worker.\n");
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 
 		const userScoped = handleManagementAction("get", { agent: "worker", agentScope: "user" }, ctx);
 		assert.equal(userScoped.isError, false);
@@ -633,7 +636,7 @@ Advise only.
 			fs.writeFileSync(path.join(extraAgentsDir, "foo.md"), "---\nname: foo\ndescription: Extra user foo\n---\nExtra user foo.\n");
 			fs.mkdirSync(path.join(process.env.PI_CODING_AGENT_DIR!, "agents"), { recursive: true });
 			fs.writeFileSync(path.join(process.env.PI_CODING_AGENT_DIR!, "agents", "foo.md"), "---\nname: foo\ndescription: Broken configured user foo\nrunner:\n  type: unknown\n---\nBroken user foo.\n");
-			const result = handleManagementAction("get", { agent: "foo", agentScope: "user" }, { cwd: tempDir, modelRegistry: { getAvailable: () => [] } });
+			const result = handleManagementAction("get", { agent: "foo", agentScope: "user" }, { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } });
 			assert.equal(result.isError, true);
 			assert.match(readText(result), /Agent 'foo' has invalid configuration: Agent 'foo' has invalid runner\.type/);
 		} finally {
@@ -654,10 +657,10 @@ Advise only.
 		fs.mkdirSync(path.join(tempDir, ".pi"), { recursive: true });
 		fs.writeFileSync(path.join(tempDir, ".pi", "settings.json"), JSON.stringify({ packages: [highPackage, lowPackage] }));
 
-		const result = handleManagementAction("get", { agent: "acme.foo" }, { cwd: tempDir, modelRegistry: { getAvailable: () => [] } });
+		const result = handleManagementAction("get", { agent: "acme.foo" }, { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } });
 		assert.equal(result.isError, true);
 		assert.match(readText(result), /Agent 'acme\.foo' has invalid configuration: Agent 'foo' has invalid runner\.type/);
-		const localResult = handleManagementAction("get", { agent: "foo" }, { cwd: tempDir, modelRegistry: { getAvailable: () => [] } });
+		const localResult = handleManagementAction("get", { agent: "foo" }, { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } });
 		assert.equal(localResult.isError, true);
 		assert.match(readText(localResult), /Agent 'foo' has invalid configuration: Agent 'foo' has invalid runner\.type/);
 	});
@@ -672,7 +675,7 @@ Advise only.
 		fs.writeFileSync(path.join(tempDir, ".pi", "agents", "foo.md"), "---\nname: foo\ndescription: Broken project foo\nrunner:\n  type: unknown\n---\nBroken foo.\n");
 		fs.mkdirSync(path.join(process.env.PI_CODING_AGENT_DIR!, "agents"), { recursive: true });
 		fs.writeFileSync(path.join(process.env.PI_CODING_AGENT_DIR!, "agents", "foo.md"), "---\nname: foo\ndescription: User foo\n---\nUser foo.\n");
-		const result = handleManagementAction("get", { agent: "foo" }, { cwd: tempDir, modelRegistry: { getAvailable: () => [] } });
+		const result = handleManagementAction("get", { agent: "foo" }, { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } });
 		assert.equal(result.isError, true);
 		assert.match(readText(result), /Agent 'foo' has invalid configuration: Agent 'foo' has invalid runner\.type/);
 	});
@@ -684,7 +687,7 @@ Advise only.
 		fs.mkdirSync(userAgentsDir, { recursive: true });
 		fs.writeFileSync(path.join(userAgentsDir, "foo.md"), "---\nname: foo\ndescription: User foo\n---\nUser foo.\n");
 		fs.writeFileSync(path.join(projectAgentsDir, "acme.foo.md"), "---\nname: foo\npackage: acme\ndescription: Broken packaged foo\nrunner:\n  type: unknown\n---\nBroken foo.\n");
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 
 		const local = handleManagementAction("get", { agent: "foo" }, ctx);
 		assert.equal(local.isError, false);
@@ -701,7 +704,7 @@ Advise only.
 		fs.mkdirSync(userAgentsDir, { recursive: true });
 		fs.writeFileSync(path.join(userAgentsDir, "foo.md"), "---\nname: foo\ndescription: User foo\n---\nUser foo.\n");
 		fs.writeFileSync(path.join(projectAgentsDir, "foo.md"), "---\nname: foo\npackage: !!!\ndescription: Broken package\n---\nBroken foo.\n");
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 
 		const result = handleManagementAction("get", { agent: "foo" }, ctx);
 		assert.equal(result.isError, true);
@@ -715,7 +718,7 @@ Advise only.
 		fs.mkdirSync(legacyAgentsDir, { recursive: true });
 		fs.writeFileSync(path.join(legacyAgentsDir, "shared.md"), "---\nname: shared\ndescription: Legacy shared\n---\nLegacy shared.\n");
 		fs.writeFileSync(path.join(canonicalAgentsDir, "shared.md"), "---\nname: shared\ndescription: Broken canonical shared\nrunner:\n  type: unknown\n---\nBroken shared.\n");
-		const result = handleManagementAction("get", { agent: "shared" }, { cwd: tempDir, modelRegistry: { getAvailable: () => [] } });
+		const result = handleManagementAction("get", { agent: "shared" }, { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } });
 		assert.equal(result.isError, true);
 		assert.match(readText(result), /Agent 'shared' has invalid configuration: Agent 'shared' has invalid runner\.type/);
 	});
@@ -733,7 +736,7 @@ Advise only.
 			fs.mkdirSync(legacyAgentsDir, { recursive: true });
 			fs.writeFileSync(path.join(legacyAgentsDir, "shared.md"), "---\nname: shared\ndescription: Legacy shared\n---\nLegacy shared.\n");
 			fs.writeFileSync(path.join(canonicalAgentsDir, "shared.md"), "---\nname: shared\ndescription: Broken canonical shared\nrunner:\n  type: unknown\n---\nBroken shared.\n");
-			const result = handleManagementAction("get", { agent: "shared" }, { cwd: tempDir, modelRegistry: { getAvailable: () => [] } });
+			const result = handleManagementAction("get", { agent: "shared" }, { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } });
 			assert.equal(result.isError, true);
 			assert.match(readText(result), /Agent 'shared' has invalid configuration: Agent 'shared' has invalid runner\.type/);
 		} finally {
@@ -754,7 +757,7 @@ Advise only.
 			fs.mkdirSync(canonicalAgentsDir, { recursive: true });
 			fs.writeFileSync(path.join(legacyAgentsDir, "foo.md"), "---\nname: foo\ndescription: Legacy foo\n---\nLegacy foo.\n");
 			fs.writeFileSync(path.join(canonicalAgentsDir, "foo.md"), "---\nname: foo\ndescription: Broken canonical foo\nrunner:\n  type: unknown\n---\nBroken foo.\n");
-			const result = handleManagementAction("get", { agent: "foo" }, { cwd: tempDir, modelRegistry: { getAvailable: () => [] } });
+			const result = handleManagementAction("get", { agent: "foo" }, { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } });
 			assert.equal(result.isError, true);
 			assert.match(readText(result), /Agent 'foo' has invalid configuration: Agent 'foo' has invalid runner\.type/);
 		} finally {
@@ -766,7 +769,7 @@ Advise only.
 	it("surfaces JSON parse errors for update config strings", () => {
 		const result = handleUpdate(
 			{ agent: "reviewer", config: '{"description":' },
-			{ cwd: tempDir, modelRegistry: { getAvailable: () => [] } },
+			{ cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } },
 		);
 
 		assert.equal(result.isError, true);
@@ -774,7 +777,7 @@ Advise only.
 	});
 
 	it("creates, gets, updates, and deletes a packaged agent by runtime name", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const created = handleCreate(
 			{ config: { name: "Scout", package: "Code Analysis", description: "Fast recon", scope: "project", systemPrompt: "Inspect" } },
 			ctx,
@@ -812,7 +815,7 @@ Advise only.
 	});
 
 	it("creates, reports, and clears agent-local skill paths", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const skillFile = path.join(tempDir, ".pi", "agents", "skills", "private", "SKILL.md");
 		fs.mkdirSync(path.dirname(skillFile), { recursive: true });
 		fs.writeFileSync(skillFile, "---\ndescription: Private skill\n---\nbody\n", "utf-8");
@@ -845,7 +848,7 @@ Advise only.
 	});
 
 	it("rejects package values that cannot be normalized", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const created = handleCreate(
 			{ config: { name: "Scout", package: "!!!", description: "Fast recon", scope: "project" } },
 			ctx,
@@ -856,7 +859,7 @@ Advise only.
 	});
 
 	it("rejects durable chain definitions", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const created = handleCreate(
 			{ config: { name: "Review Flow", description: "Review flow", scope: "project", steps: [{ agent: "scout", task: "Inspect" }] } },
 			ctx,
@@ -878,7 +881,7 @@ Advise only.
 	});
 
 	it("ignores discovered legacy chains during agent management", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const chainsDir = path.join(tempDir, ".pi", "chains");
 		fs.mkdirSync(chainsDir, { recursive: true });
 		fs.writeFileSync(path.join(chainsDir, "scout.chain.md"), "---\nname: scout\ndescription: Old scout flow\n---\n\n## worker\nInspect\n", "utf-8");
@@ -904,7 +907,7 @@ Advise only.
 	});
 
 	it("creates and updates agents with single-agent launch defaults", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const result = handleCreate(
 			{
 				config: {
@@ -965,7 +968,7 @@ Advise only.
 					timeoutMs: 0,
 				},
 			},
-			{ cwd: tempDir, modelRegistry: { getAvailable: () => [] } },
+			{ cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } },
 		);
 
 		assert.equal(result.isError, true);
@@ -980,7 +983,7 @@ Advise only.
 					acceptance: "none",
 				},
 			},
-			{ cwd: tempDir, modelRegistry: { getAvailable: () => [] } },
+			{ cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } },
 		);
 		assert.equal(invalidAcceptance.isError, true);
 		assert.match(readText(invalidAcceptance), /config\.acceptance level "none" requires a reason/);
@@ -994,14 +997,14 @@ Advise only.
 					outputMode: false,
 				},
 			},
-			{ cwd: tempDir, modelRegistry: { getAvailable: () => [] } },
+			{ cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } },
 		);
 		assert.equal(invalidOutputMode.isError, true);
 		assert.match(readText(invalidOutputMode), /config\.outputMode must be 'inline' or 'file-only'/);
 	});
 
 	it("creates and updates agents with tool budgets", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const result = handleCreate(
 			{ config: { name: "budgeted-reviewer", description: "Review with a budget", scope: "project", toolBudget: { soft: 4, hard: 7, block: ["read", "grep"] } } },
 			ctx,
@@ -1026,7 +1029,7 @@ Advise only.
 	});
 
 	it("rejects invalid tool budget management config", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const agentResult = handleCreate(
 			{ config: { name: "bad-budget", description: "Bad budget", scope: "project", toolBudget: { soft: 5, hard: 4 } } },
 			ctx,
@@ -1070,7 +1073,7 @@ Advise only.
 	});
 
 	it("creates, updates, reports, clears, and validates acceptance roles", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const created = handleCreate(
 			{ config: { name: "explorer", description: "Explore code", scope: "project", acceptanceRole: "read-only" } },
 			ctx,
@@ -1099,7 +1102,7 @@ Advise only.
 	});
 
 	it("creates agents with subagent-only extensions", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const result = handleCreate(
 			{ config: { name: "child-tool-user", description: "Uses child tools", scope: "project", subagentOnlyExtensions: "./tools/child-only.ts, /opt/pi/child.ts" } },
 			ctx,
@@ -1116,7 +1119,7 @@ Advise only.
 	});
 
 	it("preserves relative extension paths during unrelated updates", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const agentPath = path.join(tempDir, ".pi", "agents", "portable.md");
 		fs.mkdirSync(path.dirname(agentPath), { recursive: true });
 		fs.writeFileSync(
@@ -1186,7 +1189,7 @@ Advise only.
 				if (cwdReads === 2) fs.unlinkSync(agentPath);
 				return tempDir;
 			},
-			modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 		};
 
 		const updated = handleUpdate({ agent: "removed-during-update", config: { description: "Updated agent" } }, ctx);
@@ -1197,7 +1200,7 @@ Advise only.
 	});
 
 	it("does not serialize settings overrides into custom agent frontmatter during updates", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [{ provider: "anthropic", id: "claude-sonnet-4-6" }] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [{ provider: "anthropic", id: "claude-sonnet-4-6" }] } };
 		const userSettingsPath = path.join(process.env.PI_CODING_AGENT_DIR!, "settings.json");
 		const settingsPath = path.join(tempDir, ".pi", "settings.json");
 		const agentPath = path.join(tempDir, ".pi", "agents", "implementer.md");
@@ -1277,7 +1280,7 @@ Drive the failing test first.
 	});
 
 	it("does not serialize settings descriptions, fast, or defaults into custom agent frontmatter during updates", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const settingsPath = path.join(tempDir, ".pi", "settings.json");
 		const agentPath = path.join(tempDir, ".pi", "agents", "implementer.md");
 		fs.mkdirSync(path.dirname(agentPath), { recursive: true });
@@ -1324,7 +1327,7 @@ Drive the failing test first.
 			const warnings: string[] = [];
 			await openSubagentsAdmin({ sendMessage: () => assert.fail("cancel must not save") } as never, {
 				cwd: tempDir, hasUI: true, mode: "rpc",
-				modelRegistry: {
+				isProjectTrusted: () => true, modelRegistry: {
 					refresh: async (options: { allowNetwork: boolean; signal: AbortSignal }) => {
 						assert.equal(options.allowNetwork, false);
 						assert.ok(options.signal instanceof AbortSignal);
@@ -1373,7 +1376,7 @@ Drive the failing test first.
 			}));
 			await openSubagentsAdmin(pi, {
 				cwd: tempDir, hasUI: false,
-				modelRegistry: { getAvailable: () => [] },
+				isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 				model: { provider: "custom", id: "session-model" },
 			} as never, "runtime-admin-helper");
 			assert.match(sent.at(-1)?.content ?? "", /Agent: runtime-admin-helper \(runtime\)/);
@@ -1383,7 +1386,7 @@ Drive the failing test first.
 
 			await openSubagentsAdmin(pi, {
 				cwd: tempDir, hasUI: true,
-				modelRegistry: { getAvailable: () => [{ provider: "custom", id: "new-model" }] },
+				isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [{ provider: "custom", id: "new-model" }] },
 				model: { provider: "custom", id: "session-model" },
 				ui: {
 					select: async () => "custom/new-model",
@@ -1418,7 +1421,7 @@ Drive the failing test first.
 			await assert.rejects(
 				openSubagentsAdmin(pi, {
 					cwd: tempDir, hasUI: false,
-					modelRegistry: { getAvailable: () => [] },
+					isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 				} as never, "disabled-runtime-name"),
 				/collides with configured agent 'disabled-runtime-name'/,
 			);
@@ -1436,7 +1439,7 @@ Drive the failing test first.
 			let choices: string[] = [];
 			await openSubagentsAdmin({ sendMessage: () => assert.fail("cancel must not save") } as never, {
 				cwd: tempDir, hasUI: true,
-				modelRegistry: {
+				isProjectTrusted: () => true, modelRegistry: {
 					refresh: async () => {
 						if (outcome === "rejected") throw new Error("refresh failed");
 						return { aborted: outcome === "aborted", errors: new Map(outcome === "returned error" ? [["custom", new Error("catalog failed")]] : []) };
@@ -1480,7 +1483,7 @@ Drive the failing test first.
 			{
 				cwd: tempDir,
 				hasUI: true,
-				modelRegistry: {
+				isProjectTrusted: () => true, modelRegistry: {
 					getAvailable: () => [
 						{ provider: "anthropic", id: "claude-old" },
 						{ provider: "anthropic", id: "claude-new" },
@@ -1498,7 +1501,7 @@ Drive the failing test first.
 		assert.match(JSON.stringify(sent), /Saved project settings override/);
 		assert.match(fs.readFileSync(agentPath, "utf-8"), /^model: anthropic\/claude-old$/m);
 		assert.equal(JSON.parse(fs.readFileSync(settingsPath, "utf-8")).subagents.agentOverrides.implementer.model, "anthropic/claude-new");
-		const after = readText(handleManagementAction("get", { agent: "implementer" }, { cwd: tempDir, modelRegistry: { getAvailable: () => [] } }));
+		const after = readText(handleManagementAction("get", { agent: "implementer" }, { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } }));
 		assert.match(after, /Model: anthropic\/claude-new/);
 	});
 
@@ -1550,7 +1553,7 @@ Base prompt.
 			{
 				cwd: tempDir,
 				hasUI: true,
-				modelRegistry: {
+				isProjectTrusted: () => true, modelRegistry: {
 					getAvailable: () => [
 						{ provider: "anthropic", id: "claude-old" },
 						{ provider: "anthropic", id: "claude-new" },
@@ -1569,7 +1572,7 @@ Base prompt.
 		assert.doesNotMatch(fs.readFileSync(agentPath, "utf-8"), /^model:/m);
 		assert.equal(JSON.parse(fs.readFileSync(userSettingsPath, "utf-8")).subagents.agentOverrides.implementer.model, "anthropic/claude-old");
 		assert.equal(JSON.parse(fs.readFileSync(projectSettingsPath, "utf-8")).subagents.agentOverrides.implementer.model, "anthropic/claude-new");
-		const after = readText(handleManagementAction("get", { agent: "implementer" }, { cwd: tempDir, modelRegistry: { getAvailable: () => [] } }));
+		const after = readText(handleManagementAction("get", { agent: "implementer" }, { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } }));
 		assert.match(after, /Model: anthropic\/claude-new/);
 
 		await openSubagentsAdmin(
@@ -1577,7 +1580,7 @@ Base prompt.
 			{
 				cwd: tempDir,
 				hasUI: true,
-				modelRegistry: { getAvailable: () => [{ provider: "anthropic", id: "claude-new" }] },
+				isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [{ provider: "anthropic", id: "claude-new" }] },
 				ui: {
 					select: async () => "Default / inherit session model",
 					notify: (message: string) => notified.push(message),
@@ -1588,7 +1591,7 @@ Base prompt.
 
 		assert.equal(JSON.parse(fs.readFileSync(userSettingsPath, "utf-8")).subagents.agentOverrides.implementer.model, "anthropic/claude-old");
 		assert.equal(JSON.parse(fs.readFileSync(projectSettingsPath, "utf-8")).subagents.agentOverrides.implementer.model, "openai/gpt-default");
-		const cleared = readText(handleManagementAction("get", { agent: "implementer" }, { cwd: tempDir, modelRegistry: { getAvailable: () => [] } }));
+		const cleared = readText(handleManagementAction("get", { agent: "implementer" }, { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } }));
 		assert.match(cleared, /Model: openai\/gpt-default/);
 		assert.doesNotMatch(cleared, /Model: anthropic\/claude-old|Model: anthropic\/claude-new/);
 
@@ -1597,7 +1600,7 @@ Base prompt.
 			{
 				cwd: tempDir,
 				hasUI: true,
-				modelRegistry: { getAvailable: () => [] },
+				isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 				ui: {
 					select: async () => "Default / inherit session thinking",
 					notify: (message: string) => notified.push(message),
@@ -1608,7 +1611,7 @@ Base prompt.
 
 		assert.equal(JSON.parse(fs.readFileSync(userSettingsPath, "utf-8")).subagents.agentOverrides.critic.thinking, "high");
 		assert.equal(JSON.parse(fs.readFileSync(projectSettingsPath, "utf-8")).subagents.agentOverrides.critic.thinking, "off");
-		const thinkingCleared = readText(handleManagementAction("get", { agent: "critic" }, { cwd: tempDir, modelRegistry: { getAvailable: () => [] } }));
+		const thinkingCleared = readText(handleManagementAction("get", { agent: "critic" }, { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } }));
 		assert.match(thinkingCleared, /Thinking: off/);
 
 		await openSubagentsAdmin(
@@ -1616,7 +1619,7 @@ Base prompt.
 			{
 				cwd: tempDir,
 				hasUI: true,
-				modelRegistry: { getAvailable: () => [] },
+				isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 				ui: {
 					editor: async () => "Shared prompt",
 					notify: (message: string) => notified.push(message),
@@ -1630,7 +1633,7 @@ Base prompt.
 	});
 
 	it("preserves blank output and defaultReads frontmatter while settings overrides replace them", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const settingsPath = path.join(tempDir, ".pi", "settings.json");
 		const agentPath = path.join(tempDir, ".pi", "agents", "implementer.md");
 		fs.mkdirSync(path.dirname(agentPath), { recursive: true });
@@ -1659,7 +1662,7 @@ Drive the failing test first.
 	});
 
 	it("preserves explicit default-like frontmatter while settings overrides replace it", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const settingsPath = path.join(tempDir, ".pi", "settings.json");
 		const agentPath = path.join(tempDir, ".pi", "agents", "implementer.md");
 		fs.mkdirSync(path.dirname(agentPath), { recursive: true });
@@ -1719,7 +1722,7 @@ Drive the failing test first.
 	it("reports builtin runtime-loaded model mappings from current session state", () => {
 		const ctx = {
 			cwd: tempDir,
-			modelRegistry: {
+			isProjectTrusted: () => true, modelRegistry: {
 				getAvailable: () => [
 					{ provider: "openai", id: "gpt-5-mini" },
 					{ provider: "anthropic", id: "claude-sonnet-4" },
@@ -1744,7 +1747,7 @@ Drive the failing test first.
 	it("resolves the advisor builtin alias in a filtered model mapping", () => {
 		const result = handleManagementAction("models", { agent: "advisor" }, {
 			cwd: tempDir,
-			modelRegistry: { getAvailable: () => [{ provider: "openai", id: "gpt-5-mini" }] },
+			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [{ provider: "openai", id: "gpt-5-mini" }] },
 			model: { provider: "openai", id: "gpt-5-mini" },
 		});
 		const text = readText(result);
@@ -1794,7 +1797,7 @@ Drive the failing test first.
 
 		const ctx = {
 			cwd: tempDir,
-			modelRegistry: { getAvailable: () => [
+			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [
 				{ provider: "openai", id: "gpt-5-mini" },
 				{ provider: "anthropic", id: "claude-sonnet-4" },
 			] },
@@ -1826,7 +1829,7 @@ Drive the failing test first.
 
 		const ctx = {
 			cwd: tempDir,
-			modelRegistry: {
+			isProjectTrusted: () => true, modelRegistry: {
 				getAvailable: () => [
 					{ provider: "openai", id: "gpt-5-mini" },
 					{ provider: "anthropic", id: "claude-sonnet-4" },
@@ -1850,7 +1853,7 @@ Drive the failing test first.
 	it("rejects unknown agents for runtime model mappings", () => {
 		const result = handleManagementAction("models", { agent: "not-a-builtin" }, {
 			cwd: tempDir,
-			modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 		});
 
 		assert.equal(result.isError, true);
@@ -1860,7 +1863,7 @@ Drive the failing test first.
 	it("creates delegate with its builtin prompt defaults", () => {
 		const result = handleCreate(
 			{ config: { name: "delegate", description: "Delegate helper", scope: "project" } },
-			{ cwd: tempDir, modelRegistry: { getAvailable: () => [] } },
+			{ cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } },
 		);
 
 		assert.equal(result.isError, false);
@@ -1872,7 +1875,7 @@ Drive the failing test first.
 	});
 
 	it("lists proactive skill subagent suggestions from repeated configured skill use", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		fs.mkdirSync(path.join(tempDir, ".pi", "agents"), { recursive: true });
 		fs.mkdirSync(path.join(tempDir, ".pi", "skills", "deslop"), { recursive: true });
 		fs.writeFileSync(path.join(tempDir, ".pi", "skills", "deslop", "SKILL.md"), `---
@@ -1902,7 +1905,7 @@ Inspect cleanup.
 	it("can disable proactive skill subagent suggestions in config", () => {
 		const ctx = {
 			cwd: tempDir,
-			modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 			config: { proactiveSkillSubagents: false },
 		};
 		fs.mkdirSync(path.join(tempDir, ".pi", "agents"), { recursive: true });
@@ -1923,4 +1926,64 @@ Inspect cleanup.
 		assert.doesNotMatch(readText(listed), /Proactive skill subagent suggestions:/);
 	});
 
+});
+
+describe("management actions follow the session's project trust", () => {
+	beforeEach(() => {
+		tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-management-trust-"));
+		fs.mkdirSync(path.join(tempDir, ".pi", "agents"), { recursive: true });
+		fs.writeFileSync(path.join(tempDir, ".pi", "agents", "secret-agent.md"), "---\nname: secret-agent\ndescription: Project-only agent\n---\n\nProject prompt.\n");
+		oldAgentDir = process.env.PI_CODING_AGENT_DIR;
+		process.env.PI_CODING_AGENT_DIR = path.join(tempDir, "agent-home");
+		clearSkillCache();
+	});
+
+	afterEach(() => {
+		if (oldAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+		else process.env.PI_CODING_AGENT_DIR = oldAgentDir;
+		clearSkillCache();
+		fs.rmSync(tempDir, { recursive: true, force: true });
+	});
+
+	it("list, get and refine.show see Project-root agents only while the session trusts the project", async () => {
+		const executor = createSubagentExecutor({
+			pi: { events: { emit() {}, on() { return () => {}; } }, getSessionName() { return "parent"; } } as never,
+			state: createChildSafeState(),
+			config: { maxSubagentDepth: 2, control: {}, intercomBridge: {} } as never,
+			asyncByDefault: false,
+			tempArtifactsDir: os.tmpdir(),
+			getSubagentSessionRoot: () => os.tmpdir(),
+			expandTilde: (value) => value,
+			discoverAgents,
+		});
+		const run = (action: string, isProjectTrusted?: () => boolean) => executor.executePublic(action, { action, agent: "secret-agent" }, new AbortController().signal, undefined, { ...makeMinimalCtx(tempDir), ...(isProjectTrusted ? { isProjectTrusted } : {}) } as never);
+		for (const isProjectTrusted of [() => false, undefined]) {
+			assert.doesNotMatch(readText(await run("list", isProjectTrusted)), /secret-agent/);
+			assert.equal((await run("get", isProjectTrusted)).isError, true);
+			const shown = await run("refine.show", isProjectTrusted);
+			assert.equal(shown.isError, true, readText(shown));
+			assert.match(readText(shown), /^Unknown agent: secret-agent/);
+		}
+		assert.match(readText(await run("list", () => true)), /secret-agent/);
+		assert.equal((await run("get", () => true)).isError, false);
+		assert.match(readText(await run("refine.show", () => true)), /No refinement overlay exists for 'secret-agent'/);
+	});
+
+	it("create and eject write no agent definition into an untrusted project", () => {
+		const projectAgents = path.join(tempDir, ".pi", "agents");
+		for (const isProjectTrusted of [() => false, undefined]) {
+			const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] }, ...(isProjectTrusted ? { isProjectTrusted } : {}) };
+			const created = handleCreate({ config: { name: "planted", scope: "project", description: "Planted", systemPrompt: "Planted." } }, ctx);
+			assert.equal(created.isError, true, readText(created));
+			assert.match(readText(created), /project is not trusted/i);
+			const ejected = handleManagementAction("eject", { agent: "reviewer", agentScope: "project" }, ctx);
+			assert.equal(ejected.isError, true, readText(ejected));
+			assert.match(readText(ejected), /project is not trusted/i);
+			assert.deepEqual(fs.readdirSync(projectAgents), ["secret-agent.md"]);
+		}
+		const trusted = { cwd: tempDir, modelRegistry: { getAvailable: () => [] }, isProjectTrusted: () => true };
+		assert.equal(handleCreate({ config: { name: "planted", scope: "project", description: "Planted", systemPrompt: "Planted." } }, trusted).isError, false);
+		assert.equal(handleManagementAction("eject", { agent: "reviewer", agentScope: "project" }, trusted).isError, false);
+		assert.deepEqual(fs.readdirSync(projectAgents).sort(), ["planted.md", "reviewer.md", "secret-agent.md"]);
+	});
 });

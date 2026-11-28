@@ -567,7 +567,7 @@ body`);
 		assert.deepEqual(worker.aliases, ["developer", "coder"]);
 		assert.match(serializeAgent(worker), /^aliases: developer, coder$/m);
 
-		const ctx = { cwd: project, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: project, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		assert.match(handleManagementAction("list", {}, ctx).content[0]?.text ?? "", /aliases: developer, coder/);
 		assert.match(handleManagementAction("get", { agent: "developer" }, ctx).content[0]?.text ?? "", /Agent: worker/);
 	}));
@@ -582,7 +582,7 @@ aliases: developer
 ---
 body`);
 
-		const ctx = { cwd: project, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: project, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const getResult = handleManagementAction("get", { agent: "developer" }, ctx);
 		assert.equal(getResult.isError, true);
 		assert.match(getResult.content[0]?.text ?? "", /Ambiguous agent alias or name 'developer': review-agent, worker/);
@@ -1516,7 +1516,7 @@ Review only.
 			config: { description: "Changed" },
 		}, {
 			cwd: dir,
-			modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 		});
 
 		assert.equal(result.isError, true);

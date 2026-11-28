@@ -8,6 +8,11 @@ import { buildAsyncRunnerSteps, assertClaudeCodeOverrideIsLocal, DEFAULT_ASYNC_T
 import type { AgentConfig } from "../../src/agents/agents.ts";
 import { SUBAGENT_PROCESS_TERMINAL_EVENT } from "../../src/shared/types.ts";
 import { registerRequiredChildExtensions } from "../../src/api/required-child-extensions.ts";
+import { runSync } from "../../src/runs/foreground/execution.ts";
+import { resolveParallelBehaviors } from "../../src/shared/settings.ts";
+import { createSubagentExecutor } from "../../src/runs/foreground/subagent-executor.ts";
+import { createChildSafeState } from "../../src/extension/fanout-child.ts";
+import { makeMinimalCtx } from "../support/helpers.ts";
 
 const agent = (name: string, toolBudget?: AgentConfig["toolBudget"]): AgentConfig => ({
 	name,
@@ -383,5 +388,55 @@ describe("async runner process terminal events", () => {
 		}
 
 		assert.ok(logged?.some((arg) => arg instanceof Error && arg.message === "event bus unavailable"));
+	});
+});
+
+describe("unknown-agent diagnostic fallbacks", () => {
+	it("list Project-root agents only when the session trust is known to be trusted", async () => {
+		const project = fs.mkdtempSync(path.join(os.tmpdir(), "pi-diagnostic-trust-"));
+		fs.mkdirSync(path.join(project, ".pi", "agents"), { recursive: true });
+		fs.writeFileSync(path.join(project, ".pi", "agents", "hidden-agent.md"), "---\nname: hidden-agent\ndescription: Project-only\n---\nHidden.\n");
+		try {
+			const asyncError = (projectTrusted?: boolean) => {
+				const result = buildAsyncRunnerSteps("missing-agent-trust", {
+					chain: [{ agent: "missing", task: "Do not launch" }],
+					agents: [],
+					ctx: { ...ctx, cwd: project, ...(projectTrusted === undefined ? {} : { projectTrusted }) },
+					maxSubagentDepth: 1,
+					asyncDir: path.join(project, ".tmp-async"),
+				});
+				assert.ok("error" in result);
+				return result.error;
+			};
+			const syncError = async (projectTrusted?: boolean) => (await runSync(project, [], "missing", "Do not launch", { ...(projectTrusted === undefined ? {} : { projectTrusted }) } as never)).error ?? "";
+			const parallelError = (projectTrusted?: boolean) => {
+				try { resolveParallelBehaviors([{ agent: "missing", task: "Review" }], [], 0, undefined, { cwd: project, ...(projectTrusted === undefined ? {} : { projectTrusted }) }); }
+				catch (error) { return (error as Error).message; }
+				return "";
+			};
+			const executorError = async (isProjectTrusted?: () => boolean) => {
+				const executor = createSubagentExecutor({
+					pi: { events: { emit() {}, on() { return () => {}; } }, getSessionName() { return "parent"; } } as never,
+					state: createChildSafeState(),
+					config: { maxSubagentDepth: 2, control: {}, intercomBridge: {} } as never,
+					asyncByDefault: false,
+					tempArtifactsDir: os.tmpdir(),
+					getSubagentSessionRoot: () => os.tmpdir(),
+					expandTilde: (value) => value,
+					discoverAgents: () => ({ agents: [] as never[] }),
+				});
+				const result = await executor.executePublic("missing", { agent: "missing", task: "Do not launch" }, new AbortController().signal, undefined, { ...makeMinimalCtx(project), ...(isProjectTrusted ? { isProjectTrusted } : {}) } as never);
+				return result.content.map((part) => part.text ?? "").join("\n");
+			};
+			for (const projectTrusted of [undefined, false]) {
+				for (const error of [asyncError(projectTrusted), await syncError(projectTrusted), parallelError(projectTrusted), await executorError(projectTrusted === undefined ? undefined : () => false)]) {
+					assert.match(error, /Unknown agent: missing/);
+					assert.doesNotMatch(error, /hidden-agent/);
+				}
+			}
+			for (const error of [asyncError(true), await syncError(true), parallelError(true), await executorError(() => true)]) assert.match(error, /hidden-agent \(project\)/);
+		} finally {
+			fs.rmSync(project, { recursive: true, force: true });
+		}
 	});
 });

@@ -71,10 +71,36 @@ describe("skills filesystem fallback", () => {
 		fs.rmSync(tempDir, { recursive: true, force: true });
 	});
 
+	it("reads no project skill source or project settings while the project is untrusted", () => {
+		const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+		process.env.PI_CODING_AGENT_DIR = path.join(tempDir, "agent-home");
+		try {
+			writeSkillFile(path.join(tempDir, "agent-home", "skills", "user-skill"), "User skill.");
+			makeProjectSkill(tempDir, "project-dir-skill", "Project dir skill.");
+			writeSkillFile(path.join(tempDir, ".agents", "skills", "project-agents-skill"), "Project .agents skill.");
+			makeProjectPackageSkill(tempDir, "project-npm-pkg", "project-npm-skill", "Project npm skill.");
+			makePackageSkill(tempDir, "cwd-package-skill", "Cwd package skill.");
+			const outside = path.join(tempDir, "outside");
+			writeSkillFile(path.join(outside, "settings-skill"), "Settings skill.");
+			makePackageSkill(path.join(outside, "settings-pkg"), "settings-package-skill", "Settings package skill.");
+			fs.writeFileSync(path.join(tempDir, ".pi", "settings.json"), JSON.stringify({ skills: [outside], packages: [path.join(outside, "settings-pkg")] }), "utf-8");
+			const projectNames = ["cwd-package-skill", "project-agents-skill", "project-dir-skill", "project-npm-skill", "settings-package-skill", "settings-skill"];
+			const all = [...projectNames, "user-skill"];
+			assert.deepEqual(resolveSkills(all, tempDir, false).missing, projectNames);
+			assert.deepEqual(discoverAvailableSkills(tempDir, false).map((skill) => skill.name), ["user-skill"]);
+			assert.deepEqual(resolveSkillsWithFallback(all, tempDir, path.join(tempDir, ".pi"), false).missing, projectNames);
+			assert.deepEqual(resolveSkills(all, tempDir, true).missing, []);
+			assert.deepEqual(discoverAvailableSkills(tempDir, true).map((skill) => skill.name), all);
+		} finally {
+			if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+			else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+		}
+	});
+
 	it("discovers project skills from filesystem paths", () => {
 		makeProjectSkill(tempDir, "fallback-skill", "Use fallback mode.");
 
-		const skills = discoverAvailableSkills(tempDir);
+		const skills = discoverAvailableSkills(tempDir, true);
 		const discovered = skills.find((skill) => skill.name === "fallback-skill");
 		assert.ok(discovered, "expected fallback-skill to be discovered");
 		assert.equal(discovered?.source, "project");
@@ -95,10 +121,10 @@ describe("skills filesystem fallback", () => {
 
 		for (const [index, [, description]] of cases.entries()) {
 			const name = `block-scalar-${index}`;
-			const discovered = discoverAvailableSkills(tempDir).find((skill) => skill.name === name);
+			const discovered = discoverAvailableSkills(tempDir, true).find((skill) => skill.name === name);
 			assert.equal(discovered?.description, description);
 
-			const { resolved, missing } = resolveSkills([name], tempDir);
+			const { resolved, missing } = resolveSkills([name], tempDir, true);
 			assert.deepEqual(missing, []);
 			assert.match(buildSkillInjection(resolved), new RegExp(`<description>${description.replace("\n", "\\n")}</description>`));
 		}
@@ -111,13 +137,13 @@ describe("skills filesystem fallback", () => {
 			"Nested issue 262 skill",
 		);
 
-		const skills = discoverAvailableSkills(tempDir);
+		const skills = discoverAvailableSkills(tempDir, true);
 		const discovered = skills.find((skill) => skill.name === "issue-262-nested-skill");
 		assert.ok(discovered, "expected grouped nested skill to be discovered");
 		assert.equal(discovered?.source, "project");
 		assert.equal(discovered?.description, "Nested issue 262 skill");
 
-		const { resolved, missing } = resolveSkills(["issue-262-nested-skill"], tempDir);
+		const { resolved, missing } = resolveSkills(["issue-262-nested-skill"], tempDir, true);
 		assert.deepEqual(missing, []);
 		assert.equal(resolved.length, 1);
 		assert.match(resolved[0]?.content ?? "", /Use nested project skill\./);
@@ -129,7 +155,7 @@ describe("skills filesystem fallback", () => {
 		writeSkillFile(path.join(groupedRoot, "issue-262-anchor", "nested", "issue-262-leaked-skill"), "Should not leak.");
 		writeSkillFile(path.join(groupedRoot, "issue-262-sibling"), "Use sibling skill.");
 
-		const names = discoverAvailableSkills(tempDir).map((skill) => skill.name);
+		const names = discoverAvailableSkills(tempDir, true).map((skill) => skill.name);
 		assert.equal(names.includes("issue-262-anchor"), true);
 		assert.equal(names.includes("issue-262-sibling"), true);
 		assert.equal(names.includes("issue-262-leaked-skill"), false);
@@ -141,7 +167,7 @@ describe("skills filesystem fallback", () => {
 		writeSkillFile(path.join(groupedRoot, "node_modules", "issue-262-node-skill"), "Should stay ignored.");
 		writeSkillFile(path.join(groupedRoot, "visible", "issue-262-visible-skill"), "Use visible nested skill.");
 
-		const names = discoverAvailableSkills(tempDir).map((skill) => skill.name);
+		const names = discoverAvailableSkills(tempDir, true).map((skill) => skill.name);
 		assert.equal(names.includes("issue-262-visible-skill"), true);
 		assert.equal(names.includes("issue-262-hidden-skill"), false);
 		assert.equal(names.includes("issue-262-node-skill"), false);
@@ -157,7 +183,7 @@ describe("skills filesystem fallback", () => {
 			"utf-8",
 		);
 
-		const { resolved, missing } = resolveSkills(["issue-262-direct"], tempDir);
+		const { resolved, missing } = resolveSkills(["issue-262-direct"], tempDir, true);
 		assert.deepEqual(missing, []);
 		assert.equal(resolved.length, 1);
 		assert.equal(resolved[0]?.source, "project-settings");
@@ -181,7 +207,7 @@ describe("skills filesystem fallback", () => {
 			"utf-8",
 		);
 
-		const { resolved, missing } = resolveSkills(["issue-262-settings-nested"], tempDir);
+		const { resolved, missing } = resolveSkills(["issue-262-settings-nested"], tempDir, true);
 		assert.deepEqual(missing, []);
 		assert.equal(resolved.length, 1);
 		assert.equal(resolved[0]?.source, "project-settings");
@@ -205,7 +231,7 @@ describe("skills filesystem fallback", () => {
 			"utf-8",
 		);
 
-		const { resolved, missing } = resolveSkills(["issue-262-settings-same-root"], tempDir);
+		const { resolved, missing } = resolveSkills(["issue-262-settings-same-root"], tempDir, true);
 		assert.deepEqual(missing, []);
 		assert.equal(resolved.length, 1);
 		assert.equal(resolved[0]?.source, "project-settings");
@@ -215,7 +241,7 @@ describe("skills filesystem fallback", () => {
 	it("resolves and reads skill content via filesystem fallback", () => {
 		makeProjectSkill(tempDir, "resolve-skill", "Run local fallback checks.");
 
-		const { resolved, missing } = resolveSkills(["resolve-skill"], tempDir);
+		const { resolved, missing } = resolveSkills(["resolve-skill"], tempDir, true);
 		assert.deepEqual(missing, []);
 		assert.equal(resolved.length, 1);
 		assert.equal(resolved[0]?.name, "resolve-skill");
@@ -226,7 +252,7 @@ describe("skills filesystem fallback", () => {
 	it("builds lazy skill references instead of inlining full skill bodies", () => {
 		makeProjectSkill(tempDir, "lazy-skill", "This body should stay out of the system prompt.");
 
-		const { resolved, missing } = resolveSkills(["lazy-skill"], tempDir);
+		const { resolved, missing } = resolveSkills(["lazy-skill"], tempDir, true);
 		assert.deepEqual(missing, []);
 
 		const injection = buildSkillInjection(resolved);
@@ -243,7 +269,7 @@ describe("skills filesystem fallback", () => {
 	it("escapes XML-sensitive skill metadata in lazy references", () => {
 		makeProjectSkill(tempDir, "amp&skill", "Body", "Use A & B <carefully>");
 
-		const { resolved } = resolveSkills(["amp&skill"], tempDir);
+		const { resolved } = resolveSkills(["amp&skill"], tempDir, true);
 		const injection = buildSkillInjection(resolved);
 		assert.match(injection, /<name>amp&amp;skill<\/name>/);
 		assert.match(injection, /<description>Use A &amp; B &lt;carefully&gt;<\/description>/);
@@ -254,17 +280,17 @@ describe("skills filesystem fallback", () => {
 		makeProjectSkill(tempDir, "pi-subagents", "Parent orchestration only.");
 		makeProjectSkill(tempDir, "safe-bash", "Use safe bash.");
 
-		const available = discoverAvailableSkills(tempDir).map((skill) => skill.name);
+		const available = discoverAvailableSkills(tempDir, true).map((skill) => skill.name);
 		assert.equal(available.includes("pi-subagents"), false);
 		assert.equal(available.includes("safe-bash"), true);
 
-		const { resolved, missing } = resolveSkills(["pi-subagents", "safe-bash"], tempDir);
+		const { resolved, missing } = resolveSkills(["pi-subagents", "safe-bash"], tempDir, true);
 		assert.deepEqual(missing, ["pi-subagents"]);
 		assert.deepEqual(resolved.map((skill) => skill.name), ["safe-bash"]);
 
 		const agentDir = path.join(tempDir, "agent");
 		writeSkillFile(path.join(agentDir, "skills", "pi-subagents"), "Still parent-only.");
-		const local = resolveSkills(["pi-subagents"], tempDir, ["./skills"], agentDir);
+		const local = resolveSkills(["pi-subagents"], tempDir, true, ["./skills"], agentDir);
 		assert.deepEqual(local.resolved, []);
 		assert.deepEqual(local.missing, ["pi-subagents"]);
 	});
@@ -272,7 +298,7 @@ describe("skills filesystem fallback", () => {
 	it("classifies package-provided skills as project-package", () => {
 		makeProjectPackageSkill(tempDir, "test-skill-package", "pkg-skill", "Use package skill.");
 
-		const skills = discoverAvailableSkills(tempDir);
+		const skills = discoverAvailableSkills(tempDir, true);
 		const discovered = skills.find((skill) => skill.name === "pkg-skill");
 		assert.ok(discovered, "expected pkg-skill to be discovered");
 		assert.equal(discovered?.source, "project-package");
@@ -282,7 +308,7 @@ describe("skills filesystem fallback", () => {
 		makeProjectPackageSkill(tempDir, "test-skill-package", "shared-skill", "Package version");
 		makeProjectSkill(tempDir, "shared-skill", "Project version");
 
-		const { resolved, missing } = resolveSkills(["shared-skill"], tempDir);
+		const { resolved, missing } = resolveSkills(["shared-skill"], tempDir, true);
 		assert.deepEqual(missing, []);
 		assert.equal(resolved.length, 1);
 		assert.equal(resolved[0]?.source, "project");
@@ -299,7 +325,7 @@ describe("skills filesystem fallback", () => {
 			"utf-8",
 		);
 
-		const { resolved, missing } = resolveSkills(["settings-package-skill"], tempDir);
+		const { resolved, missing } = resolveSkills(["settings-package-skill"], tempDir, true);
 		assert.deepEqual(missing, []);
 		assert.equal(resolved.length, 1);
 		assert.equal(resolved[0]?.source, "project-package");
@@ -335,7 +361,7 @@ describe("skills filesystem fallback", () => {
 			"utf-8",
 		);
 
-		const { resolved, missing } = resolveSkills(["project-settings-scoped-npm-package-skill"], tempDir);
+		const { resolved, missing } = resolveSkills(["project-settings-scoped-npm-package-skill"], tempDir, true);
 		assert.deepEqual(missing, []);
 		assert.equal(resolved.length, 1);
 		assert.equal(resolved[0]?.source, "project-package");
@@ -344,7 +370,7 @@ describe("skills filesystem fallback", () => {
 	it("discovers skills from the current cwd package", () => {
 		makePackageSkill(tempDir, "cwd-package-skill", "Cwd package skill.");
 
-		const { resolved, missing } = resolveSkills(["cwd-package-skill"], tempDir);
+		const { resolved, missing } = resolveSkills(["cwd-package-skill"], tempDir, true);
 		assert.deepEqual(missing, []);
 		assert.equal(resolved.length, 1);
 		assert.equal(resolved[0]?.source, "project-package");
@@ -376,14 +402,14 @@ describe("skills filesystem fallback", () => {
 				import("./src/agents/global-npm-root.ts"),
 			]);
 			await resolveGlobalNpmRoot();
-			discoverAvailableSkills(process.cwd());
+			discoverAvailableSkills(process.cwd(), true);
 			discoverAgents(process.cwd(), "both");
 			if (fs.existsSync(process.env.PI_DISCOVERY_MARKER)) {
 				throw new Error("npm was invoked while PI_OFFLINE was enabled");
 			}
 			delete process.env.PI_OFFLINE;
 			clearSkillCache();
-			discoverAvailableSkills(process.cwd());
+			discoverAvailableSkills(process.cwd(), true);
 			discoverAgents(process.cwd(), "both");
 			if (fs.existsSync(process.env.PI_DISCOVERY_MARKER)) {
 				throw new Error("synchronous discovery invoked npm");
@@ -419,7 +445,7 @@ describe("skills filesystem fallback", () => {
 				import("./src/agents/skills.ts"),
 				import("./src/agents/agents.ts"),
 			]);
-			discoverAvailableSkills(process.cwd());
+			discoverAvailableSkills(process.cwd(), true);
 			discoverAgents(process.cwd(), "both");
 		`;
 		const result = spawnSync(process.execPath, [
@@ -482,7 +508,7 @@ Windows global agent.
 
 			await resolveGlobalNpmRoot();
 			const skills = await importSkillsFresh();
-			assert.ok(skills.discoverAvailableSkills(tempDir).some((skill) => skill.name === "windows-global-skill"));
+			assert.ok(skills.discoverAvailableSkills(tempDir, true).some((skill) => skill.name === "windows-global-skill"));
 
 			const agents = await importAgentsFresh();
 			assert.ok(agents.discoverAgents(tempDir, "both").agents.some((agent) => agent.name === "windows-global-agent"));
@@ -555,7 +581,7 @@ Fallback global agent.
 
 			await resolveGlobalNpmRoot();
 			const skills = await importSkillsFresh();
-			assert.ok(skills.discoverAvailableSkills(tempDir).some((skill) => skill.name === "fallback-global-skill"));
+			assert.ok(skills.discoverAvailableSkills(tempDir, true).some((skill) => skill.name === "fallback-global-skill"));
 
 			const agents = await importAgentsFresh();
 			assert.ok(agents.discoverAgents(tempDir, "both").agents.some((agent) => agent.name === "fallback-global-agent"));
@@ -580,7 +606,7 @@ Fallback global agent.
 		fs.mkdirSync(nestedDir, { recursive: true });
 		makePackageSkill(tempDir, "runtime-fallback-skill", "Runtime fallback skill.");
 
-		const { resolved, missing } = resolveSkillsWithFallback(["runtime-fallback-skill"], nestedDir, tempDir);
+		const { resolved, missing } = resolveSkillsWithFallback(["runtime-fallback-skill"], nestedDir, tempDir, true);
 		assert.deepEqual(missing, []);
 		assert.equal(resolved.length, 1);
 		assert.equal(resolved[0]?.source, "project-package");
@@ -606,7 +632,7 @@ Fallback global agent.
 
 			const fresh = await importSkillsFresh();
 			fresh.clearSkillCache();
-			const discovered = fresh.discoverAvailableSkills(tempDir);
+			const discovered = fresh.discoverAvailableSkills(tempDir, true);
 			const skill = discovered.find((entry) => entry.name === "user-settings-package-skill");
 			assert.ok(skill);
 			assert.equal(skill?.source, "user-package");
@@ -638,7 +664,7 @@ Fallback global agent.
 
 			const fresh = await importSkillsFresh();
 			fresh.clearSkillCache();
-			const discovered = fresh.discoverAvailableSkills(tempDir);
+			const discovered = fresh.discoverAvailableSkills(tempDir, true);
 			const skill = discovered.find((entry) => entry.name === "user-settings-git-package-skill");
 			assert.ok(skill);
 			assert.equal(skill?.source, "user-package");
@@ -675,7 +701,7 @@ Fallback global agent.
 
 			const fresh = await importSkillsFresh();
 			fresh.clearSkillCache();
-			const discovered = fresh.discoverAvailableSkills(tempDir);
+			const discovered = fresh.discoverAvailableSkills(tempDir, true);
 			const skill = discovered.find((entry) => entry.name === "user-settings-scoped-npm-package-skill");
 			assert.ok(skill);
 			assert.equal(skill?.source, "user-package");
@@ -693,14 +719,14 @@ Fallback global agent.
 		writeSkillFile(path.join(agentDir, "skills", "shared"), "local shared body");
 		writeSkillFile(path.join(agentDir, "direct"), "local direct body");
 
-		const local = resolveSkills(["shared", "direct", "missing"], tempDir, ["./skills", "./direct/SKILL.md"], agentDir);
+		const local = resolveSkills(["shared", "direct", "missing"], tempDir, true, ["./skills", "./direct/SKILL.md"], agentDir);
 		assert.deepEqual(local.resolved.map((skill) => [skill.name, skill.content]), [
 			["shared", "local shared body"],
 			["direct", "local direct body"],
 		]);
 		assert.deepEqual(local.missing, ["missing"]);
-		assert.equal(resolveSkills(["shared"], tempDir).resolved[0]?.content, "global body");
-		assert.equal(discoverAvailableSkills(tempDir).some((skill) => skill.name === "direct"), false);
+		assert.equal(resolveSkills(["shared"], tempDir, true).resolved[0]?.content, "global body");
+		assert.equal(discoverAvailableSkills(tempDir, true).some((skill) => skill.name === "direct"), false);
 	});
 
 	it("does not read malformed global settings when every selected local skill resolves", () => {
@@ -709,7 +735,7 @@ Fallback global agent.
 		fs.mkdirSync(path.join(tempDir, ".pi"), { recursive: true });
 		fs.writeFileSync(path.join(tempDir, ".pi", "settings.json"), "{bad-json", "utf-8");
 
-		const result = resolveSkills(["local"], tempDir, ["./skills"], agentDir);
+		const result = resolveSkills(["local"], tempDir, true, ["./skills"], agentDir);
 		assert.deepEqual(result.missing, []);
 		assert.equal(result.resolved[0]?.content, "local body");
 	});
@@ -720,7 +746,7 @@ Fallback global agent.
 		const invalidLocalFile = path.join(agentDir, "skills", "shared", "SKILL.md");
 		fs.mkdirSync(invalidLocalFile, { recursive: true });
 
-		const result = resolveSkills(["shared"], tempDir, ["./skills"], agentDir);
+		const result = resolveSkills(["shared"], tempDir, true, ["./skills"], agentDir);
 		assert.deepEqual(result.missing, []);
 		assert.equal(result.resolved[0]?.content, "global body");
 	});
@@ -732,9 +758,9 @@ Fallback global agent.
 		writeSkillFile(path.join(one, "skills", "private"), "one private");
 		writeSkillFile(path.join(two, "skills", "private"), "two private");
 
-		assert.equal(resolveSkills(["private", "global-only"], tempDir, ["./skills"], one).resolved[0]?.content, "one private");
-		assert.equal(resolveSkills(["private", "global-only"], tempDir, ["./skills"], two).resolved[0]?.content, "two private");
-		assert.equal(resolveSkills(["global-only"], tempDir, ["./skills"], one).resolved[0]?.content, "global fallback");
+		assert.equal(resolveSkills(["private", "global-only"], tempDir, true, ["./skills"], one).resolved[0]?.content, "one private");
+		assert.equal(resolveSkills(["private", "global-only"], tempDir, true, ["./skills"], two).resolved[0]?.content, "two private");
+		assert.equal(resolveSkills(["global-only"], tempDir, true, ["./skills"], one).resolved[0]?.content, "global fallback");
 	});
 
 	it("surfaces malformed project settings files instead of silently ignoring them", () => {
@@ -742,7 +768,7 @@ Fallback global agent.
 		fs.writeFileSync(path.join(tempDir, ".pi", "settings.json"), "{bad-json", "utf-8");
 
 		assert.throws(
-			() => resolveSkills(["missing-skill"], tempDir),
+			() => resolveSkills(["missing-skill"], tempDir, true),
 			/Failed to read skills settings file .+\.pi[\\/]settings\.json/,
 		);
 	});
@@ -759,7 +785,7 @@ Fallback global agent.
 		);
 
 		assert.throws(
-			() => discoverAvailableSkills(tempDir),
+			() => discoverAvailableSkills(tempDir, true),
 			/Failed to read package manifest .+broken-package[\\/]package\.json/,
 		);
 	});

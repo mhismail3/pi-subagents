@@ -109,6 +109,7 @@ function createEventBus(): EventBus {
 function createState(cwd: string) {
 	return {
 		baseCwd: cwd,
+		projectTrusted: true,
 		currentSessionId: null,
 		asyncJobs: new Map(),
 		foregroundRuns: new Map(),

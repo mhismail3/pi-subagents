@@ -1753,7 +1753,7 @@ async function runSyncCompletionInner(
 	const agent = agents.find((a) => a.name === agentName);
 	if (!agent) {
 		const diagnosticContext = options.unknownAgentDiagnosticContext
-			?? unknownAgentDiagnosticContext(discoverAgents(path.resolve(options.cwd ?? runtimeCwd), "both"));
+			?? unknownAgentDiagnosticContext(discoverAgents(path.resolve(options.cwd ?? runtimeCwd), "both", undefined, { projectTrusted: options.projectTrusted === true }));
 		return redactResultPrompt(withRunContext({
 			index: options.index ?? 0,
 			agent: agentName,
@@ -1855,6 +1855,7 @@ async function runSyncCompletionInner(
 		skillNames,
 		skillCwd,
 		runtimeCwd,
+		options.projectTrusted === true,
 		agent.skillPath,
 		agent.filePath ? path.dirname(agent.filePath) : skillCwd,
 	);

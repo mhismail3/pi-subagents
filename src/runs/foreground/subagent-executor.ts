@@ -81,7 +81,7 @@ import { normalizeExtensionBindings, type ExtensionBindings } from "../shared/ex
 import { assertRequiredChildExtensionsAdmitted, hasMandatoryRequiredChildExtensions, readRetainedRequiredChildExtensions, resolveRequiredChildExtensions, type RequiredChildExtensionSnapshot } from "../../shared/required-child-extensions.ts";
 import { capInlineOutput, finalizeSingleOutput, injectSingleOutputInstruction, normalizeSingleOutputOverride, outputPathMappingFromTask, resolveSingleOutputPath, validateFileOnlyOutputMode } from "../shared/single-output.ts";
 import { assertJsonSchemaObject, cleanupStructuredOutputRuntime, createStructuredOutputRuntime } from "../shared/structured-output.ts";
-import { compactForegroundDetails, getSingleResultOutput, PROMPT_REDACTED, readStatus, resolveChildCwd, sumResultsCost, sumResultsUsage, toAgentToolUsage } from "../../shared/utils.ts";
+import { compactForegroundDetails, getSingleResultOutput, PROMPT_REDACTED, readStatus, resolveChildCwd, sessionProjectTrusted, sumResultsCost, sumResultsUsage, toAgentToolUsage } from "../../shared/utils.ts";
 import { discardPreservedWorktrees, formatParallelHandoffError, formatParallelHandoffReference, protectRetainedWorktreeForResume, formatStoredParallelHandoffCleanup, parallelHandoffPath, readParallelHandoffManifest, recordParallelHandoffMerge, recordParallelHandoffSupersession, writeParallelHandoffGroup, writeWorktreeSetupHandoff } from "../shared/parallel-handoff.ts";
 import { summarizeContextModes, type ContextMode, type ContextSummary } from "../shared/context-mode.ts";
 import {
@@ -693,10 +693,6 @@ function trustedSessionRoots(parentSessionFile: string | null, deps: ExecutorDep
 	return [...new Set(roots)];
 }
 
-/** Children follow the launching session's trust; hosts older than Pi's trust concept keep Pi's default. */
-function sessionProjectTrust(ctx: ExtensionContext): boolean | undefined {
-	return typeof ctx.isProjectTrusted === "function" ? ctx.isProjectTrusted() : undefined;
-}
 
 /** Agent and settings discovery follows the launching session's trust, like the child itself. */
 function withSessionProjectTrust(deps: ExecutorDeps, ctx: ExtensionContext): ExecutorDeps {
@@ -1516,7 +1512,7 @@ function appendStepToAsyncChain(input: {
 		agents,
 		ctx: asyncCtx,
 		availableModels: input.ctx.modelRegistry.getAvailable().map(toModelInfo),
-		unknownAgentDiagnosticContext: diagnosticContextFromDiscovery(discoveredForAppend, input.requestCwd, scope),
+		unknownAgentDiagnosticContext: diagnosticContextFromDiscovery(discoveredForAppend, input.requestCwd, scope, sessionProjectTrusted(input.ctx)),
 		cwd: status.cwd ?? input.requestCwd,
 		chainSkills,
 		dynamicFanoutMaxItems: input.deps.config.chain?.dynamicFanout?.maxItems,
@@ -1968,7 +1964,7 @@ async function resumeExternalJobFollowUp(input: {
 			interactive: input.ctx.hasUI,
 			permissions: input.deps.config.permissions,
 			childRuntime: input.deps.childRuntime,
-			projectTrusted: sessionProjectTrust(input.ctx),
+			projectTrusted: sessionProjectTrusted(input.ctx),
 		}),
 		cwd: input.effectiveCwd,
 		artifactsDir,
@@ -2115,7 +2111,7 @@ async function resumeAsyncRun(input: {
 	const scope: AgentScope = resolveExecutionAgentScope(input.params.agentScope);
 	const discovered = input.deps.discoverAgents(effectiveCwd, scope, input.parentModel?.provider);
 	const discoveredAgents = discovered.agents;
-	const unknownAgentDiagnosticContext = diagnosticContextFromDiscovery(discovered, effectiveCwd, scope);
+	const unknownAgentDiagnosticContext = diagnosticContextFromDiscovery(discovered, effectiveCwd, scope, sessionProjectTrusted(input.ctx));
 	const modelScope = discovered.modelScope;
 	const sessionName = resolveIntercomSessionTarget(input.deps.childRuntime?.intercomSessionName ?? input.deps.pi.getSessionName(), input.ctx.sessionManager.getSessionId());
 	const recoveryDescriptor = "recoveryDescriptor" in target ? target.recoveryDescriptor : undefined;
@@ -2275,7 +2271,7 @@ async function resumeAsyncRun(input: {
 				interactive: input.ctx.hasUI,
 		permissions: input.deps.config.permissions,
 		childRuntime: input.deps.childRuntime,
-		projectTrusted: sessionProjectTrust(input.ctx),
+		projectTrusted: sessionProjectTrusted(input.ctx),
 			}),
 			availableModels,
 			cwd: effectiveCwd,
@@ -2426,7 +2422,7 @@ async function resumeAsyncRun(input: {
 			interactive: input.ctx.hasUI,
 		permissions: input.deps.config.permissions,
 		childRuntime: input.deps.childRuntime,
-		projectTrusted: sessionProjectTrust(input.ctx),
+		projectTrusted: sessionProjectTrusted(input.ctx),
 		}),
 		cwd: effectiveCwd,
 		maxOutput: input.params.maxOutput ?? recoveryDescriptor?.maxOutput,
@@ -2697,9 +2693,10 @@ function diagnosticContextFromDiscovery(
 	discovered: { agents: AgentConfig[]; disabledAgents?: string[]; cwd?: string; scope?: AgentScope; directories?: UnknownAgentDiagnosticContext["directories"] },
 	cwd: string,
 	scope: AgentScope,
+	projectTrusted: boolean,
 ): UnknownAgentDiagnosticContext {
 	if (discovered.cwd && discovered.scope && discovered.directories) return unknownAgentDiagnosticContext({ ...discovered, cwd: discovered.cwd, scope: discovered.scope, directories: discovered.directories });
-	return unknownAgentDiagnosticContext(discoverAgents(path.resolve(cwd), scope));
+	return unknownAgentDiagnosticContext(discoverAgents(path.resolve(cwd), scope, undefined, { projectTrusted }));
 }
 
 function canonicalizeAgentName(name: string, agents: AgentConfig[], diagnostics: AgentDiscoveryDiagnostic[] | undefined, context: UnknownAgentDiagnosticContext): { name?: string; error?: string } {
@@ -2713,7 +2710,7 @@ function canonicalizeAgentName(name: string, agents: AgentConfig[], diagnostics:
 }
 
 // Mirrors child launch: workflow children without their own cwd/agentScope discover agents at the workflow cwd and scope.
-function workflowValidationOptions(deps: ExecutorDeps, params: SubagentParamsLike, runtimeCwd: string, parentModelProvider: () => string | undefined): Parameters<typeof validateWorkflowScript>[1] {
+function workflowValidationOptions(deps: ExecutorDeps, params: SubagentParamsLike, runtimeCwd: string, projectTrusted: boolean, parentModelProvider: () => string | undefined): Parameters<typeof validateWorkflowScript>[1] {
 	const cwd = resolveRequestedCwd(runtimeCwd, params.cwd);
 	const scope = resolveExecutionAgentScope(params.agentScope);
 	let discovered: ReturnType<ExecutorDeps["discoverAgents"]> | undefined;
@@ -2725,7 +2722,7 @@ function workflowValidationOptions(deps: ExecutorDeps, params: SubagentParamsLik
 			discovered ??= deps.discoverAgents(cwd, scope, parentModelProvider());
 			const { agents } = discovered;
 			const resolved = resolveAgentName(name, agents);
-			if (resolved.agent || resolved.error) return canonicalizeAgentName(name, agents, discovered.agentDiagnostics, diagnosticContextFromDiscovery(discovered, cwd, scope)).error;
+			if (resolved.agent || resolved.error) return canonicalizeAgentName(name, agents, discovered.agentDiagnostics, diagnosticContextFromDiscovery(discovered, cwd, scope, projectTrusted)).error;
 			const disabled = discovered.disabledAgents?.includes(name.trim()) === true;
 			const suggestion = disabled ? undefined : suggestAgentName(name, agents);
 			const problem = disabled ? `Agent '${name}' is disabled by a settings override.` : `Unknown agent '${name}'.${suggestion ? ` Did you mean '${suggestion}'?` : ""}`;
@@ -3707,7 +3704,7 @@ async function runAsyncPath(data: ExecutionContextData, deps: ExecutorDeps): Pro
 		interactive: ctx.hasUI,
 		permissions: deps.config.permissions,
 		childRuntime: deps.childRuntime,
-		projectTrusted: sessionProjectTrust(ctx),
+		projectTrusted: sessionProjectTrusted(ctx),
 	});
 	const availableModels: ModelInfo[] = ctx.modelRegistry.getAvailable().map(toModelInfo);
 	const currentMaxSubagentDepth = resolveCurrentMaxSubagentDepth(deps.config.maxSubagentDepth, deps.childRuntime);
@@ -4518,7 +4515,7 @@ async function runSinglePath(data: ExecutionContextData, deps: ExecutorDeps): Pr
 		const launched = await runSync(ctx.cwd, agents, params.agent!, task, compactOptional<Parameters<typeof runSync>[4]>({
 			machine: foregroundMachine,
 			parentProviderRegistry: ctx.modelRegistry,
-			projectTrusted: sessionProjectTrust(ctx),
+			projectTrusted: sessionProjectTrusted(ctx),
 			remoteReads: foregroundMachine ? readsOverride : undefined,
 			permissions: deps.config.permissions,
 			runtimeSnapshotHost: deps.pi,
@@ -5697,7 +5694,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 			})();
 		// validate checks args with the same normalization launch uses, reported beside script errors.
 		const validateWorkflowRequest = () => {
-			const validation = validateWorkflowScript(requestParams.workflowScript ?? "", workflowValidationOptions(deps, requestParams, ctx.cwd, () => resolveWorkflowParentModel()?.provider));
+			const validation = validateWorkflowScript(requestParams.workflowScript ?? "", workflowValidationOptions(deps, requestParams, ctx.cwd, sessionProjectTrusted(ctx), () => resolveWorkflowParentModel()?.provider));
 			const normalizedArgs = normalizeWorkflowArgs(requestParams.args);
 			return "error" in normalizedArgs ? { ...validation, ok: false, errors: [...validation.errors, { message: normalizedArgs.error }] } : validation;
 		};
@@ -5737,7 +5734,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 			const workflowArgs = workflowArgsEvidence?.args;
 			const workflowArgsDigest = workflowArgsEvidence?.argsDigest;
 			const workflowParentModel = resolveWorkflowParentModel();
-			const workflowValidation = validateWorkflowScript(requestParams.workflowScript, workflowValidationOptions(deps, requestParams, ctx.cwd, () => workflowParentModel?.provider));
+			const workflowValidation = validateWorkflowScript(requestParams.workflowScript, workflowValidationOptions(deps, requestParams, ctx.cwd, sessionProjectTrusted(ctx), () => workflowParentModel?.provider));
 			if (!workflowValidation.ok && publicExecution) return buildWorkflowValidationResult(workflowValidation, "workflow", workflowPreflight);
 			const launchBlockingErrors = workflowValidation.errors.filter((error) => error.kind === "spawn-budget" || error.kind === "agent");
 			if (launchBlockingErrors.length > 0) {
@@ -7323,6 +7320,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 				}
 				return handleRefinementAction(action, paramsWithResolvedCwd, {
 					cwd: requestCwd,
+					projectTrusted: sessionProjectTrusted(ctx),
 					state: deps.state,
 					signal,
 					launchProposalChild: (task, outputSchema, proposalSignal) => execute(randomUUID(), {
@@ -7461,7 +7459,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 						type: "text",
 						text: buildDoctorReport(omitUndefinedProperties({
 							cwd: requestCwd,
-							projectTrusted: sessionProjectTrust(ctx) !== false,
+							projectTrusted: sessionProjectTrusted(ctx),
 							config: deps.config,
 							state: deps.state,
 							context: paramsWithResolvedCwd.context === "profile" ? undefined : paramsWithResolvedCwd.context,
@@ -7867,7 +7865,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 		const parentSessionFile = ctx.sessionManager.getSessionFile() ?? null;
 		const discovered = deps.discoverAgents(effectiveCwd, scope, requestParentModel?.provider);
 		const discoveredAgents = discovered.agents;
-		const unknownAgentDiagnosticContext = diagnosticContextFromDiscovery(discovered, effectiveCwd, scope);
+		const unknownAgentDiagnosticContext = diagnosticContextFromDiscovery(discovered, effectiveCwd, scope, sessionProjectTrusted(ctx));
 		const canonicalParams = canonicalizeExecutionParams(effectiveParams, discoveredAgents, discovered.agentDiagnostics, unknownAgentDiagnosticContext);
 		if (canonicalParams.error) return buildRequestedModeError(effectiveParams, canonicalParams.error);
 		effectiveParams = canonicalParams.params!;

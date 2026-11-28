@@ -44,6 +44,7 @@ import { listExternalJobProviders } from "../api/external-job-provider.ts";
 
 type ManagementAction = "list" | "get" | "models" | "create" | "update" | "delete" | "eject" | "disable" | "enable" | "reset";
 type ManagementScope = "user" | "project";
+const UNTRUSTED_PROJECT_SCOPE = "Project scope is unavailable: the project is not trusted. Use agentScope: 'user' or trust the project first.";
 type ManagementContext = Pick<ExtensionContext, "cwd" | "modelRegistry"> & { model?: ExtensionContext["model"]; config?: ExtensionConfig; piSessionId?: string; runtimeAgentOwner?: RuntimeAgentOwner; onAgentsChanged?: () => void; discoverAgentsAll?: typeof discoverAgentsAll };
 
 function discoverCatalog(ctx: ManagementContext, cwd: string = ctx.cwd, provider?: string): AgentDiscoveryAllResult {
@@ -230,11 +231,13 @@ function modelWarning(ctx: ManagementContext, model: string | undefined): string
 	return `Warning: model '${model}' is not in the current model registry. Run subagent({ action: "models" }) to list valid provider/id selectors, then use the exact provider/id form (bare ids resolve only when unique).`;
 }
 
-function skillsWarning(cwd: string, agent: Pick<AgentConfig, "skills" | "skillPath" | "filePath">): string | undefined {
+function skillsWarning(ctx: ManagementContext, agent: Pick<AgentConfig, "skills" | "skillPath" | "filePath">): string | undefined {
 	if (!agent.skills?.length) return undefined;
+	const cwd = ctx.cwd;
 	const { missing } = resolveSkills(
 		agent.skills,
 		cwd,
+		sessionProjectTrusted(ctx),
 		agent.skillPath,
 		agent.filePath ? path.dirname(agent.filePath) : cwd,
 	);
@@ -992,7 +995,7 @@ export function handleList(params: ManagementParams, ctx: ManagementContext): Ag
 	const proactiveSuggestions = buildProactiveSkillSubagentRecommendationLines({
 		agents,
 		...(ctx.config?.proactiveSkillSubagents !== undefined ? { config: ctx.config.proactiveSkillSubagents } : {}),
-		discoverAvailableSkills: () => discoverAvailableSkills(ctx.cwd),
+		discoverAvailableSkills: () => discoverAvailableSkills(ctx.cwd, sessionProjectTrusted(ctx)),
 	});
 	const providerStatus = registeredExternalJobProviderStatus();
 	const providerNameSet = providerNames(providerStatus);
@@ -1185,6 +1188,7 @@ export function handleCreate(params: ManagementParams, ctx: ManagementContext): 
 	const scope = scopeRaw;
 	if (hasKey(cfg, "steps")) return result("Durable chain definitions were removed; use a workflow script or /prompt-workflow for repeatable workflows.", true);
 	const d = discoverCatalog(ctx);
+	if (scope === "project" && !d.projectTrusted) return result(UNTRUSTED_PROJECT_SCOPE, true);
 	const projectConfigDir = getProjectConfigDir(ctx.cwd);
 	const targetDir = scope === "user" ? d.userDir : d.projectDir ?? path.join(projectConfigDir, "agents");
 	fs.mkdirSync(targetDir, { recursive: true });
@@ -1212,7 +1216,7 @@ export function handleCreate(params: ManagementParams, ctx: ManagementContext): 
 	if (profileError) return result(profileError, true);
 	const mw = modelWarning(ctx, agent.model);
 	if (mw) warnings.push(mw);
-	const sw = skillsWarning(ctx.cwd, agent);
+	const sw = skillsWarning(ctx, agent);
 	if (sw) warnings.push(sw);
 	fs.writeFileSync(targetPath, serializeAgent(agent, { explicitInheritGlobalContext: hasKey(cfg, "inheritGlobalContext") }), "utf-8");
 	ctx.onAgentsChanged?.();
@@ -1268,7 +1272,7 @@ export function handleUpdate(params: ManagementParams, ctx: ManagementContext): 
 		if (mw) warnings.push(mw);
 	}
 	if (hasKey(cfg, "skills") || hasKey(cfg, "skillPath")) {
-		const sw = skillsWarning(ctx.cwd, updated);
+		const sw = skillsWarning(ctx, updated);
 		if (sw) warnings.push(sw);
 	}
 	if (updated.name !== oldName) {
@@ -1303,6 +1307,7 @@ function handleEject(params: ManagementParams, ctx: ManagementContext): AgentToo
 	if (parsedScope.error) return parsedScope.error;
 	const scope = parsedScope.scope!;
 	const d = discoverCatalog(ctx);
+	if (scope === "project" && !d.projectTrusted) return result(UNTRUSTED_PROJECT_SCOPE, true);
 	const source = [...d.package, ...d.builtin].find((a) => a.name === raw || a.name === sanitized);
 	if (!source) {
 		return result(`Agent '${raw}' not found or is not a bundled/package agent. eject copies a builtin or package agent to ${scope} scope so it can be customized. Available: ${availableAgentNames(ctx).join(", ") || "none"}.`, true);

@@ -211,8 +211,19 @@ describe("pane-native Herdr placement public contracts", { skip: process.platfor
 		fs.mkdirSync(path.join(remote, ".pi", "skills", "remote-skill"), { recursive: true }); fs.writeFileSync(path.join(remote, ".pi", "skills", "remote-skill", "SKILL.md"), "---\ndescription: REMOTE_SKILL_DESCRIPTION\n---\nREMOTE_SKILL_CONTENT\n");
 		fs.mkdirSync(path.join(remote, ".pi", "agent-memory", "remote-worker"), { recursive: true }); fs.writeFileSync(path.join(remote, ".pi", "agent-memory", "remote-worker", "MEMORY.md"), "REMOTE_MEMORY_CONTENT\n");
 		const refinement = path.join(remote, ".pi", "subagents", "refinements", "remote-worker.md"); fs.mkdirSync(path.dirname(refinement), { recursive: true }); fs.writeFileSync(refinement, `<!-- pi-subagents-refinement:v1\n${JSON.stringify({ agent: "remote-worker", revision: 1, updatedAt: new Date().toISOString(), base: { source: "project", filePath: ".pi/agents/remote-worker.md", systemPromptSha256: "abc" }, evidence: {} })}\n-->\n\n\`\`\`pi-subagents-refinement-current\nREMOTE_REFINEMENT_CONTENT\n\`\`\`\n\n\`\`\`pi-subagents-refinement-snapshots-json\n[]\n\`\`\`\n`);
-		try { const resolved = resolveRemoteHerdrResources(remote, { agent: "remote-worker" }); assert.match(resolved.systemPrompt, /REMOTE_AGENT_INSTRUCTIONS/u); assert.match(resolved.systemPrompt, /REMOTE_SKILL_DESCRIPTION/u); assert.match(resolved.systemPrompt, /REMOTE_MEMORY_CONTENT/u); assert.match(resolved.systemPrompt, /REMOTE_REFINEMENT_CONTENT/u); assert.doesNotMatch(resolved.systemPrompt, /LOCAL_/u); assert.throws(() => resolveRemoteHerdrResources(remote, { agent: "remote-worker", skills: ["missing"] }), /Remote Pi skills not found/u); }
+		try { const resolved = resolveRemoteHerdrResources(remote, { agent: "remote-worker" }, [], true); assert.match(resolved.systemPrompt, /REMOTE_AGENT_INSTRUCTIONS/u); assert.match(resolved.systemPrompt, /REMOTE_SKILL_DESCRIPTION/u); assert.match(resolved.systemPrompt, /REMOTE_MEMORY_CONTENT/u); assert.match(resolved.systemPrompt, /REMOTE_REFINEMENT_CONTENT/u); assert.doesNotMatch(resolved.systemPrompt, /LOCAL_/u); assert.throws(() => resolveRemoteHerdrResources(remote, { agent: "remote-worker", skills: ["missing"] }, [], true), /Remote Pi skills not found/u); }
 		finally { fs.rmSync(remote, { recursive: true, force: true }); }
+	});
+
+	it("re-resolves the remote agent and skills with the remote session's project trust", () => {
+		const remote = fs.mkdtempSync(path.join(os.tmpdir(), "pi-herdr-remote-trust-")); fs.mkdirSync(path.join(remote, ".git"));
+		fs.mkdirSync(path.join(remote, ".pi", "agents"), { recursive: true }); fs.writeFileSync(path.join(remote, ".pi", "agents", "remote-worker.md"), "---\nname: remote-worker\ndescription: Remote\ntools: read\n---\nREMOTE_AGENT_INSTRUCTIONS\n");
+		fs.mkdirSync(path.join(remote, ".pi", "skills", "remote-skill"), { recursive: true }); fs.writeFileSync(path.join(remote, ".pi", "skills", "remote-skill", "SKILL.md"), "---\ndescription: REMOTE_SKILL_DESCRIPTION\n---\nREMOTE_SKILL_CONTENT\n");
+		try {
+			assert.throws(() => resolveRemoteHerdrResources(remote, { agent: "remote-worker" }, [], false), /Remote agent 'remote-worker' was not found/u);
+			assert.throws(() => resolveRemoteHerdrResources(remote, { agent: "reviewer", skills: ["remote-skill"] }, ["read"], false), /Remote Pi skills not found: remote-skill/u);
+			assert.match(resolveRemoteHerdrResources(remote, { agent: "remote-worker", skills: ["remote-skill"] }, [], true).systemPrompt, /REMOTE_SKILL_DESCRIPTION/u);
+		} finally { fs.rmSync(remote, { recursive: true, force: true }); }
 	});
 
 	it("uses remote defaults for omitted tools and intersects wider remote tools with the caller ceiling", () => {
@@ -220,7 +231,7 @@ describe("pane-native Herdr placement public contracts", { skip: process.platfor
 		fs.writeFileSync(path.join(remote, ".pi", "agents", "defaults.md"), "---\nname: defaults\ndescription: defaults\ndefaultReads: remote-only.md\ninheritProjectContext: true\ninheritGlobalContext: true\ninheritSkills: true\n---\nDefaults\n");
 		fs.writeFileSync(path.join(remote, "remote-only.md"), "remote context\n");
 		fs.writeFileSync(path.join(remote, ".pi", "agents", "wide.md"), "---\nname: wide\ndescription: wide\ntools: read, bash\ninheritProjectContext: true\ninheritGlobalContext: true\ninheritSkills: true\n---\nWide\n");
-		try { const defaults = resolveRemoteHerdrResources(remote, { agent: "defaults", toolCeiling: ["read"] }, ["read", "bash"]); assert.deepEqual(defaults.tools, ["read"]); assert.ok(defaults.systemPrompt.includes(`[Read from: ${path.join(remote, "remote-only.md")}]`)); assert.doesNotMatch(resolveRemoteHerdrResources(remote, { agent: "defaults", reads: false }, ["read"]).systemPrompt, /remote-only\.md/u); assert.deepEqual(resolveRemoteHerdrResources(remote, { agent: "wide", toolCeiling: ["read"] }, ["read", "bash"]).tools, ["read"]); } finally { fs.rmSync(remote, { recursive: true, force: true }); }
+		try { const defaults = resolveRemoteHerdrResources(remote, { agent: "defaults", toolCeiling: ["read"] }, ["read", "bash"], true); assert.deepEqual(defaults.tools, ["read"]); assert.ok(defaults.systemPrompt.includes(`[Read from: ${path.join(remote, "remote-only.md")}]`)); assert.doesNotMatch(resolveRemoteHerdrResources(remote, { agent: "defaults", reads: false }, ["read"], true).systemPrompt, /remote-only\.md/u); assert.deepEqual(resolveRemoteHerdrResources(remote, { agent: "wide", toolCeiling: ["read"] }, ["read", "bash"], true).tools, ["read"]); } finally { fs.rmSync(remote, { recursive: true, force: true }); }
 	});
 
 	it("rejects Pi tool modifier entries in the remote agent's tools instead of filtering or activating them", () => {
