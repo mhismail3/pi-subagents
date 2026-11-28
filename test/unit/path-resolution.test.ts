@@ -49,7 +49,7 @@ describe("Path resolution for .agents and ~/.agents", () => {
 		fs.writeFileSync(path.join(skillsDir, "test-skill-1.md"), "---\nname: test-skill-1\ndescription: test desc\n---\nSkill content");
 
 		clearSkillCache();
-		const resolved = resolveSkillPath("test-skill-1", cwdDir);
+		const resolved = resolveSkillPath("test-skill-1", cwdDir, true);
 		assert.ok(resolved);
 		assert.strictEqual(resolved?.path, path.join(skillsDir, "test-skill-1.md"));
 	});
@@ -60,7 +60,7 @@ describe("Path resolution for .agents and ~/.agents", () => {
 		fs.writeFileSync(path.join(userSkillsDir, "test-skill-2.md"), "---\nname: test-skill-2\ndescription: test desc\n---\nSkill content");
 
 		clearSkillCache();
-		const resolved = resolveSkillPath("test-skill-2", cwdDir);
+		const resolved = resolveSkillPath("test-skill-2", cwdDir, true);
 		assert.ok(resolved);
 		assert.strictEqual(resolved?.path, path.join(userSkillsDir, "test-skill-2.md"));
 	});

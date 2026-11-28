@@ -580,26 +580,39 @@ describe("default child session factory", () => {
 		}
 	});
 
-	it("reads project resources only when the launching session trusts the project", async () => {
+	it("reads project resources for each child only while the project is still trusted", async () => {
 		const host = await import("@earendil-works/pi-coding-agent");
-		const projectDir = createTempDir("pi-subagents-project-trust-");
+		const projectDir = createTempDir("pi-subagents-project-trust-now-");
+		const agentDir = createTempDir("pi-subagents-agent-dir-");
+		const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+		process.env.PI_CODING_AGENT_DIR = agentDir;
 		fs.mkdirSync(path.join(projectDir, ".pi"));
 		fs.writeFileSync(path.join(projectDir, ".pi", "SYSTEM.md"), "project system prompt");
+		const projectPrompt = async (projectTrusted: boolean | undefined) => {
+			let loader: InstanceType<PiCodingAgentModule["DefaultResourceLoader"]> | undefined;
+			const pi = stubPi();
+			pi.SettingsManager = host.SettingsManager;
+			pi.ProjectTrustStore = host.ProjectTrustStore;
+			pi.DefaultResourceLoader = class extends host.DefaultResourceLoader {
+				constructor(options: ConstructorParameters<PiCodingAgentModule["DefaultResourceLoader"]>[0]) { super(options); loader = this; }
+			};
+			await createDefaultChildSessionFactory({ loadPiCodingAgent: async () => pi }).create({ ...stubLaunch, cwd: projectDir, ...(projectTrusted === undefined ? {} : { projectTrusted }) });
+			return loader!.getSystemPrompt() === "project system prompt";
+		};
 		try {
-			for (const projectTrusted of [true, false]) {
-				let loader: InstanceType<PiCodingAgentModule["DefaultResourceLoader"]> | undefined;
-				const pi = stubPi();
-				pi.SettingsManager = host.SettingsManager;
-				pi.DefaultResourceLoader = class extends host.DefaultResourceLoader {
-					constructor(options: ConstructorParameters<PiCodingAgentModule["DefaultResourceLoader"]>[0]) { super(options); loader = this; }
-				};
-				await createDefaultChildSessionFactory({ loadPiCodingAgent: async () => pi }).create({ ...stubLaunch, cwd: projectDir, projectTrusted });
-				assert.equal(loader!.getSystemPrompt() === "project system prompt", projectTrusted);
-			}
+			assert.equal(await projectPrompt(true), true);
+			assert.equal(await projectPrompt(undefined), false);
+			assert.equal(await projectPrompt(false), false);
+			new host.ProjectTrustStore(agentDir).set(projectDir, false);
+			assert.equal(await projectPrompt(true), false);
 		} finally {
+			if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+			else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
 			removeTempDir(projectDir);
+			removeTempDir(agentDir);
 		}
 	});
+
 
 	it("preserves an initialized parent theme when creating a child session", async () => {
 		const themeKey = Symbol.for("@earendil-works/pi-coding-agent:theme");

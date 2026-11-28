@@ -553,7 +553,7 @@ When the task asks for a structured result, keep field names exactly as requeste
 
 		const discovered = discoverAgents(tempDir).agents.find((agent) => agent.name === agentName);
 		assert.ok(discovered, "expected temporary agent definition to be discovered");
-		const launchInput = {
+		const launchInput = { projectTrusted: true,
 			agent: agentName,
 			cwd: tempDir,
 			task,
@@ -621,7 +621,7 @@ Answer only from the supplied synthetic text.
 			const discovered = discoverAgents(tempDir).agents.find((agent) => agent.name === agentName);
 			assert.ok(discovered, "expected temporary agent definition to be discovered");
 
-			const preflight = await resolveSubagentLaunchContract({
+			const preflight = await resolveSubagentLaunchContract({ projectTrusted: true,
 				agent: agentName,
 				cwd: tempDir,
 				task,
@@ -680,7 +680,7 @@ Answer only from the supplied synthetic text.
 		assert.ok(discovered, "expected temporary agent definition to be discovered");
 		const intercomBridge = { mode: "off" as const };
 
-		const preflight = await resolveSubagentLaunchContract({ agent: agentName, cwd: tempDir, task, context: "fresh", model: "mock/model", skill: false, output: false, artifacts: false, intercomBridge });
+		const preflight = await resolveSubagentLaunchContract({ projectTrusted: true, agent: agentName, cwd: tempDir, task, context: "fresh", model: "mock/model", skill: false, output: false, artifacts: false, intercomBridge });
 		assert.equal(preflight.ok, true);
 		if (!preflight.ok) return;
 		assert.deepEqual(preflight.contract.intercomBridge, { active: false, mode: "off" });
@@ -725,11 +725,11 @@ Answer only from the supplied synthetic text.
 		const ctx = makeMinimalCtx(tempDir);
 		const orchestratorTarget = resolveIntercomSessionTarget(undefined, ctx.sessionManager.getSessionId());
 
-		const withoutTarget = await resolveSubagentLaunchContract({ agent: agentName, cwd: tempDir, task, context: "fresh", model: "mock/model", skill: false, output: false, artifacts: false, intercomBridge });
+		const withoutTarget = await resolveSubagentLaunchContract({ projectTrusted: true, agent: agentName, cwd: tempDir, task, context: "fresh", model: "mock/model", skill: false, output: false, artifacts: false, intercomBridge });
 		assert.equal(withoutTarget.ok, true);
 		if (!withoutTarget.ok) return;
 		assert.ok(withoutTarget.contract.diagnostics.some((diagnostic) => diagnostic.code === "host_required" && /orchestratorTarget/.test(diagnostic.message)));
-		const preflight = await resolveSubagentLaunchContract({ agent: agentName, cwd: tempDir, task, context: "fresh", model: "mock/model", skill: false, output: false, artifacts: false, intercomBridge, orchestratorTarget });
+		const preflight = await resolveSubagentLaunchContract({ projectTrusted: true, agent: agentName, cwd: tempDir, task, context: "fresh", model: "mock/model", skill: false, output: false, artifacts: false, intercomBridge, orchestratorTarget });
 		assert.equal(preflight.ok, true);
 		if (!preflight.ok) return;
 		assert.deepEqual(preflight.contract.intercomBridge, { active: true, mode: "always" });

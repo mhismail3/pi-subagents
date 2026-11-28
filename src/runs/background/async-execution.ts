@@ -981,7 +981,7 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 		throw error;
 	}
 	const diagnosticContext = params.unknownAgentDiagnosticContext
-		?? unknownAgentDiagnosticContext(discoverAgents(path.resolve(runnerCwd), "both"));
+		?? unknownAgentDiagnosticContext(discoverAgents(path.resolve(runnerCwd), "both", undefined, { projectTrusted: ctx.projectTrusted === true }));
 	for (const s of chain) {
 		const stepAgents = isParallelStep(s)
 			? s.parallel.map((t) => t.agent)
@@ -1082,6 +1082,7 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 			skillNames,
 			stepCwd,
 			ctx.cwd,
+			ctx.projectTrusted === true,
 			a.skillPath,
 			a.filePath ? path.dirname(a.filePath) : stepCwd,
 		);
@@ -1869,6 +1870,7 @@ export function executeAsyncSingle(
 		skillNames,
 		runnerCwd,
 		ctx.cwd,
+		ctx.projectTrusted === true,
 		agentConfig.skillPath,
 		agentConfig.filePath ? path.dirname(agentConfig.filePath) : runnerCwd,
 	);

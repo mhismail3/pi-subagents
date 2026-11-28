@@ -3379,7 +3379,7 @@ if (!fs.existsSync(${JSON.stringify(holdPath)})) { console.log('{}'); } else {
 			mockPi.onCall({ output: "Done" });
 			const agents = [makeAgent("echo", { skills: ["task-cwd-skill"] })];
 
-			const result = await runSync(tempDir, agents, "echo", "Task", { cwd: taskCwd });
+			const result = await runSync(tempDir, agents, "echo", "Task", { cwd: taskCwd, projectTrusted: true });
 
 			assert.equal(result.exitCode, 0);
 			assert.deepEqual(result.skills, ["task-cwd-skill"]);
@@ -3413,7 +3413,7 @@ if (!fs.existsSync(${JSON.stringify(holdPath)})) { console.log('{}'); } else {
 		mockPi.onCall({ output: "Done" });
 		const agents = [makeAgent("echo", { skills: ["runtime-fallback-skill"] })];
 
-		const result = await runSync(tempDir, agents, "echo", "Task", { cwd: taskCwd });
+		const result = await runSync(tempDir, agents, "echo", "Task", { cwd: taskCwd, projectTrusted: true });
 
 		assert.equal(result.exitCode, 0);
 		assert.deepEqual(result.skills, ["runtime-fallback-skill"]);

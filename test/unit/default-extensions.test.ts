@@ -201,7 +201,7 @@ describe("subagent extension defaults", () => {
 
 		const ctx = {
 			cwd: tempProject,
-			modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
 		} as unknown as Parameters<typeof handleUpdate>[1];
 		for (const agent of ["defaulted", "overridden", "declared"]) {
 			const updated = handleUpdate(

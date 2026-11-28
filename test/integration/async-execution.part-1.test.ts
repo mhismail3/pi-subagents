@@ -582,7 +582,7 @@ describe("async execution utilities", { skip: !available ? "pi packages not avai
 			const discovered = discoverAgents(tempDir).agents.find((agent) => agent.name === agentName);
 			assert.ok(discovered, "expected temporary agent definition to be discovered");
 			// runSync and executeAsyncSingle sit below the executor step that applies the bridge.
-			const preflight = await resolveSubagentLaunchContract({ agent: agentName, cwd: tempDir, task, runId: "contract-preflight", intercomBridge: { mode: "off" } });
+			const preflight = await resolveSubagentLaunchContract({ projectTrusted: true, agent: agentName, cwd: tempDir, task, runId: "contract-preflight", intercomBridge: { mode: "off" } });
 			assert.equal(preflight.ok, true);
 			assert.ok(preflight.contract.tools.extensionArgs.some((entry) => entry.endsWith(path.join("pi-permission-system", "src", "index.ts"))));
 
@@ -679,7 +679,7 @@ describe("async execution utilities", { skip: !available ? "pi packages not avai
 		const discovered = discoverAgents(tempDir).agents.find((agent) => agent.name === agentName);
 		assert.ok(discovered, "expected temporary agent definition to be discovered");
 
-		const preflight = await resolveSubagentLaunchContract({ agent: agentName, cwd: tempDir, task, runId: "bridged-async" });
+		const preflight = await resolveSubagentLaunchContract({ projectTrusted: true, agent: agentName, cwd: tempDir, task, runId: "bridged-async" });
 		assert.equal(preflight.ok, true);
 		if (!preflight.ok) return;
 		assert.deepEqual(preflight.contract.intercomBridge, { mode: "always", active: true });

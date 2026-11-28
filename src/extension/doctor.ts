@@ -153,7 +153,7 @@ function formatDiscovery(input: DoctorReportInput, deps: DoctorDeps): string[] {
 			].join("\n");
 		}),
 		lineFromCheck("skills", () => {
-			const skills = deps.discoverAvailableSkills(input.cwd);
+			const skills = deps.discoverAvailableSkills(input.cwd, input.projectTrusted);
 			return `- skills: total ${skills.length} (${formatSkillSourceCounts(skills)})`;
 		}),
 	];

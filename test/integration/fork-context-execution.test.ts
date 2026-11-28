@@ -267,6 +267,7 @@ describe("fork context execution wiring", { skip: !available ? "subagent executo
 			cwd: tempDir,
 			hasUI: false,
 			ui: {},
+			isProjectTrusted: () => true,
 			modelRegistry: { getAvailable: () => [] },
 			sessionManager,
 		};

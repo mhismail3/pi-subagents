@@ -216,11 +216,11 @@ Package skill content.
 		}, null, 2));
 
 		clearSkillCache();
-		assert.deepEqual(resolveSkillPath("env-skill", cwd), { path: path.join(agentDir, "skills", "env-skill", "SKILL.md"), source: "user" });
-		assert.deepEqual(resolveSkillPath("settings-skill", cwd), { path: path.join(agentDir, "settings-skill.md"), source: "user-settings" });
-		assert.deepEqual(resolveSkillPath("package-skill", cwd), { path: path.join(packageRoot, "skills", "package-skill.md"), source: "user-package" });
+		assert.deepEqual(resolveSkillPath("env-skill", cwd, true), { path: path.join(agentDir, "skills", "env-skill", "SKILL.md"), source: "user" });
+		assert.deepEqual(resolveSkillPath("settings-skill", cwd, true), { path: path.join(agentDir, "settings-skill.md"), source: "user-settings" });
+		assert.deepEqual(resolveSkillPath("package-skill", cwd, true), { path: path.join(packageRoot, "skills", "package-skill.md"), source: "user-package" });
 
-		const available = discoverAvailableSkills(cwd);
+		const available = discoverAvailableSkills(cwd, true);
 		assert.ok(available.find((skill) => skill.name === "env-skill" && skill.source === "user"));
 		assert.ok(available.find((skill) => skill.name === "settings-skill" && skill.source === "user-settings"));
 		assert.ok(available.find((skill) => skill.name === "package-skill" && skill.source === "user-package"));

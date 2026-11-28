@@ -84,6 +84,8 @@ export interface SubagentLaunchContractInput {
 	parentSessionFile?: string | null;
 	/** Parent session whose host-required child extension snapshot is preflighted. */
 	parentSessionId?: string;
+	/** The parent session's project trust; only `true` reads Project-root agents, settings and skills. */
+	projectTrusted?: boolean;
 	/** Current parent leaf required before an implicit `defaultContext: fork` stays `fork`. */
 	parentLeafId?: string | null;
 	sessionRoot?: string;
@@ -309,7 +311,8 @@ export async function resolveSubagentLaunchContract(input: SubagentLaunchContrac
 	}
 	const scope = resolveExecutionAgentScope(input.agentScope);
 	const parentProvider = input.preferredProvider ?? input.parentModel?.provider;
-	const discovery = discoverAgentSnapshot(effectiveCwd, scope, parentProvider, { includeChains: false });
+	const projectTrusted = input.projectTrusted === true;
+	const discovery = discoverAgentSnapshot(effectiveCwd, scope, parentProvider, { includeChains: false, projectTrusted });
 	const discovered = discovery.effective;
 	const resolvedAgent = resolveAgentName(input.agent, discovered.agents);
 	const ambiguousCandidates = resolvedAgent.error
@@ -370,6 +373,7 @@ export async function resolveSubagentLaunchContract(input: SubagentLaunchContrac
 		requestedSkills,
 		effectiveCwd,
 		effectiveCwd,
+		projectTrusted,
 		agent.skillPath,
 		agent.filePath ? path.dirname(agent.filePath) : effectiveCwd,
 	);

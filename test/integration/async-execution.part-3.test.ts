@@ -2088,7 +2088,7 @@ syncBuiltinESMExports();
 				agent: "worker",
 				task: "Do work",
 				agentConfig: makeAgent("worker", { skills: ["async-task-cwd-skill"] }),
-				ctx: { pi: { events: { emit() {} } }, cwd: tempDir, currentSessionId: "session-1" },
+				ctx: { pi: { events: { emit() {} } }, cwd: tempDir, currentSessionId: "session-1", projectTrusted: true },
 				cwd: taskCwd,
 				artifactConfig: {
 					enabled: false,
@@ -2237,7 +2237,7 @@ syncBuiltinESMExports();
 			executeAsyncChain(id, {
 				chain: [{ agent: "worker", task: "Do work", cwd: "packages/app", skill: ["async-chain-step-skill"] }],
 				agents: [makeAgent("worker")],
-				ctx: { pi: { events: { emit() {} } }, cwd: tempDir, currentSessionId: "session-1" },
+				ctx: { pi: { events: { emit() {} } }, cwd: tempDir, currentSessionId: "session-1", projectTrusted: true },
 				cwd: chainCwd,
 				artifactConfig: {
 					enabled: false,

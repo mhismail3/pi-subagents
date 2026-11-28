@@ -67,7 +67,7 @@ else setTimeout(() => { if (phase === "old") fs.writeFileSync(${JSON.stringify(o
 			register(pi);
 			const ctx = {
 				cwd: process.env.TEST_PROJECT, isIdle() { return false; }, hasUI: false, model: { provider: "test", id: "test" },
-				modelRegistry: { getAvailable() { return []; }, getAll() { return []; } },
+				isProjectTrusted() { return true; }, modelRegistry: { getAvailable() { return []; }, getAll() { return []; } },
 				sessionManager: { getSessionId() { return "barrier-test"; }, getSessionFile() { return undefined; }, getBranch() { return []; }, buildSessionContext() { return { messages: [] }; } },
 			};
 			const start = hooks.get("session_start").at(-2);

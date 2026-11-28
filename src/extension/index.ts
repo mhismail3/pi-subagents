@@ -484,7 +484,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 	};
 	const discoverAgentsForRuntime = (requestCwd: string, scope: AgentScope, preferredModelProvider?: string) => {
 		const cwd = projectDiscoveryCwd(requestCwd, state.projectDir);
-		const projectTrusted = state.projectTrusted !== false;
+		const projectTrusted = state.projectTrusted === true;
 		if (listRuntimeAgentConfigs(pi).length === 0) return discoverAgents(cwd, scope, preferredModelProvider, { globalNpmRoot: globalRoot, projectTrusted });
 		const snapshot = discoverAgentSnapshot(cwd, scope, preferredModelProvider, { includeChains: false, globalNpmRoot: globalRoot, projectTrusted });
 		const discovered = snapshot.effective;
@@ -582,7 +582,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		getSubagentSessionRoot,
 		expandTilde,
 		discoverAgents: discoverAgentsForRuntime,
-		discoverAgentsAll: (cwd, provider) => discoverAgentsAll(projectDiscoveryCwd(cwd, state.projectDir), provider, { globalNpmRoot: globalRoot, projectTrusted: state.projectTrusted !== false }),
+		discoverAgentsAll: (cwd, provider) => discoverAgentsAll(projectDiscoveryCwd(cwd, state.projectDir), provider, { globalNpmRoot: globalRoot, projectTrusted: state.projectTrusted === true }),
 		onAgentsChanged: () => {
 			try {
 				refreshAdvertisedAgents();

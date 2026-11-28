@@ -127,7 +127,7 @@ function discoverSlashAgents(pi: ExtensionAPI, cwd: string, scope: AgentScope, p
 
 const makeAgentCompletions = (pi: ExtensionAPI, state: SubagentState) => (prefix: string) => {
 	if (!state.baseCwd || prefix.includes(" ")) return null;
-	return discoverSlashAgents(pi, projectDiscoveryCwd(state.baseCwd, state.projectDir), "both", state.projectTrusted !== false).agents
+	return discoverSlashAgents(pi, projectDiscoveryCwd(state.baseCwd, state.projectDir), "both", state.projectTrusted === true).agents
 		.filter((agent) => agent.name.startsWith(prefix))
 		.map((agent) => ({ value: agent.name, label: agent.name }));
 };
@@ -656,7 +656,7 @@ export function registerSlashCommands(
 			const task = firstSpace === -1 ? "" : input.slice(firstSpace + 1).trim();
 
 			if (!state.baseCwd) { ctx.ui.notify("Subagent session cwd is not initialized yet", "error"); return; }
-			const discovered = discoverSlashAgents(pi, projectDiscoveryCwd(state.baseCwd, state.projectDir), "both", state.projectTrusted !== false);
+			const discovered = discoverSlashAgents(pi, projectDiscoveryCwd(state.baseCwd, state.projectDir), "both", state.projectTrusted === true);
 			const resolvedAgent = resolveAgentName(agentName, discovered.agents);
 			const candidates = resolvedAgent.error
 				? discovered.agents.filter((agent) => resolveAgentName(agentName, [agent]).agent)

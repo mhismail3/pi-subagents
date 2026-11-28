@@ -321,7 +321,7 @@ export function buildChainInstructions(
  * Creates namespaced output paths to avoid collisions.
  */
 /** Exact discovery context, or explicit input for defensive fallback discovery. */
-export type ParallelBehaviorDiagnostics = UnknownAgentDiagnosticContext | { cwd: string; scope?: AgentScope };
+export type ParallelBehaviorDiagnostics = UnknownAgentDiagnosticContext | { cwd: string; scope?: AgentScope; projectTrusted?: boolean };
 
 export function resolveParallelBehaviors(
 	tasks: ParallelTaskItem[],
@@ -336,7 +336,7 @@ export function resolveParallelBehaviors(
 			if (!diagnostics) throw new Error("resolveParallelBehaviors requires unknown-agent diagnostic context or fallback discovery input.");
 			const context = "directories" in diagnostics
 				? diagnostics
-				: unknownAgentDiagnosticContext(discoverAgents(path.resolve(diagnostics.cwd), diagnostics.scope ?? "both"));
+				: unknownAgentDiagnosticContext(discoverAgents(path.resolve(diagnostics.cwd), diagnostics.scope ?? "both", undefined, { projectTrusted: diagnostics.projectTrusted === true }));
 			throw new Error(formatUnknownAgentError(task.agent, context));
 		}
 

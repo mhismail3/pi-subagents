@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { sessionProjectTrusted } from "../shared/utils.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
@@ -106,6 +105,7 @@ export type LaunchRefinementProposalChild = (
 
 export interface RefinementActionContext {
 	cwd: string;
+	projectTrusted: boolean;
 	state: SubagentState;
 	signal: AbortSignal;
 	launchProposalChild: LaunchRefinementProposalChild;
@@ -548,7 +548,7 @@ export async function handleRefinementAction(action: RefinementAction, params: {
 	const requestedAgent = params.agent?.trim();
 	if (!requestedAgent) return result(`${action} requires agent. Use /subagents-refine <agent> or subagent({ action: "${action}", agent: "<agent>" }).`, true);
 	let resolved: { ok: true; agent: AgentConfig } | { ok: false; error: string };
-	try { resolved = resolveOneAgent(ctx.cwd, requestedAgent, sessionProjectTrusted(ctx)); } catch (error) { return result(error instanceof Error ? error.message : String(error), true); }
+	try { resolved = resolveOneAgent(ctx.cwd, requestedAgent, ctx.projectTrusted); } catch (error) { return result(error instanceof Error ? error.message : String(error), true); }
 	if (!resolved.ok) return result(resolved.error, true);
 	const agent = resolved.agent;
 	let existing: ExistingRefinementFile;

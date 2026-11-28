@@ -81,7 +81,7 @@ describe("public launch contract preflight", () => {
 		fs.writeFileSync(extensionPath, "export default () => {};\n");
 		const registration = registerRequiredChildExtensions({ sessionId: "preflight-required", extensions: [{ id: "safe-provider", path: extensionPath }] });
 		try {
-			const result = await resolveSubagentLaunchContract({ agent: "required", cwd, parentSessionId: "preflight-required" });
+			const result = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "required", cwd, parentSessionId: "preflight-required" });
 			assert.equal(result.ok, true);
 			if (!result.ok) return;
 			assert.deepEqual(result.contract.tools.requiredExtensionIds, ["safe-provider"]);
@@ -94,13 +94,13 @@ describe("public launch contract preflight", () => {
 		fs.mkdirSync(cwd, { recursive: true });
 		writeAgent(path.join(cwd, ".pi", "agents", "cc.md"), `---\nname: cc\ndescription: Claude Code agent\nrunner:\n  type: external-cli\n  adapter: claude-code\n  command: claude\n---\nReview.\n`);
 
-		const overCeiling = await resolveSubagentLaunchContract({ agent: "cc", cwd, model: "sonnet:max", thinkingCeiling: "low" });
+		const overCeiling = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "cc", cwd, model: "sonnet:max", thinkingCeiling: "low" });
 		assert.equal(overCeiling.ok, false);
 		if (overCeiling.ok) return;
 		assert.equal(overCeiling.code, "thinking_ceiling");
 		assert.match(overCeiling.message, /exceeds configured maximum 'low'/u);
 
-		const invalidModel = await resolveSubagentLaunchContract({ agent: "cc", cwd, model: ":turbo" });
+		const invalidModel = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "cc", cwd, model: ":turbo" });
 		assert.equal(invalidModel.ok, false);
 		if (invalidModel.ok) return;
 		assert.equal(invalidModel.code, "unsupported_mode");
@@ -111,13 +111,13 @@ describe("public launch contract preflight", () => {
 		writeJson(path.join(agentDir!, "settings.json"), { subagents: { modelScope: { enforce: true, allow: ["anthropic/claude-opus-4-5"] } } });
 
 		// An enforced scope fails closed, for a model outside it and for a launch with none.
-		const outsideScope = await resolveSubagentLaunchContract({ agent: "cc", cwd, model: "opus" });
+		const outsideScope = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "cc", cwd, model: "opus" });
 		assert.equal(outsideScope.ok, false);
 		if (outsideScope.ok) return;
 		assert.equal(outsideScope.code, "model_scope");
 		assert.match(outsideScope.message, /outside the configured subagent model scope/u);
 
-		const unnamed = await resolveSubagentLaunchContract({ agent: "cc", cwd });
+		const unnamed = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "cc", cwd });
 		assert.equal(unnamed.ok, false);
 		if (unnamed.ok) return;
 		assert.equal(unnamed.code, "model_scope");
@@ -147,7 +147,7 @@ Project prompt.
 		const handle = registerSubagentCapabilityCeiling({ sessionId: "preflight-session", ceiling: { allowedTools: ["read"], denyExtensions: true }, source: "test" });
 		try {
 			const ceiling = resolveSubagentCapabilityCeiling("preflight-session");
-			const result = await resolveSubagentLaunchContract({
+			const result = await resolveSubagentLaunchContract({ projectTrusted: true,
 				agent: "worker",
 				cwd,
 				task: "Inspect the repo",
@@ -184,7 +184,7 @@ Project prompt.
 			assert.equal(result.contract.roots.lifecycle?.processTerminalPath.endsWith(path.join("run-123", "process-terminal.json")), true);
 			assert.notEqual(result.contract.roots.lifecycle?.asyncDir, result.contract.roots.artifactsDir);
 			assert.match(result.contract.digest, /^[a-f0-9]{64}$/);
-			const repeated = await resolveSubagentLaunchContract({
+			const repeated = await resolveSubagentLaunchContract({ projectTrusted: true,
 				agent: "worker",
 				cwd,
 				task: "Inspect the repo",
@@ -212,7 +212,7 @@ Project prompt.
 		const sessionDir = path.join(tempDir, "caller-sessions");
 		const runIds = ["run-123", "run-456"];
 
-		const projected = await Promise.all(runIds.map((runId) => resolveSubagentLaunchContract({
+		const projected = await Promise.all(runIds.map((runId) => resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "worker",
 			cwd,
 			task: "Inspect the repo",
@@ -229,7 +229,7 @@ Project prompt.
 		}
 		assert.notEqual(projected[0]!.contract?.roots.sessionFile, projected[1]!.contract?.roots.sessionFile);
 
-		const withoutRunId = await resolveSubagentLaunchContract({
+		const withoutRunId = await resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "worker",
 			cwd,
 			task: "Inspect the repo",
@@ -246,14 +246,14 @@ Project prompt.
 		const cwd = path.join(tempDir, "bindings-repo");
 		fs.mkdirSync(cwd, { recursive: true });
 		writeAgent(path.join(cwd, ".pi", "agents", "binding-worker.md"), `---\nname: binding-worker\ndescription: Binding worker\n---\nWorker.\n`);
-		const omitted = await resolveSubagentLaunchContract({ agent: "binding-worker", cwd, task: "Inspect" });
-		const bound = await resolveSubagentLaunchContract({ agent: "binding-worker", cwd, task: "Inspect", extensionBindings: { "shepherd.dispatch/1": { writeScope: ["src/a.ts"], role: "coder" } } });
+		const omitted = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "binding-worker", cwd, task: "Inspect" });
+		const bound = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "binding-worker", cwd, task: "Inspect", extensionBindings: { "shepherd.dispatch/1": { writeScope: ["src/a.ts"], role: "coder" } } });
 		assert.equal(omitted.ok, true);
 		assert.equal(bound.ok, true);
 		if (omitted.ok && bound.ok) {
 			assert.notEqual(bound.contract.launchContractDigest, omitted.contract.launchContractDigest);
 		}
-		const invalid = await resolveSubagentLaunchContract({ agent: "binding-worker", cwd, extensionBindings: { invalid: true } });
+		const invalid = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "binding-worker", cwd, extensionBindings: { invalid: true } });
 		assert.equal(invalid.ok, false);
 		if (!invalid.ok) assert.equal(invalid.code, "invalid_extension_bindings");
 	});
@@ -274,10 +274,10 @@ Project prompt.
 			{ provider: "openrouter", id: "openai/gpt-5-mini", fullId: "openrouter/openai/gpt-5-mini" },
 		];
 
-		const copilot = await resolveSubagentLaunchContract({
+		const copilot = await resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "worker", cwd, parentModel: { provider: "github-copilot", id: "parent" }, availableModels,
 		});
-		const openrouter = await resolveSubagentLaunchContract({
+		const openrouter = await resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "worker", cwd, preferredProvider: "openrouter", parentModel: { provider: "github-copilot", id: "parent" }, availableModels,
 		});
 		assert.equal(copilot.ok, true);
@@ -291,7 +291,7 @@ Project prompt.
 		fs.mkdirSync(cwd, { recursive: true });
 		writeAgent(path.join(cwd, ".pi", "agents", "worker.md"), `---\nname: worker\ndescription: Project worker\n---\nWorker.\n`);
 
-		const result = await resolveSubagentLaunchContract({
+		const result = await resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "worker",
 			cwd,
 			task: "Create a new workspace package, but only edit files under packages/widget and do not change root workspace metadata.",
@@ -315,8 +315,8 @@ fast: true
 Worker.
 `);
 		const availableModels = [{ provider: "openai-codex", id: "gpt-5.6-luna", fullId: "openai-codex/gpt-5.6-luna" }];
-		const enabled = await resolveSubagentLaunchContract({ agent: "fast-worker", cwd, task: "Run", availableModels });
-		const disabled = await resolveSubagentLaunchContract({ agent: "fast-worker", cwd, task: "Run", availableModels, fast: false });
+		const enabled = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "fast-worker", cwd, task: "Run", availableModels });
+		const disabled = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "fast-worker", cwd, task: "Run", availableModels, fast: false });
 
 		assert.equal(enabled.ok, true);
 		assert.equal(disabled.ok, true);
@@ -332,10 +332,10 @@ Worker.
 		fs.mkdirSync(cwd, { recursive: true });
 		writeJson(path.join(cwd, ".pi", "settings.json"), { subagents: { maxThinking: "xhigh" } });
 		writeAgent(path.join(cwd, ".pi", "agents", "worker.md"), `---\nname: worker\ndescription: Project worker\nmodel: test/worker\nthinking: xhigh\n---\nWorker.\n`);
-		const accepted = await resolveSubagentLaunchContract({ agent: "worker", cwd, task: "Inspect", availableModels: [{ provider: "test", id: "worker", fullId: "test/worker" }] });
+		const accepted = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd, task: "Inspect", availableModels: [{ provider: "test", id: "worker", fullId: "test/worker" }] });
 		assert.equal(accepted.ok, true);
 		if (accepted.ok) assert.equal(accepted.contract.thinkingCeiling, "xhigh");
-		const rejected = await resolveSubagentLaunchContract({ agent: "worker", cwd, task: "Inspect", thinking: "max", availableModels: [{ provider: "test", id: "worker", fullId: "test/worker" }] });
+		const rejected = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd, task: "Inspect", thinking: "max", availableModels: [{ provider: "test", id: "worker", fullId: "test/worker" }] });
 		assert.equal(rejected.ok, false);
 		if (!rejected.ok) {
 			assert.equal(rejected.code, "thinking_ceiling");
@@ -355,9 +355,9 @@ outputMode: file-only
 Project prompt.
 `);
 
-		const defaultMode = await resolveSubagentLaunchContract({ agent: "worker", cwd });
-		const explicitDefault = await resolveSubagentLaunchContract({ agent: "worker", cwd, outputMode: "file-only" });
-		const override = await resolveSubagentLaunchContract({ agent: "worker", cwd, outputMode: "inline" });
+		const defaultMode = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd });
+		const explicitDefault = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd, outputMode: "file-only" });
+		const override = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd, outputMode: "inline" });
 
 		assert.equal(defaultMode.ok, true);
 		assert.equal(explicitDefault.ok, true);
@@ -378,7 +378,7 @@ Project prompt.
 `);
 
 		await assert.rejects(
-			resolveSubagentLaunchContract({
+			resolveSubagentLaunchContract({ projectTrusted: true,
 				agent: "worker",
 				cwd,
 				availableModels: [{ provider: "test", id: "primary", fullId: "test/primary" }],
@@ -399,7 +399,7 @@ Project prompt.
 `);
 
 		await assert.rejects(
-			resolveSubagentLaunchContract({
+			resolveSubagentLaunchContract({ projectTrusted: true,
 				agent: "worker",
 				cwd,
 				model: "test/unknown",
@@ -419,7 +419,7 @@ description: Project worker
 Project prompt.
 `);
 
-		const result = await resolveSubagentLaunchContract({
+		const result = await resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "worker",
 			cwd,
 			parentModel: { provider: "gateway", id: "parent-model" },
@@ -444,7 +444,7 @@ model: gpt-5-mini
 Project prompt.
 `);
 
-		const result = await resolveSubagentLaunchContract({
+		const result = await resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "worker",
 			cwd,
 			parentModel: { provider: "openai", id: "gpt-5-mini" },
@@ -474,7 +474,7 @@ runner:
 Project prompt.
 `);
 
-		const result = await resolveSubagentLaunchContract({
+		const result = await resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "external",
 			cwd,
 			availableModels: [{ provider: "other", id: "known", fullId: "other/known" }],
@@ -495,7 +495,7 @@ aliases: developer, coder
 Project prompt.
 `);
 
-		const result = await resolveSubagentLaunchContract({
+		const result = await resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "developer",
 			cwd,
 			task: "Implement the change",
@@ -523,7 +523,7 @@ aliases: coder
 Review prompt.
 `);
 
-		const result = await resolveSubagentLaunchContract({ agent: "coder", cwd });
+		const result = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "coder", cwd });
 
 		assert.equal(result.ok, false);
 		assert.equal(result.code, "ambiguous_agent");
@@ -542,7 +542,7 @@ tools:
 ---
 First prompt.
 `);
-		const before = await resolveSubagentLaunchContract({ agent: "digest-worker", cwd, runId: "digest-test" });
+		const before = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "digest-worker", cwd, runId: "digest-test" });
 		assert.equal(before.ok, true);
 		writeAgent(agentPath, `---
 name: digest-worker
@@ -552,7 +552,7 @@ tools:
 ---
 Changed prompt.
 `);
-		const after = await resolveSubagentLaunchContract({ agent: "digest-worker", cwd, runId: "digest-test" });
+		const after = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "digest-worker", cwd, runId: "digest-test" });
 		assert.equal(after.ok, true);
 		assert.notEqual(after.contract.agent.definitionDigest, before.contract.agent.definitionDigest);
 		assert.notEqual(after.contract.launchContractDigest, before.contract.launchContractDigest);
@@ -573,12 +573,12 @@ skills:
 ---
 Project prompt.
 `);
-		const before = await resolveSubagentLaunchContract({ agent: "worker", cwd, runId: "skill-digest-test" });
+		const before = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd, runId: "skill-digest-test" });
 		assert.equal(before.ok, true);
 		fs.writeFileSync(path.join(cwd, ".pi", "skills", "digest-skill", "SKILL.md"), "---\ndescription: updated digest-skill\n---\n\nUse digest-skill.\n", "utf-8");
 		clearSkillCache();
 
-		const after = await resolveSubagentLaunchContract({ agent: "worker", cwd, runId: "skill-digest-test" });
+		const after = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd, runId: "skill-digest-test" });
 		assert.equal(after.ok, true);
 		assert.equal(after.contract.agent.definitionDigest, before.contract.agent.definitionDigest);
 		assert.notEqual(after.contract.launchContractDigest, before.contract.launchContractDigest);
@@ -597,7 +597,7 @@ skills:
 Project prompt.
 `);
 
-		const missingAgent = await resolveSubagentLaunchContract({ agent: "missing", cwd });
+		const missingAgent = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "missing", cwd });
 		assert.equal(missingAgent.ok, false);
 		assert.equal(missingAgent.code, "missing_agent");
 		assert.deepEqual(missingAgent.diagnostics, []);
@@ -613,7 +613,7 @@ runner:
 ---
 Broken prompt.
 `);
-		const brokenAgent = await resolveSubagentLaunchContract({ agent: "broken", cwd });
+		const brokenAgent = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "broken", cwd });
 		assert.equal(brokenAgent.ok, false);
 		assert.equal(brokenAgent.code, "missing_agent");
 		assert.match(brokenAgent.message, /Agent 'broken' has invalid configuration: Agent 'broken' has invalid runner\.type/);
@@ -627,7 +627,7 @@ runner:
 ---
 Broken prompt.
 `);
-		const brokenPackagedAgent = await resolveSubagentLaunchContract({ agent: "code-analysis.zeta-worker", cwd, agentScope: "project" });
+		const brokenPackagedAgent = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "code-analysis.zeta-worker", cwd, agentScope: "project" });
 		assert.equal(brokenPackagedAgent.ok, false);
 		assert.equal(brokenPackagedAgent.code, "missing_agent");
 		assert.match(brokenPackagedAgent.message, /Agent 'code-analysis\.zeta-worker' has invalid configuration: Agent 'zeta-worker' has invalid runner\.type/);
@@ -640,11 +640,11 @@ runner:
 ---
 Broken prompt.
 `);
-		const brokenReviewer = await resolveSubagentLaunchContract({ agent: "reviewer", cwd, agentScope: "both" });
+		const brokenReviewer = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "reviewer", cwd, agentScope: "both" });
 		assert.equal(brokenReviewer.ok, false);
 		assert.equal(brokenReviewer.code, "missing_agent");
 		assert.match(brokenReviewer.message, /Agent 'reviewer' has invalid configuration: Agent 'reviewer' has invalid runner\.type/);
-		const spacedBrokenReviewer = await resolveSubagentLaunchContract({ agent: " reviewer ", cwd, agentScope: "both" });
+		const spacedBrokenReviewer = await resolveSubagentLaunchContract({ projectTrusted: true, agent: " reviewer ", cwd, agentScope: "both" });
 		assert.equal(spacedBrokenReviewer.ok, false);
 		assert.equal(spacedBrokenReviewer.code, "missing_agent");
 		assert.match(spacedBrokenReviewer.message, /Agent ' reviewer ' has invalid configuration: Agent 'reviewer' has invalid runner\.type/);
@@ -663,9 +663,9 @@ runner:
 ---
 Broken prompt.
 `);
-		const localFoo = await resolveSubagentLaunchContract({ agent: "foo", cwd, agentScope: "both" });
+		const localFoo = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "foo", cwd, agentScope: "both" });
 		assert.equal(localFoo.ok, true);
-		const brokenPackagedFoo = await resolveSubagentLaunchContract({ agent: "acme.foo", cwd, agentScope: "both" });
+		const brokenPackagedFoo = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "acme.foo", cwd, agentScope: "both" });
 		assert.equal(brokenPackagedFoo.ok, false);
 		assert.match(brokenPackagedFoo.message, /Agent 'acme\.foo' has invalid configuration: Agent 'foo' has invalid runner\.type/);
 		writeAgent(path.join(process.env.PI_CODING_AGENT_DIR!, "agents", "package-shadow.md"), `---
@@ -681,7 +681,7 @@ description: Broken package shadow
 ---
 Broken prompt.
 `);
-		const brokenPackageShadow = await resolveSubagentLaunchContract({ agent: "package-shadow", cwd, agentScope: "both" });
+		const brokenPackageShadow = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "package-shadow", cwd, agentScope: "both" });
 		assert.equal(brokenPackageShadow.ok, false);
 		assert.match(brokenPackageShadow.message, /Agent 'package-shadow' has invalid configuration: Agent 'package-shadow' package is invalid after sanitization/);
 		writeAgent(path.join(cwd, ".agents", "shared.md"), `---
@@ -698,7 +698,7 @@ runner:
 ---
 Broken prompt.
 `);
-		const brokenCanonicalShared = await resolveSubagentLaunchContract({ agent: "shared", cwd, agentScope: "project" });
+		const brokenCanonicalShared = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "shared", cwd, agentScope: "project" });
 		assert.equal(brokenCanonicalShared.ok, false);
 		assert.match(brokenCanonicalShared.message, /Agent 'shared' has invalid configuration: Agent 'shared' has invalid runner\.type/);
 		const packageRoot = path.join(cwd, "package");
@@ -725,12 +725,12 @@ runner:
 ---
 Broken prompt.
 `);
-		const brokenBeforeAmbiguity = await resolveSubagentLaunchContract({ agent: "ambiguous", cwd, agentScope: "both" });
+		const brokenBeforeAmbiguity = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "ambiguous", cwd, agentScope: "both" });
 		assert.equal(brokenBeforeAmbiguity.ok, false);
 		assert.equal(brokenBeforeAmbiguity.code, "missing_agent");
 		assert.match(brokenBeforeAmbiguity.message, /Agent 'ambiguous' has invalid configuration: Agent 'ambiguous' has invalid runner\.type/);
 
-		const missingSkill = await resolveSubagentLaunchContract({ agent: "worker", cwd });
+		const missingSkill = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd });
 		assert.equal(missingSkill.ok, false);
 		assert.equal(missingSkill.code, "missing_skill");
 		assert.match(missingSkill.message, /missing-skill/);
@@ -746,15 +746,15 @@ description: Project worker
 Project prompt.
 `);
 
-		const invalidCwd = await resolveSubagentLaunchContract({ agent: "worker", cwd: path.join(tempDir, "missing") });
+		const invalidCwd = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd: path.join(tempDir, "missing") });
 		assert.equal(invalidCwd.ok, false);
 		assert.equal(invalidCwd.code, "invalid_cwd");
 
-		const unsupportedMode = await resolveSubagentLaunchContract({ agent: "worker", cwd, context: "bogus" as never });
+		const unsupportedMode = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd, context: "bogus" as never });
 		assert.equal(unsupportedMode.ok, false);
 		assert.equal(unsupportedMode.code, "unsupported_mode");
 
-		const invalidArtifactDir = await resolveSubagentLaunchContract({ agent: "worker", cwd, artifactDir: "bogus" as never });
+		const invalidArtifactDir = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd, artifactDir: "bogus" as never });
 		assert.equal(invalidArtifactDir.ok, false);
 		assert.equal(invalidArtifactDir.code, "invalid_artifact_dir");
 	});
@@ -782,7 +782,7 @@ Project prompt.
 
 		const parentSessionFile = path.join(tempDir, "parent.jsonl");
 		fs.writeFileSync(parentSessionFile, '{"type":"session","version":1,"id":"parent","timestamp":"2026-04-16T00:00:00.000Z","cwd":"/tmp"}\n', "utf-8");
-		const result = await resolveSubagentLaunchContract({
+		const result = await resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "fanout",
 			cwd,
 			outputSchema: { type: "object", additionalProperties: false },
@@ -809,7 +809,7 @@ Project prompt.
 	it("resolves mcp: selectors against the built-in MCP of the given host", async () => {
 		const cwd = path.join(tempDir, "builtin-mcp-repo");
 		writeAgent(path.join(cwd, ".pi", "agents", "docs.md"), "---\nname: docs\ndescription: Docs\ntools:\n  - read\n  - mcp:docs/search\n---\n");
-		const result = await resolveSubagentLaunchContract({ agent: "docs", cwd, runtimeSnapshotHost: {
+		const result = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "docs", cwd, runtimeSnapshotHost: {
 			events: { emit() {} },
 			getCommands: () => [{ name: "mcp", sourceInfo: { path: "builtin:mcp" } }],
 			getAllTools: () => [{ name: "mcp__docs__search", exposure: "codemode", namespace: { name: "mcp__docs" } }],
@@ -822,21 +822,21 @@ Project prompt.
 		const cwd = path.join(tempDir, "schema-default-repo");
 		fs.mkdirSync(cwd, { recursive: true });
 		writeAgent(path.join(cwd, ".pi", "agents", "typed.md"), `---\nname: typed\ndescription: Typed\noutputSchema: {"type":"object","required":["ok"]}\n---\nPrompt.\n`);
-		const inherited = await resolveSubagentLaunchContract({ agent: "typed", cwd, task: "Inspect" });
+		const inherited = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "typed", cwd, task: "Inspect" });
 		assert.equal(inherited.ok, true);
 		if (!inherited.ok) return;
 		assert.deepEqual(inherited.contract.tools.internalTools, ["structured_output"]);
-		const disabled = await resolveSubagentLaunchContract({ agent: "typed", cwd, task: "Inspect", outputSchema: false });
+		const disabled = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "typed", cwd, task: "Inspect", outputSchema: false });
 		assert.equal(disabled.ok, true);
 		if (!disabled.ok) return;
 		assert.deepEqual(disabled.contract.tools.internalTools, []);
 		assert.notEqual(inherited.contract.launchContractDigest, disabled.contract.launchContractDigest);
 
 		writeAgent(path.join(cwd, ".pi", "agents", "external.md"), `---\nname: external\ndescription: External\noutputSchema: {"type":"object"}\nrunner:\n  type: external-cli\n  command: ${JSON.stringify(process.execPath)}\n---\nPrompt.\n`);
-		const rejected = await resolveSubagentLaunchContract({ agent: "external", cwd });
+		const rejected = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "external", cwd });
 		assert.equal(rejected.ok, false);
 		assert.equal(rejected.code, "unsupported_mode");
-		assert.equal((await resolveSubagentLaunchContract({ agent: "external", cwd, outputSchema: false })).ok, true);
+		assert.equal((await resolveSubagentLaunchContract({ projectTrusted: true, agent: "external", cwd, outputSchema: false })).ok, true);
 	});
 
 	it("projects per-agent tool exclusions and binds them into launch identity", async () => {
@@ -851,7 +851,7 @@ excludeTools: write, unknown_tool
 Project prompt.
 `);
 
-		const result = await resolveSubagentLaunchContract({ agent: "worker", cwd, task: "Inspect" });
+		const result = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd, task: "Inspect" });
 		assert.equal(result.ok, true);
 		if (!result.ok) return;
 		assert.deepEqual(result.contract.tools.excludeTools, ["write", "unknown_tool"]);
@@ -869,7 +869,7 @@ tools: read
 ---
 Project prompt.
 `);
-		const input = { agent: "worker", cwd, task: "Inspect" };
+		const input = { projectTrusted: true, agent: "worker", cwd, task: "Inspect" };
 
 		const base = await resolveSubagentLaunchContract(input);
 		assert.equal(base.ok, true);
@@ -880,12 +880,12 @@ Project prompt.
 
 		// The default template never names the parent session, so a host that
 		// supplies its real target gets the same digest as one that does not.
-		const withTarget = await resolveSubagentLaunchContract({ ...input, orchestratorTarget: "subagent-chat-1234" });
+		const withTarget = await resolveSubagentLaunchContract({ projectTrusted: true, ...input, orchestratorTarget: "subagent-chat-1234" });
 		assert.equal(withTarget.ok, true);
 		if (!withTarget.ok) return;
 		assert.equal(withTarget.contract.launchContractDigest, base.contract.launchContractDigest);
 
-		const off = await resolveSubagentLaunchContract({ ...input, intercomBridge: { mode: "off" } });
+		const off = await resolveSubagentLaunchContract({ projectTrusted: true, ...input, intercomBridge: { mode: "off" } });
 		assert.equal(off.ok, true);
 		if (!off.ok) return;
 		assert.deepEqual(off.contract.intercomBridge, { mode: "off", active: false });
@@ -894,7 +894,7 @@ Project prompt.
 		assert.equal(off.contract.agent.definitionDigest, base.contract.agent.definitionDigest);
 
 		// Inactive fork-only for a fresh launch hashes exactly like off: activation, not the mode label, is bound.
-		const forkOnly = await resolveSubagentLaunchContract({ ...input, context: "fresh", intercomBridge: { mode: "fork-only" } });
+		const forkOnly = await resolveSubagentLaunchContract({ projectTrusted: true, ...input, context: "fresh", intercomBridge: { mode: "fork-only" } });
 		assert.equal(forkOnly.ok, true);
 		if (!forkOnly.ok) return;
 		assert.deepEqual(forkOnly.contract.intercomBridge, { mode: "fork-only", active: false });
@@ -912,14 +912,14 @@ Project prompt.
 `);
 		const instructionFile = path.join(tempDir, "bridge.md");
 		fs.writeFileSync(instructionFile, "Custom bridge for {orchestratorTarget}\nUse ask then send.\n", "utf-8");
-		const input = { agent: "worker", cwd, task: "Inspect", intercomBridge: { mode: "always" as const, instructionFile } };
+		const input = { projectTrusted: true, agent: "worker", cwd, task: "Inspect", intercomBridge: { mode: "always" as const, instructionFile } };
 
 		const withoutTarget = await resolveSubagentLaunchContract(input);
 		assert.equal(withoutTarget.ok, true);
 		if (!withoutTarget.ok) return;
 		assert.ok(withoutTarget.contract.diagnostics.some((diagnostic) => diagnostic.code === "host_required" && /orchestratorTarget/.test(diagnostic.message)));
 
-		const withTarget = await resolveSubagentLaunchContract({ ...input, orchestratorTarget: "main" });
+		const withTarget = await resolveSubagentLaunchContract({ projectTrusted: true, ...input, orchestratorTarget: "main" });
 		assert.equal(withTarget.ok, true);
 		if (!withTarget.ok) return;
 		assert.equal(withTarget.contract.diagnostics.some((diagnostic) => /orchestratorTarget/.test(diagnostic.message)), false);
@@ -936,14 +936,14 @@ description: Project worker
 Project prompt.
 `);
 		for (const intercomBridge of [{ mode: "loud" }, { extra: true }, "always"]) {
-			const result = await resolveSubagentLaunchContract({ agent: "worker", cwd, intercomBridge: intercomBridge as never });
+			const result = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd, intercomBridge: intercomBridge as never });
 			assert.equal(result.ok, false);
 			if (!result.ok) assert.equal(result.code, "invalid_intercom_bridge");
 		}
 		// Execution never has an empty target, so accepting one would silently
 		// deactivate the bridge in preflight only.
 		for (const orchestratorTarget of ["", "   ", 7]) {
-			const result = await resolveSubagentLaunchContract({ agent: "worker", cwd, orchestratorTarget: orchestratorTarget as never });
+			const result = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd, orchestratorTarget: orchestratorTarget as never });
 			assert.equal(result.ok, false);
 			if (!result.ok) {
 				assert.equal(result.code, "invalid_intercom_bridge");
@@ -963,12 +963,12 @@ defaultContext: fork
 Project prompt.
 `);
 
-		const missingSession = await resolveSubagentLaunchContract({ agent: "worker", cwd });
+		const missingSession = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd });
 		assert.equal(missingSession.ok, true);
 		assert.equal(missingSession.contract.context, "fresh");
 
 		const missingFile = path.join(tempDir, "missing-parent.jsonl");
-		const unpersisted = await resolveSubagentLaunchContract({
+		const unpersisted = await resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "worker",
 			cwd,
 			parentSessionFile: missingFile,
@@ -979,7 +979,7 @@ Project prompt.
 
 		const parentSessionFile = path.join(tempDir, "implicit-parent.jsonl");
 		fs.writeFileSync(parentSessionFile, '{"type":"session","version":1,"id":"parent","timestamp":"2026-04-16T00:00:00.000Z","cwd":"/tmp"}\n', "utf-8");
-		const missingLeaf = await resolveSubagentLaunchContract({
+		const missingLeaf = await resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "worker",
 			cwd,
 			parentSessionFile,
@@ -987,7 +987,7 @@ Project prompt.
 		assert.equal(missingLeaf.ok, true);
 		assert.equal(missingLeaf.contract.context, "fresh");
 
-		const explicitFork = await resolveSubagentLaunchContract({
+		const explicitFork = await resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "worker",
 			cwd,
 			context: "fork",
@@ -1012,7 +1012,7 @@ Project prompt.
 		const parentSessionFile = path.join(tempDir, "global-parent.jsonl");
 		fs.writeFileSync(parentSessionFile, '{"type":"session","version":1,"id":"parent","timestamp":"2026-04-16T00:00:00.000Z","cwd":"/tmp"}\n', "utf-8");
 
-		const implicit = await resolveSubagentLaunchContract({
+		const implicit = await resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "worker",
 			cwd,
 			parentSessionFile,
@@ -1021,7 +1021,7 @@ Project prompt.
 		assert.equal(implicit.ok, true);
 		assert.equal(implicit.contract.context, "fork");
 
-		const explicitFresh = await resolveSubagentLaunchContract({
+		const explicitFresh = await resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "worker",
 			cwd,
 			context: "fresh",
@@ -1031,7 +1031,7 @@ Project prompt.
 		assert.equal(explicitFresh.ok, true);
 		assert.equal(explicitFresh.contract.context, "fresh");
 
-		const unavailableFork = await resolveSubagentLaunchContract({ agent: "worker", cwd });
+		const unavailableFork = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd });
 		assert.equal(unavailableFork.ok, true);
 		assert.equal(unavailableFork.contract.context, "fresh");
 	});
@@ -1050,7 +1050,7 @@ Project prompt.
 			defaultSubagentContext: "fresh",
 		});
 
-		const implicit = await resolveSubagentLaunchContract({
+		const implicit = await resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "worker",
 			cwd,
 			parentSessionFile: path.join(tempDir, "global-parent.jsonl"),
@@ -1075,7 +1075,7 @@ skills:
 Project prompt.
 `);
 
-		const result = await resolveSubagentLaunchContract({
+		const result = await resolveSubagentLaunchContract({ projectTrusted: true,
 			agent: "worker",
 			cwd,
 			capabilityCeiling: { version: 1, allowedTools: [], denyExtensions: false, sources: ["test"] },
@@ -1098,9 +1098,46 @@ tools:
 Project prompt.
 `);
 
-		const result = await resolveSubagentLaunchContract({ agent: "worker", cwd, task: "Inspect" });
+		const result = await resolveSubagentLaunchContract({ projectTrusted: true, agent: "worker", cwd, task: "Inspect" });
 		assert.equal(result.ok, false);
 		assert.equal(result.code, "denied_required_tool");
 		assert.match(result.message, /Unresolved MCP direct-tool selectors: rt__wiki\/read_wiki_structure\./);
+	});
+});
+
+describe("public launch contract preflight project trust", () => {
+	let root = "";
+	let saved: Record<string, string | undefined> = {};
+	beforeEach(() => {
+		root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-preflight-trust-"));
+		saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, PI_CODING_AGENT_DIR: process.env.PI_CODING_AGENT_DIR };
+		process.env.HOME = path.join(root, "home");
+		process.env.USERPROFILE = process.env.HOME;
+		process.env.PI_CODING_AGENT_DIR = path.join(root, "home", ".pi", "agent");
+		clearSkillCache();
+	});
+	afterEach(() => {
+		clearSkillCache();
+		for (const [key, value] of Object.entries(saved)) {
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
+		}
+		fs.rmSync(root, { recursive: true, force: true });
+	});
+
+	it("reads no Project-root agent or skill unless the caller states the project is trusted", async () => {
+		const cwd = path.join(root, "repo");
+		writeAgent(path.join(cwd, ".pi", "agents", "project-worker.md"), "---\nname: project-worker\ndescription: Project worker\n---\nWork.\n");
+		writeSkill(cwd, "project-skill");
+		for (const trust of [{}, { projectTrusted: false }]) {
+			const agent = await resolveSubagentLaunchContract({ agent: "project-worker", cwd, ...trust });
+			assert.equal(agent.ok, false);
+			if (!agent.ok) assert.equal(agent.code, "missing_agent");
+			const skill = await resolveSubagentLaunchContract({ agent: "reviewer", cwd, skill: "project-skill", ...trust });
+			assert.equal(skill.ok, false);
+			if (!skill.ok) assert.equal(skill.code, "missing_skill");
+		}
+		const trusted = await resolveSubagentLaunchContract({ agent: "project-worker", cwd, skill: "project-skill", projectTrusted: true });
+		assert.equal(trusted.ok, true, trusted.ok ? undefined : trusted.message);
 	});
 });

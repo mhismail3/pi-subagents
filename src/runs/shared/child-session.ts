@@ -446,7 +446,8 @@ export function createDefaultChildSessionFactory(options: DefaultChildSessionFac
 				&& !launch.excludeTools?.includes("bash") && !launch.excludeTools?.includes(CHILD_COMMAND_TOOL)
 				&& typeof pi.createBashTool === "function"
 				? createChildCommandRuntime(supervisorChannelDir(launch.runtime.runId, launch.runtime.agent, launch.runtime.childIndex)) : undefined;
-			const settingsManager = pi.SettingsManager.create(launch.cwd, agentDir, { projectTrusted: launch.projectTrusted });
+			const projectTrusted = launch.projectTrusted === true && new pi.ProjectTrustStore(agentDir).get(launch.cwd) !== false;
+			const settingsManager = pi.SettingsManager.create(launch.cwd, agentDir, { projectTrusted });
 			// Foreground children share Pi's global theme with the parent, so reinitializing it
 			// would overwrite the parent's active light/dark appearance. Detached runners have
 			// no initialized theme and must initialize one for headless extension renderers.

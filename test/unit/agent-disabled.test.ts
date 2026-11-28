@@ -178,7 +178,7 @@ describe("builtin agent disabling", () => {
 
 		const text = readText(handleList(
 			{},
-			{ cwd: tempProject, modelRegistry: { getAvailable: () => [] } },
+			{ cwd: tempProject, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } },
 		));
 
 		assert.match(text, /^- helper \(project\): Helper$/m);
