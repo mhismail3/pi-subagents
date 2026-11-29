@@ -95,9 +95,9 @@ describe("Herdr machine placement", () => {
 
 	describe("resolution", () => {
 		it("resolves by profile id first, then by unique label, and normalizes the saved default session", () => {
-			const byLabel = resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, catalogJson: catalog, settings: { cwd: "/home/nico/proj" } });
+			const byLabel = resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: true, catalogJson: catalog, settings: { cwd: "/home/nico/proj" } });
 			assert.deepEqual(byLabel, { machine: { provider: "herdr", id: machine.id, label: "workmac", target: machine.target, cwd: machine.cwd } });
-			const byId = resolveHerdrMachinePlacement({ machine: machine.id, cwd: tempProject, catalogJson: catalog, settings: { cwd: "/home/nico/proj" } });
+			const byId = resolveHerdrMachinePlacement({ machine: machine.id, cwd: tempProject, projectTrusted: true, catalogJson: catalog, settings: { cwd: "/home/nico/proj" } });
 			assert.deepEqual(byId.machine, byLabel.machine);
 			assert.equal(herdrPaneAllocationKey(byLabel.machine.target, byLabel.machine.session, byLabel.machine.cwd), herdrPaneAllocationKey(byId.machine.target, byId.machine.session, byId.machine.cwd));
 		});
@@ -111,25 +111,25 @@ describe("Herdr machine placement", () => {
 			["with\u0007bell", /control characters/u],
 		] as const) {
 			it(`fails closed for selector ${JSON.stringify(selector)}`, () => {
-				assert.throws(() => resolveHerdrMachinePlacement({ machine: selector, cwd: tempProject, catalogJson: catalog, settings: { cwd: "/x" } }), pattern);
+				assert.throws(() => resolveHerdrMachinePlacement({ machine: selector, cwd: tempProject, projectTrusted: true, catalogJson: catalog, settings: { cwd: "/x" } }), pattern);
 			});
 		}
 
 		it("orders cwd as absolute launch cwd, then relative cwd joined to the machine root, then the root", () => {
 			const settings = { cwd: "/home/nico/proj" };
-			const absolute = resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, stepCwd: "/srv/other", catalogJson: catalog, settings });
+			const absolute = resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: true, stepCwd: "/srv/other", catalogJson: catalog, settings });
 			assert.equal(absolute.machine.cwd, "/srv/other");
-			const tilde = resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, stepCwd: "~/elsewhere/", catalogJson: catalog, settings });
+			const tilde = resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: true, stepCwd: "~/elsewhere/", catalogJson: catalog, settings });
 			assert.equal(tilde.machine.cwd, "~/elsewhere");
-			const relative = resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, stepCwd: "packages/api", catalogJson: catalog, settings });
+			const relative = resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: true, stepCwd: "packages/api", catalogJson: catalog, settings });
 			assert.equal(relative.machine.cwd, "/home/nico/proj/packages/api");
-			const root = resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, catalogJson: catalog, settings });
+			const root = resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: true, catalogJson: catalog, settings });
 			assert.equal(root.machine.cwd, "/home/nico/proj");
 		});
 
 		it("fails closed naming the missing machine root when no absolute cwd is given", () => {
 			assert.throws(
-				() => resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, stepCwd: "packages/api", catalogJson: catalog }),
+				() => resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: true, stepCwd: "packages/api", catalogJson: catalog }),
 				/No root for workmac in this repo\. Set subagents\.machines\.workmac\.cwd in \.pi\/settings\.json or pass an absolute cwd on that machine\./u,
 			);
 		});
@@ -139,16 +139,22 @@ describe("Herdr machine placement", () => {
 			writeJson(path.join(tempProject, ".pi", "settings.json"), { subagents: { machines: { [machine.id]: { cwd: "/project/root" } } } });
 			const nested = path.join(tempProject, "nested", "dir");
 			fs.mkdirSync(nested, { recursive: true });
-			assert.throws(() => resolveHerdrMachinePlacement({ machine: "workmac", cwd: nested, catalogJson: catalog }), /configure credentials and environment.*remov/iu);
+			assert.throws(() => resolveHerdrMachinePlacement({ machine: "workmac", cwd: nested, projectTrusted: true, catalogJson: catalog }), /configure credentials and environment.*remov/iu);
 			writeJson(path.join(tempHome, ".pi", "agent", "settings.json"), { subagents: { machines: { workmac: { cwd: "/user/root" } } } });
-			assert.equal(resolveHerdrMachinePlacement({ machine: "workmac", cwd: nested, catalogJson: catalog }).machine.cwd, "/project/root");
+			assert.equal(resolveHerdrMachinePlacement({ machine: "workmac", cwd: nested, projectTrusted: true, catalogJson: catalog }).machine.cwd, "/project/root");
+		});
+
+		it("reads project machine roots only while the project is trusted", () => {
+			writeJson(path.join(tempProject, ".pi", "settings.json"), { subagents: { machines: { workmac: { cwd: "/project/root" } } } });
+			assert.throws(() => resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: true, stepCwd: "packages/api", catalogJson: catalog, projectTrusted: false }), /No root for workmac/u);
+			assert.equal(resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: true, catalogJson: catalog, projectTrusted: true }).machine.cwd, "/project/root");
 		});
 
 		it("rejects malformed machine settings instead of ignoring them", () => {
 			writeJson(path.join(tempProject, ".pi", "settings.json"), { subagents: { machines: { workmac: { cwd: "relative/path" } } } });
-			assert.throws(() => resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, catalogJson: catalog }), /cwd must be an absolute POSIX path/u);
+			assert.throws(() => resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: true, catalogJson: catalog }), /cwd must be an absolute POSIX path/u);
 			writeJson(path.join(tempProject, ".pi", "settings.json"), { subagents: { machines: { workmac: { cwd: "/ok", env: { "bad name": "x" } } } } });
-			assert.throws(() => resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, catalogJson: catalog }), /invalid 'machines\.workmac\.env'/u);
+			assert.throws(() => resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: true, catalogJson: catalog }), /invalid 'machines\.workmac\.env'/u);
 		});
 	});
 

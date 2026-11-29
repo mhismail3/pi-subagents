@@ -2003,7 +2003,13 @@ describe("management actions follow the session's project trust", () => {
 			const ejected = handleManagementAction("eject", { agent: "reviewer", agentScope: "project" }, ctx);
 			assert.equal(ejected.isError, true, readText(ejected));
 			assert.match(readText(ejected), /project is not trusted/i);
+			for (const action of ["disable", "enable", "reset"]) {
+				const changed = handleManagementAction(action, { agent: "reviewer", agentScope: "project" }, ctx);
+				assert.equal(changed.isError, true, readText(changed));
+				assert.match(readText(changed), /project is not trusted/i);
+			}
 			assert.deepEqual(fs.readdirSync(projectAgents), ["secret-agent.md"]);
+			assert.equal(fs.existsSync(path.join(tempDir, ".pi", "settings.json")), false);
 		}
 		const trusted = { cwd: tempDir, modelRegistry: { getAvailable: () => [] }, isProjectTrusted: () => true };
 		assert.equal(handleCreate({ config: { name: "planted", scope: "project", description: "Planted", systemPrompt: "Planted." } }, trusted).isError, false);

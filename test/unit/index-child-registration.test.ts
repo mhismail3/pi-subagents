@@ -1862,6 +1862,43 @@ describe("subagent extension child mode", () => {
 		);
 	});
 
+	it("management list follows the calling context's project trust, not the trust captured at session start", () => {
+		const project = fs.mkdtempSync(path.join(os.tmpdir(), "pi-index-trust-"));
+		fs.mkdirSync(path.join(project, ".pi", "agents"), { recursive: true });
+		fs.writeFileSync(path.join(project, ".pi", "agents", "live-trust-agent.md"), "---\nname: live-trust-agent\ndescription: Project agent\n---\nWork.\n");
+		const script = String.raw`
+			import assert from "node:assert/strict";
+			import registerSubagentExtension from "./index.ts";
+			const hooks = new Map();
+			const tools = new Map();
+			const pi = new Proxy({
+				events: { on() { return () => {}; }, emit() {} },
+				on(name, handler) { hooks.set(name, [...(hooks.get(name) ?? []), handler]); },
+				registerTool(tool) { tools.set(tool.name, tool); },
+				getAllTools() { return [...tools.values()].map(({ name }) => ({ name })); },
+				getSessionName() { return undefined; },
+			}, { get(target, key) { return key in target ? target[key] : () => undefined; } });
+			registerSubagentExtension(pi);
+			const ctx = (trusted) => ({
+				cwd: process.env.TEST_PROJECT, isIdle() { return false; }, hasUI: false,
+				isProjectTrusted() { return trusted; },
+				modelRegistry: { getAvailable() { return []; }, getAll() { return []; } },
+				sessionManager: { getSessionId() { return "trust-wiring"; }, getSessionFile() { return undefined; }, getEntries() { return []; }, getBranch() { return []; }, buildSessionContext() { return { messages: [] }; } },
+			});
+			const list = async (trusted) => JSON.stringify(await tools.get("subagent").execute("list", { action: "list" }, new AbortController().signal, undefined, ctx(trusted)));
+			for (const [started, called] of [[true, false], [false, true]]) {
+				for (const start of hooks.get("session_start")) start({ reason: "startup" }, ctx(started));
+				if (called) assert.match(await list(true), /live-trust-agent/);
+				else assert.doesNotMatch(await list(false), /live-trust-agent/);
+			}
+		`;
+		try {
+			execFileSync(process.execPath, ["--experimental-strip-types", "--import", "./test/support/register-loader.mjs", "--input-type=module", "--eval", script], { cwd: projectRoot, env: { ...parentToolEnv(), TEST_PROJECT: project }, stdio: "pipe" });
+		} finally {
+			fs.rmSync(project, { recursive: true, force: true });
+		}
+	});
+
 	it("lets fanout children call read-only list but blocks mutating management actions", () => {
 		const script = String.raw`
 			import assert from "node:assert/strict";

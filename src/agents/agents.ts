@@ -640,7 +640,7 @@ function collectPackageSubagentPaths(cwd: string, options: { includeUser: boolea
 		}
 	};
 	// Resolving the project root reads project settings, which an untrusted project does not supply.
-	if (options.projectTrusted !== false) {
+	if (options.projectTrusted === true) {
 		const projectRoot = findConfiguredProjectRoot(cwd) ?? cwd;
 		packageRoots.push({ root: projectRoot, scope: "root" });
 		watchPaths.push(path.join(projectRoot, "package.json"));

@@ -233,13 +233,12 @@ function modelWarning(ctx: ManagementContext, model: string | undefined): string
 
 function skillsWarning(ctx: ManagementContext, agent: Pick<AgentConfig, "skills" | "skillPath" | "filePath">): string | undefined {
 	if (!agent.skills?.length) return undefined;
-	const cwd = ctx.cwd;
 	const { missing } = resolveSkills(
 		agent.skills,
-		cwd,
+		ctx.cwd,
 		sessionProjectTrusted(ctx),
 		agent.skillPath,
-		agent.filePath ? path.dirname(agent.filePath) : cwd,
+		agent.filePath ? path.dirname(agent.filePath) : ctx.cwd,
 	);
 	return missing.length ? `Warning: skills not found: ${missing.join(", ")}.` : undefined;
 }
@@ -1346,6 +1345,7 @@ function handleDisable(params: ManagementParams, ctx: ManagementContext): AgentT
 	if (parsedScope.error) return parsedScope.error;
 	const scope = parsedScope.scope!;
 	const d = discoverCatalog(ctx);
+	if (scope === "project" && !d.projectTrusted) return result(UNTRUSTED_PROJECT_SCOPE, true);
 	if (scope === "project" && d.projectSettingsPath === null) {
 		return result("Project override is not available here: no project config root (.pi or .agents) was found above the cwd. Use agentScope: 'user' or run from inside a project.", true);
 	}
@@ -1371,6 +1371,7 @@ function handleEnable(params: ManagementParams, ctx: ManagementContext): AgentTo
 	if (parsedScope.error) return parsedScope.error;
 	const scope = parsedScope.scope!;
 	const d = discoverCatalog(ctx);
+	if (scope === "project" && !d.projectTrusted) return result(UNTRUSTED_PROJECT_SCOPE, true);
 	if (scope === "project" && d.projectSettingsPath === null) {
 		return result("Project override is not available here: no project config root (.pi or .agents) was found above the cwd. Use agentScope: 'user' or run from inside a project.", true);
 	}
@@ -1401,6 +1402,7 @@ function handleReset(params: ManagementParams, ctx: ManagementContext): AgentToo
 	if (parsedScope.error) return parsedScope.error;
 	const scope = parsedScope.scope!;
 	const d = discoverCatalog(ctx);
+	if (scope === "project" && !d.projectTrusted) return result(UNTRUSTED_PROJECT_SCOPE, true);
 	if (scope === "project" && d.projectSettingsPath === null) {
 		return result("Project override is not available here: no project config root (.pi or .agents) was found above the cwd. Use agentScope: 'user' or run from inside a project.", true);
 	}
