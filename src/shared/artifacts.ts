@@ -163,6 +163,7 @@ export function getArtifactsDir(
 	sessionFile: string | null,
 	projectCwd?: string,
 	dirPreference: ArtifactDirPreference = "session",
+	projectTrusted = false,
 ): string {
 	switch (dirPreference) {
 		case "session":
@@ -174,7 +175,7 @@ export function getArtifactsDir(
 		case "temp":
 			return TEMP_ARTIFACTS_DIR;
 		case "project":
-			if (projectCwd) return getProjectArtifactsDir(projectCwd);
+			if (projectCwd && projectTrusted) return getProjectArtifactsDir(projectCwd);
 			if (sessionFile) {
 				const sessionDir = path.dirname(sessionFile);
 				return path.join(sessionDir, "subagent-artifacts");

@@ -4160,7 +4160,7 @@ export async function runSubagent(
 			}
 
 			try {
-				if (group.worktree) ensureParallelProgressFile(cwd, group);
+				if (group.worktree && config.projectTrusted === true) ensureParallelProgressFile(cwd, group);
 				const groupStartTime = Date.now();
 				markParallelGroupRunning({
 					statusPayload,

@@ -1171,6 +1171,27 @@ describe("async execution utilities", { skip: !available ? "pi packages not avai
 		assert.equal(status.steps?.[0]?.sessionFile, path.join(tempDir, "parent-fork-layout", "forks", id, "forked.jsonl"));
 	});
 
+	it("writes artifactDir project artifacts into the project only while it is trusted", { skip: !isAsyncAvailable() || !createSubagentExecutor ? "jiti or executor not available" : undefined }, async () => {
+		const sessionFile = path.join(tempDir, "sessions", "parent-session", "session.jsonl");
+		for (const projectTrusted of [false, true]) {
+			const project = path.join(tempDir, `project-${projectTrusted}`);
+			fs.mkdirSync(project);
+			const ctx = { ...makeMinimalCtx(project), isProjectTrusted: () => projectTrusted };
+			ctx.sessionManager.getSessionFile = () => sessionFile;
+			const executor = makeAsyncExecutor([makeAgent("worker")], { artifactDir: "project" });
+			mockPi.onCall({ output: "foreground artifact" });
+			const foreground = await executor.execute(`project-artifacts-fg-${projectTrusted}`, { agent: "worker", task: "Inspect", acceptance: false }, new AbortController().signal, undefined, ctx);
+			assert.equal(foreground.isError, undefined, foreground.content[0]?.text);
+			mockPi.onCall({ output: "background artifact" });
+			const background = await executor.execute(`project-artifacts-bg-${projectTrusted}`, { agent: "worker", task: "Inspect", async: true, acceptance: false }, new AbortController().signal, undefined, ctx) as AsyncExecutionResult;
+			assert.equal(background.isError, undefined, background.content[0]?.text);
+			await readAsyncPayload(background.details.asyncId!);
+			const descriptor = JSON.parse(fs.readFileSync(path.join(background.details.asyncDir!, "recovery-descriptor.json"), "utf-8"));
+			assert.equal(descriptor.artifactsDir, projectTrusted ? path.join(project, ".pi", "subagents", "artifacts") : path.join(path.dirname(sessionFile), "subagent-artifacts"));
+			assert.equal(fs.existsSync(path.join(project, ".pi")), projectTrusted);
+		}
+	});
+
 	it("launches foreground and background children with the parent session's project trust", { skip: !isAsyncAvailable() || !createSubagentExecutor ? "jiti or executor not available" : undefined }, async () => {
 		const executor = makeAsyncExecutor([makeAgent("worker")]);
 		const ctx = { ...makeMinimalCtx(tempDir), isProjectTrusted: () => false };

@@ -666,6 +666,7 @@ function fleetArtifactsRoot(state: SubagentState, cwd: string): string {
 		state.parentSessionFile ?? null,
 		cwd,
 		state.artifactDirPreference,
+		state.projectTrusted === true,
 	);
 }
 
@@ -708,7 +709,7 @@ function transcriptTarget(item: FleetItem, state: SubagentState): { path: string
 			item.run.asyncDir,
 			fleetArtifactsRoot(state, state.baseCwd),
 			trackedJob?.cwd ? fleetArtifactsRoot(state, trackedJob.cwd) : undefined,
-			item.run.sessionFile ? getArtifactsDir(item.run.sessionFile, item.run.cwd ?? state.baseCwd, state.artifactDirPreference) : undefined,
+			item.run.sessionFile ? getArtifactsDir(item.run.sessionFile, item.run.cwd ?? state.baseCwd, state.artifactDirPreference, state.projectTrusted === true) : undefined,
 		]),
 		...(!step?.transcriptPath && recordedSessionFile ? { trustedFiles: [recordedSessionFile], trustedFileRoot: state.trustedSessionFileRoot } : {}),
 	};

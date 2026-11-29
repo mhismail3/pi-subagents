@@ -319,6 +319,31 @@ setTimeout(() => process.exit(90), 15000).unref();
 		});
 	}
 
+	it("background worktree groups write the run cwd progress.md only while the project is trusted", { skip: !isAsyncAvailable() ? "jiti not available" : undefined, timeout: 30_000 }, async () => {
+		const repo = createRepo("pi-runner-progress-trust-");
+		const baseDir = createTempDir();
+		try {
+			for (const projectTrusted of [false, true]) {
+				const id = `async-progress-trust-${projectTrusted}-${Date.now().toString(36)}`;
+				mockPi.onCall({ output: "done" });
+				const receipt = executeAsyncChain(id, {
+					chain: [{ parallel: [{ agent: "worker", task: `Edit\n\n---\nUpdate progress at: ${path.join(repo, "progress.md")}` }], worktree: true }],
+					agents: [makeAgent("worker")],
+					ctx: { pi: { events: createEventBus() }, cwd: repo, currentSessionId: "session-1", projectTrusted },
+					artifactConfig: { enabled: false, includeInput: false, includeOutput: false, includeJsonl: false, includeMetadata: false, cleanupDays: 7 },
+					shareEnabled: false, sessionRoot: path.join(tempDir, "sessions"), maxSubagentDepth: 2, acceptance: false,
+					worktreeProvider: "native", worktreeBaseDir: path.join(baseDir, `trees-${projectTrusted}`),
+				});
+				assert.equal(receipt.isError, undefined, receipt.content[0]?.text);
+				await readAsyncPayload(id);
+				assert.equal(fs.existsSync(path.join(repo, "progress.md")), projectTrusted);
+			}
+		} finally {
+			removeTempDir(baseDir);
+			removeTempDir(repo);
+		}
+	});
+
 	it("does not start child work when initial async status cannot be written", { skip: !isAsyncAvailable() ? "jiti not available" : undefined }, async () => {
 		const id = `async-status-write-fail-${Date.now().toString(36)}`;
 		fs.mkdirSync(path.join(ASYNC_DIR, id, "status.json"), { recursive: true });

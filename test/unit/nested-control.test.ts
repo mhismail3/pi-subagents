@@ -225,7 +225,8 @@ describe("nested control routing", () => {
 			const route = createNestedRun("nested-foreground");
 			const state = createState();
 			state.artifactDirPreference = "project";
-			const artifactRoot = getArtifactsDir(null, root, "project");
+			state.projectTrusted = true;
+			const artifactRoot = getArtifactsDir(null, root, "project", true);
 			fs.mkdirSync(artifactRoot, { recursive: true });
 			fs.writeFileSync(getArtifactPaths(artifactRoot, "root-control", "orchestrator", 0).transcriptPath,
 				`${JSON.stringify({ recordType: "message", role: "assistant", text: "LIVE_FOREGROUND_ACTIVITY" })}\n`);
