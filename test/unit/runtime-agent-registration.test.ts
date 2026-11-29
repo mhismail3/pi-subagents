@@ -96,7 +96,7 @@ describe("runtime agent registration", () => {
 			},
 		});
 
-		const agents = mergeRuntimeAgents(pi, discoverAgents(tempProject, "both")).agents;
+		const agents = mergeRuntimeAgents(pi, discoverAgents(tempProject, "both", undefined, { projectTrusted: true })).agents;
 		const agent = agents.find((candidate) => candidate.name === "runtime-helper");
 		assert.equal(agent?.source, "runtime");
 		assert.deepEqual(agent?.aliases, ["helper"]);
@@ -104,7 +104,7 @@ describe("runtime agent registration", () => {
 		assert.equal(fs.existsSync(settingsPath), false);
 
 		registration.dispose();
-		assert.equal(mergeRuntimeAgents(pi, discoverAgents(tempProject, "both")).agents.some((candidate) => candidate.name === "runtime-helper"), false);
+		assert.equal(mergeRuntimeAgents(pi, discoverAgents(tempProject, "both", undefined, { projectTrusted: true })).agents.some((candidate) => candidate.name === "runtime-helper"), false);
 		registration.dispose();
 	});
 
@@ -120,7 +120,7 @@ describe("runtime agent registration", () => {
 			},
 		});
 
-		const agents = mergeRuntimeAgents(pi, discoverAgents(tempProject, "both")).agents;
+		const agents = mergeRuntimeAgents(pi, discoverAgents(tempProject, "both", undefined, { projectTrusted: true })).agents;
 		const agent = agents.find((candidate) => candidate.name === "runtime-global-helper");
 		assert.equal(agent?.inheritProjectContext, true);
 		assert.equal(agent?.inheritGlobalContext, true);
@@ -140,7 +140,7 @@ describe("runtime agent registration", () => {
 			},
 		});
 
-		const agent = mergeRuntimeAgents(pi, discoverAgents(tempProject, "both")).agents.find((candidate) => candidate.name === "runtime-exclude-helper");
+		const agent = mergeRuntimeAgents(pi, discoverAgents(tempProject, "both", undefined, { projectTrusted: true })).agents.find((candidate) => candidate.name === "runtime-exclude-helper");
 		assert.deepEqual(agent?.excludeTools, ["write", "unknown_tool"]);
 		registration.dispose();
 	});
@@ -156,15 +156,15 @@ describe("runtime agent registration", () => {
 			definition: { description: "Event helper", systemPrompt: "Help through the owner." },
 		});
 
-		assert.equal(mergeRuntimeAgents(ownerPi, discoverAgents(tempProject, "both")).agents.some((agent) => agent.name === "runtime-event-helper"), true);
-		assert.equal(mergeRuntimeAgents(consumerPi, discoverAgents(tempProject, "both")).agents.some((agent) => agent.name === "runtime-event-helper"), false);
+		assert.equal(mergeRuntimeAgents(ownerPi, discoverAgents(tempProject, "both", undefined, { projectTrusted: true })).agents.some((agent) => agent.name === "runtime-event-helper"), true);
+		assert.equal(mergeRuntimeAgents(consumerPi, discoverAgents(tempProject, "both", undefined, { projectTrusted: true })).agents.some((agent) => agent.name === "runtime-event-helper"), false);
 		assert.throws(
 			() => registerAgentViaEvents({ pi: consumerPi, name: "runtime-event-helper", definition: { description: "Duplicate", systemPrompt: "Duplicate." } }),
 			/collides with runtime agent 'runtime-event-helper'/,
 		);
 
 		registration.dispose();
-		assert.equal(mergeRuntimeAgents(ownerPi, discoverAgents(tempProject, "both")).agents.some((agent) => agent.name === "runtime-event-helper"), false);
+		assert.equal(mergeRuntimeAgents(ownerPi, discoverAgents(tempProject, "both", undefined, { projectTrusted: true })).agents.some((agent) => agent.name === "runtime-event-helper"), false);
 		unsubscribe();
 		clearRuntimeAgentsForPi(ownerPi);
 	});
@@ -182,8 +182,8 @@ describe("runtime agent registration", () => {
 			name: "first-owner-agent",
 			definition: { description: "First owner", systemPrompt: "Use the first owner." },
 		});
-		assert.equal(mergeRuntimeAgents(firstOwner, discoverAgents(tempProject, "both")).agents.some((agent) => agent.name === "first-owner-agent"), true);
-		assert.equal(mergeRuntimeAgents(secondOwner, discoverAgents(tempProject, "both")).agents.some((agent) => agent.name === "first-owner-agent"), false);
+		assert.equal(mergeRuntimeAgents(firstOwner, discoverAgents(tempProject, "both", undefined, { projectTrusted: true })).agents.some((agent) => agent.name === "first-owner-agent"), true);
+		assert.equal(mergeRuntimeAgents(secondOwner, discoverAgents(tempProject, "both", undefined, { projectTrusted: true })).agents.some((agent) => agent.name === "first-owner-agent"), false);
 
 		registration.dispose();
 		unsubscribeFirst();
@@ -289,8 +289,8 @@ describe("runtime agent registration", () => {
 			definition: { description: "Runtime pinned helper", systemPrompt: "Help.", model: "anthropic/claude-sonnet-4" },
 		});
 		try {
-			const settings = { cwd: tempProject, scope: "both" as const };
-			const merged = mergeRuntimeAgents(pi, discoverAgents(tempProject, "both"), undefined, settings).agents;
+			const settings = { cwd: tempProject, scope: "both" as const, projectTrusted: true };
+			const merged = mergeRuntimeAgents(pi, discoverAgents(tempProject, "both", undefined, { projectTrusted: true }), undefined, settings).agents;
 			const defaulted = merged.find((candidate) => candidate.name === "runtime-default-helper");
 			assert.equal(defaulted?.model, "openai/gpt-5-mini");
 			assert.equal(defaulted?.thinking, "low");
@@ -304,7 +304,7 @@ describe("runtime agent registration", () => {
 			assert.equal(kept?.modelSource, undefined);
 			assert.equal(kept?.thinking, "low");
 
-			const bare = mergeRuntimeAgents(pi, discoverAgents(tempProject, "both")).agents
+			const bare = mergeRuntimeAgents(pi, discoverAgents(tempProject, "both", undefined, { projectTrusted: true })).agents
 				.find((candidate) => candidate.name === "runtime-default-helper");
 			assert.equal(bare?.model, undefined, "without a settings context the registered definition is returned as-is");
 		} finally {
@@ -348,7 +348,7 @@ describe("runtime agent registration", () => {
 			definition: { description: "Runtime cleared helper", systemPrompt: "Help.", model: "openai/gpt-5-mini" },
 		});
 		try {
-			const merged = mergeRuntimeAgents(pi, discoverAgents(tempProject, "both"), undefined, { cwd: tempProject, scope: "both" }).agents;
+			const merged = mergeRuntimeAgents(pi, discoverAgents(tempProject, "both", undefined, { projectTrusted: true }), undefined, { cwd: tempProject, scope: "both", projectTrusted: true }).agents;
 			const agent = merged.find((candidate) => candidate.name === "runtime-override-helper");
 			assert.equal(agent?.model, "anthropic/claude-sonnet-4", "user override model wins over defaultModel");
 			assert.equal(agent?.thinking, "medium", "project override thinking wins over user override thinking");
@@ -474,7 +474,7 @@ describe("runtime agent registration", () => {
 		writeProjectAgent("project-helper", ["helper"]);
 
 		assert.throws(
-			() => mergeRuntimeAgents(pi, discoverAgents(tempProject, "both")),
+			() => mergeRuntimeAgents(pi, discoverAgents(tempProject, "both", undefined, { projectTrusted: true })),
 			/collides with configured agent 'project-helper' on name or alias 'helper'/,
 		);
 	});
@@ -483,10 +483,10 @@ describe("runtime agent registration", () => {
 		registerAgent({ pi, name: "hidden-user", definition: { description: "Runtime helper", systemPrompt: "Help." } });
 		writeUserAgent("hidden-user");
 		writeProjectAgent("hidden-user");
-		const discovered = discoverAgents(tempProject, "both");
+		const discovered = discoverAgents(tempProject, "both", undefined, { projectTrusted: true });
 		assert.equal(discovered.agents.find((agent) => agent.name === "hidden-user")?.source, "project");
 
-		const allDiscovered = discoverAgentsAll(tempProject);
+		const allDiscovered = discoverAgentsAll(tempProject, undefined, { projectTrusted: true });
 		const all = [...allDiscovered.builtin, ...allDiscovered.package, ...allDiscovered.user, ...allDiscovered.project];
 		assert.throws(
 			() => mergeRuntimeAgents(pi, discovered, all),
@@ -497,8 +497,8 @@ describe("runtime agent registration", () => {
 	it("fails closed against configured definitions hidden by explicit scope", () => {
 		registerAgent({ pi, name: "hidden-user", definition: { description: "Runtime helper", systemPrompt: "Help." } });
 		writeUserAgent("hidden-user");
-		const projectScoped = discoverAgents(tempProject, "project");
-		const allProject = discoverAgentsAll(tempProject);
+		const projectScoped = discoverAgents(tempProject, "project", undefined, { projectTrusted: true });
+		const allProject = discoverAgentsAll(tempProject, undefined, { projectTrusted: true });
 		assert.equal(projectScoped.agents.some((agent) => agent.name === "hidden-user"), false);
 		assert.throws(
 			() => mergeRuntimeAgents(pi, projectScoped, [...allProject.builtin, ...allProject.package, ...allProject.user, ...allProject.project]),

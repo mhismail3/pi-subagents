@@ -584,7 +584,7 @@ function collectSettingsPackageRoots(settingsFile: string, baseDir: string): str
 function collectPackageSubagentPaths(cwd: string, options: { includeUser: boolean; includeProject: boolean; globalNpmRoot?: string | null; projectTrusted?: boolean } = { includeUser: true, includeProject: true }): PackageSubagentPaths {
 	const agentDir = getAgentDir();
 	const projectRoot = findConfiguredProjectRoot(cwd) ?? cwd;
-	const projectTrusted = options.projectTrusted !== false;
+	const projectTrusted = options.projectTrusted === true;
 	const packageRoots: Array<{ root: string; scope: PackageScope }> = projectTrusted ? [
 		{ root: projectRoot, scope: "root" },
 	] : [];
@@ -888,7 +888,7 @@ function getUserAgentSettingsPath(): string {
 	return path.join(getAgentDir(), "settings.json");
 }
 
-function getProjectAgentSettingsPath(cwd: string, projectTrusted = true): string | null {
+function getProjectAgentSettingsPath(cwd: string, projectTrusted: boolean): string | null {
 	const projectRoot = projectTrusted ? findConfiguredProjectRoot(cwd) : null;
 	return projectRoot ? path.join(getProjectConfigDir(projectRoot), "settings.json") : null;
 }
@@ -1625,7 +1625,7 @@ function runtimeAgentOverrides(settings: SubagentSettings): SubagentSettings {
  */
 export function applyRuntimeAgentSettings(agents: AgentConfig[], context: RuntimeAgentSettingsContext): AgentConfig[] {
 	if (agents.length === 0) return agents;
-	const sources = getAgentDiscoverySources(context.cwd, context.preferredModelProvider, false, undefined, context.projectTrusted !== false);
+	const sources = getAgentDiscoverySources(context.cwd, context.preferredModelProvider, false, undefined, context.projectTrusted === true);
 	const { user, project } = settingsForScope(sources, context.scope);
 	const defaultProvider = resolveSubagentDefaultProvider(user, project, sources.projectSettingsPath);
 	const defaultModel = resolveSubagentDefaultModel(user, project, sources.userSettingsPath, sources.projectSettingsPath, defaultProvider);
@@ -1681,9 +1681,10 @@ export function saveBuiltinAgentOverride(
 	cwd: string,
 	name: string,
 	scope: "user" | "project",
+	projectTrusted: boolean,
 	override: BuiltinAgentOverrideConfig,
 ): string {
-	const filePath = scope === "project" ? getProjectAgentSettingsPath(cwd) : getUserAgentSettingsPath();
+	const filePath = scope === "project" ? getProjectAgentSettingsPath(cwd, projectTrusted) : getUserAgentSettingsPath();
 	if (!filePath) throw new Error("Project override is not available here. No project config root was found.");
 
 	return withSettingsFileLease(filePath, () => {
@@ -1703,8 +1704,8 @@ export function saveBuiltinAgentOverride(
 	});
 }
 
-export function removeBuiltinAgentOverride(cwd: string, name: string, scope: "user" | "project", options?: { preserveMachine?: boolean }): { path: string; removed: boolean; machinePreserved: boolean } {
-	const filePath = scope === "project" ? getProjectAgentSettingsPath(cwd) : getUserAgentSettingsPath();
+export function removeBuiltinAgentOverride(cwd: string, name: string, scope: "user" | "project", projectTrusted: boolean, options?: { preserveMachine?: boolean }): { path: string; removed: boolean; machinePreserved: boolean } {
+	const filePath = scope === "project" ? getProjectAgentSettingsPath(cwd, projectTrusted) : getUserAgentSettingsPath();
 	if (!filePath) throw new Error("Project override is not available here. No project config root was found.");
 	if (!fs.existsSync(filePath)) return { path: filePath, removed: false, machinePreserved: false };
 
@@ -1738,9 +1739,10 @@ export function mergeBuiltinAgentOverride(
 	cwd: string,
 	name: string,
 	scope: "user" | "project",
+	projectTrusted: boolean,
 	fields: BuiltinAgentOverrideConfig,
 ): string {
-	const filePath = scope === "project" ? getProjectAgentSettingsPath(cwd) : getUserAgentSettingsPath();
+	const filePath = scope === "project" ? getProjectAgentSettingsPath(cwd, projectTrusted) : getUserAgentSettingsPath();
 	if (!filePath) throw new Error("Project override is not available here. No project config root was found.");
 
 	return withSettingsFileLease(filePath, () => {
@@ -1768,9 +1770,10 @@ export function removeBuiltinAgentOverrideFields(
 	cwd: string,
 	name: string,
 	scope: "user" | "project",
+	projectTrusted: boolean,
 	fields: string[],
 ): { path: string; removed: boolean } {
-	const filePath = scope === "project" ? getProjectAgentSettingsPath(cwd) : getUserAgentSettingsPath();
+	const filePath = scope === "project" ? getProjectAgentSettingsPath(cwd, projectTrusted) : getUserAgentSettingsPath();
 	if (!filePath) throw new Error("Project override is not available here. No project config root was found.");
 	if (!fs.existsSync(filePath)) return { path: filePath, removed: false };
 
@@ -2357,7 +2360,7 @@ function isDirectory(p: string): boolean {
 	}
 }
 
-function resolveNearestProjectAgentDirs(cwd: string, projectTrusted = true): { readDirs: string[]; candidateDirs: string[]; preferredDir: string | null } {
+function resolveNearestProjectAgentDirs(cwd: string, projectTrusted: boolean): { readDirs: string[]; candidateDirs: string[]; preferredDir: string | null } {
 	const projectRoot = projectTrusted ? findConfiguredProjectRoot(cwd) : null;
 	if (!projectRoot) return { readDirs: [], candidateDirs: [], preferredDir: null };
 
@@ -2520,7 +2523,7 @@ export interface AgentDiscoverySnapshot {
 /** Undefined uses synchronous npm lookup; null skips global npm discovery. */
 export interface AgentDiscoveryOptions {
 	globalNpmRoot?: string | null;
-	/** The session's project trust; false reads nothing from the Project root (agents, chains, settings, packages). */
+	/** The session's project trust; only `true` reads the Project root (agents, chains, settings, packages). */
 	projectTrusted?: boolean;
 }
 
@@ -2757,7 +2760,7 @@ function ensureDiscoveryChains(sources: AgentDiscoverySources): void {
 	sources.watchPaths = [...new Set([...sources.watchPaths, ...watchPaths])];
 }
 
-function getAgentDiscoverySources(cwd: string, preferredModelProvider?: string, includeChains = false, globalNpmRoot?: string | null, projectTrusted = true): AgentDiscoverySources {
+function getAgentDiscoverySources(cwd: string, preferredModelProvider: string | undefined, includeChains: boolean, globalNpmRoot: string | null | undefined, projectTrusted: boolean): AgentDiscoverySources {
 	const key = discoveryCacheKey(cwd, preferredModelProvider, globalNpmRoot, projectTrusted);
 	const cached = agentDiscoveryCache.get(key);
 	if (cached && cached.fingerprint === discoveryFingerprint(cached.sources)) {
@@ -2951,7 +2954,7 @@ export function discoverAgentSnapshot(
 	options: AgentDiscoveryOptions & { includeChains?: boolean } = {},
 ): AgentDiscoverySnapshot {
 	const includeChains = options.includeChains !== false;
-	const sources = getAgentDiscoverySources(cwd, preferredModelProvider, includeChains, options.globalNpmRoot, options.projectTrusted !== false);
+	const sources = getAgentDiscoverySources(cwd, preferredModelProvider, includeChains, options.globalNpmRoot, options.projectTrusted === true);
 	return { effective: buildEffectiveDiscovery(sources, scope), all: buildAllDiscovery(sources, includeChains, scope) };
 }
 
@@ -2959,7 +2962,7 @@ function discoverAgentsUncached(cwd: string, scope: AgentScope, preferredModelPr
 	const effectiveCwd = path.resolve(cwd);
 	const userDirOld = path.join(getAgentDir(), "agents");
 	const userDirNew = path.join(os.homedir(), ".agents");
-	const projectTrusted = options.projectTrusted !== false;
+	const projectTrusted = options.projectTrusted === true;
 	const { readDirs: projectAgentDirs, candidateDirs: projectCandidateDirs, preferredDir: projectAgentsDir } = resolveNearestProjectAgentDirs(effectiveCwd, projectTrusted);
 	const userSettingsPath = getUserAgentSettingsPath();
 	const projectSettingsPath = getProjectAgentSettingsPath(effectiveCwd, projectTrusted);
@@ -3009,7 +3012,7 @@ function discoverAgentsUncached(cwd: string, scope: AgentScope, preferredModelPr
 
 export function discoverAgents(cwd: string, scope: AgentScope, preferredModelProvider?: string, options: AgentDiscoveryOptions = {}): AgentDiscoveryResult {
 	if (scope !== "both") return discoverAgentsUncached(cwd, scope, preferredModelProvider, options);
-	const sources = getAgentDiscoverySources(cwd, preferredModelProvider, false, options.globalNpmRoot, options.projectTrusted !== false);
+	const sources = getAgentDiscoverySources(cwd, preferredModelProvider, false, options.globalNpmRoot, options.projectTrusted === true);
 	return buildEffectiveDiscovery(sources, scope);
 }
 

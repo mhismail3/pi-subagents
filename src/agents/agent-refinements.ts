@@ -424,7 +424,8 @@ export function collectBoundedRefinementEvidence(cwd: string, agentName: string,
 	return evidencePacket(items);
 }
 
-export function appendAgentRefinementOverlay(systemPrompt: string, input: { cwd: string; agentName: string }): string {
+export function appendAgentRefinementOverlay(systemPrompt: string, input: { cwd: string; agentName: string; projectTrusted: boolean }): string {
+	if (!input.projectTrusted) return systemPrompt;
 	let current = "";
 	let filePath = "";
 	try {
@@ -547,6 +548,7 @@ function resolveOneAgent(cwd: string, agentName: string, projectTrusted: boolean
 export async function handleRefinementAction(action: RefinementAction, params: { agent?: string }, ctx: RefinementActionContext): Promise<AgentToolResult<Details>> {
 	const requestedAgent = params.agent?.trim();
 	if (!requestedAgent) return result(`${action} requires agent. Use /subagents-refine <agent> or subagent({ action: "${action}", agent: "<agent>" }).`, true);
+	if (!ctx.projectTrusted) return result(`${action} is unavailable: the project is not trusted, so its refinement overlays are neither read nor written.`, true);
 	let resolved: { ok: true; agent: AgentConfig } | { ok: false; error: string };
 	try { resolved = resolveOneAgent(ctx.cwd, requestedAgent, ctx.projectTrusted); } catch (error) { return result(error instanceof Error ? error.message : String(error), true); }
 	if (!resolved.ok) return result(resolved.error, true);

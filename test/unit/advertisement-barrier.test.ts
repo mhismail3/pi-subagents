@@ -67,7 +67,8 @@ else setTimeout(() => { if (phase === "old") fs.writeFileSync(${JSON.stringify(o
 			register(pi);
 			const ctx = {
 				cwd: process.env.TEST_PROJECT, isIdle() { return false; }, hasUI: false, model: { provider: "test", id: "test" },
-				isProjectTrusted() { return true; }, modelRegistry: { getAvailable() { return []; }, getAll() { return []; } },
+				isProjectTrusted() { return true; },
+				modelRegistry: { getAvailable() { return []; }, getAll() { return []; } },
 				sessionManager: { getSessionId() { return "barrier-test"; }, getSessionFile() { return undefined; }, getBranch() { return []; }, buildSessionContext() { return { messages: [] }; } },
 			};
 			const start = hooks.get("session_start").at(-2);
@@ -102,7 +103,7 @@ else setTimeout(() => { if (phase === "old") fs.writeFileSync(${JSON.stringify(o
 			assert.match(loader.content[0].text, /Otherwise, wait for the next user prompt; do not retry now\./);
 			assert.match(loader.content[0].text, /Start Pi with --exclude-tools subagents_enable to keep subagent always available\./);
 			process.env.TEST_NPM_PHASE = "seed";
-			assert.ok(discoverAgents(ctx.cwd, "both").agents.some((agent) => agent.name === "global-specialist"));
+			assert.ok(discoverAgents(ctx.cwd, "both", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "global-specialist"));
 			process.env.TEST_NPM_PHASE = "old";
 			start({ reason: "reload" }, ctx);
 			await new Promise((resolve) => setTimeout(resolve, 50));

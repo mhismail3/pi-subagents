@@ -136,7 +136,7 @@ Inspect env.
 			},
 		}, null, 2));
 
-		const discovered = discoverAgentsAll(cwd);
+		const discovered = discoverAgentsAll(cwd, undefined, { projectTrusted: true });
 		assert.equal(discovered.userDir, path.join(agentDir, "agents"));
 		assert.equal(discovered.userChainDir, path.join(agentDir, "chains"));
 		assert.equal(discovered.userSettingsPath, settingsPath);
@@ -185,7 +185,7 @@ description: Another stale backup agent
 This definition must not be executable either.
 `);
 
-		const discovered = discoverAgentsAll(cwd);
+		const discovered = discoverAgentsAll(cwd, undefined, { projectTrusted: true });
 		assert.ok(discovered.user.find((agent) => agent.name === "root-agent" && agent.filePath === rootAgentPath));
 		assert.equal(discovered.user.some((agent) => agent.name === "stale"), false);
 		assert.equal(discovered.user.some((agent) => agent.name === "also-stale"), false);

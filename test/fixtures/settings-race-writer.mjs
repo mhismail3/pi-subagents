@@ -44,7 +44,7 @@ const profiles = await import("../../src/profiles/profiles.ts");
 process.send({ type: "ready" });
 wait(path.join(barriers, `${role}.start`));
 const run = () => {
-	if (operation === "save") agents.saveBuiltinAgentOverride(project, role, "project", { disabled: true });
+	if (operation === "save") agents.saveBuiltinAgentOverride(project, role, "project", true, { disabled: true });
 	else if (operation === "watchdog") watchdog.writeUserWatchdogEnabled(true);
 	else if (operation === "profile") profiles.applySubagentProfile("race");
 	else throw new Error(`Unknown operation ${operation}`);

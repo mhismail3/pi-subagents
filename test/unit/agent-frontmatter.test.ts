@@ -107,11 +107,11 @@ describe("agent outputSchema frontmatter", () => {
 		const project = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-output-schema-"));
 		tempDirs.push(project);
 		writeAgent(path.join(project, ".pi", "agents", "typed.md"), `---\nname: typed\ndescription: Typed agent\noutputSchema: {"type":"object","required":["ok"],"properties":{"ok":{"type":"boolean"}}}\n---\n\nReturn data.\n`);
-		const discovered = discoverAgents(project, "project");
+		const discovered = discoverAgents(project, "project", undefined, { projectTrusted: true });
 		const typed = discovered.agents.find((agent) => agent.name === "typed");
 		assert.deepEqual(typed?.outputSchema, { type: "object", required: ["ok"], properties: { ok: { type: "boolean" } } });
 		writeAgent(path.join(project, ".pi", "agents", "typed.md"), serializeAgent(typed!));
-		assert.deepEqual(discoverAgents(project, "project").agents.find((agent) => agent.name === "typed")?.outputSchema, typed?.outputSchema);
+		assert.deepEqual(discoverAgents(project, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "typed")?.outputSchema, typed?.outputSchema);
 	}));
 
 	it("rejects malformed, null, and array output schemas", () => withTempHome(() => {
@@ -120,7 +120,7 @@ describe("agent outputSchema frontmatter", () => {
 		for (const [name, value] of [["malformed", "{"], ["null", "null"], ["array", "[]"]]) {
 			writeAgent(path.join(project, ".pi", "agents", `${name}.md`), `---\nname: ${name}\ndescription: Invalid schema\noutputSchema: ${value}\n---\nBody\n`);
 		}
-		const discovered = discoverAgents(project, "project");
+		const discovered = discoverAgents(project, "project", undefined, { projectTrusted: true });
 		assert.deepEqual(discovered.agents.filter((agent) => ["malformed", "null", "array"].includes(agent.name)), []);
 		assert.equal(discovered.agentDiagnostics?.length, 3);
 		assert.match(discovered.agentDiagnostics?.find(({ name }) => name === "malformed")?.error ?? "", /JSON|position|property/i);
@@ -139,7 +139,7 @@ describe("agent allowedAgents frontmatter", () => {
 		writeAgent(path.join(dir, "blocked.md"), "---\nname: blocked\ndescription: Blocked\nallowedAgents:\n  - reviewer\n  - package.scout\n---\n\nPrompt.\n");
 		writeAgent(path.join(dir, "invalid.md"), "---\nname: invalid\ndescription: Invalid\nallowedAgents: bad name\n---\n\nPrompt.\n");
 
-		const discovered = discoverAgents(project, "project");
+		const discovered = discoverAgents(project, "project", undefined, { projectTrusted: true });
 		assert.equal(discovered.agents.find((entry) => entry.name === "omitted")?.allowedAgents, undefined);
 		assert.deepEqual(discovered.agents.find((entry) => entry.name === "empty")?.allowedAgents, []);
 		assert.deepEqual(discovered.agents.find((entry) => entry.name === "listed")?.allowedAgents, ["scout", "worker"]);
@@ -148,7 +148,7 @@ describe("agent allowedAgents frontmatter", () => {
 
 		const listed = discovered.agents.find((entry) => entry.name === "listed")!;
 		writeAgent(path.join(dir, "listed.md"), serializeAgent(listed));
-		assert.deepEqual(discoverAgents(project, "project").agents.find((entry) => entry.name === "listed")?.allowedAgents, ["scout", "worker"]);
+		assert.deepEqual(discoverAgents(project, "project", undefined, { projectTrusted: true }).agents.find((entry) => entry.name === "listed")?.allowedAgents, ["scout", "worker"]);
 	}));
 });
 
@@ -178,7 +178,7 @@ describe("agent definition directory inspection", () => {
 		const project = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-agent-report-"));
 		tempDirs.push(project);
 		writeJson(path.join(project, ".pi", "settings.json"), { subagents: { projectRootResolution: "nearest" } });
-		const discovered = discoverAgents(project, "project");
+		const discovered = discoverAgents(project, "project", undefined, { projectTrusted: true });
 		assert.ok(discovered.directories.some((entry) => entry.source === "builtin"));
 		assert.deepEqual(discovered.directories.filter((entry) => entry.source === "project").map((entry) => entry.path), [path.join(project, ".agents"), path.join(project, ".pi", "agents")]);
 	}));
@@ -292,10 +292,10 @@ async: true
 ---
 Review carefully.`.replace(" description:", "description:"));
 
-		const external = discoverAgents(project, "project").agents.find((agent) => agent.name === "external")!;
+		const external = discoverAgents(project, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "external")!;
 		assert.deepEqual(external.runner, { type: "external-cli", command: process.execPath, args: ["-e", "process.stdin.pipe(process.stdout)"], promptDelivery: "stdin" });
 		assert.match(serializeAgent(external), /runner:\n  type: external-cli\n  command:/);
-		assert.deepEqual(discoverAgents(project, "project").agents.find((agent) => agent.name === "external")?.runner, external.runner);
+		assert.deepEqual(discoverAgents(project, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "external")?.runner, external.runner);
 	}));
 
 	it("keeps external-cli stop code-owned while refusing capability widening", () => withTempHome(() => {
@@ -303,19 +303,19 @@ Review carefully.`.replace(" description:", "description:"));
 		tempDirs.push(project);
 		const agentPath = path.join(project, ".pi", "agents", "external.md");
 		writeAgent(agentPath, `---\nname: external\ndescription: External runner\nrunner:\n  type: external-cli\n  command: node\n  capabilities:\n    steer: false\n---\nReview.`);
-		assert.deepEqual(discoverAgents(project, "project").agents.find((agent) => agent.name === "external")?.runner, {
+		assert.deepEqual(discoverAgents(project, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "external")?.runner, {
 			type: "external-cli",
 			command: "node",
 			capabilities: { steer: false },
 		});
 
 		writeAgent(agentPath, `---\nname: external\ndescription: External runner\nrunner:\n  type: external-cli\n  command: node\n  capabilities:\n    stop: false\n---\nReview.`);
-		const narrowedStop = discoverAgents(project, "project");
+		const narrowedStop = discoverAgents(project, "project", undefined, { projectTrusted: true });
 		assert.equal(narrowedStop.agents.some((agent) => agent.name === "external"), false);
 		assert.match(narrowedStop.agentDiagnostics?.[0]?.error ?? "", /capabilities has unsupported fields: stop/);
 
 		writeAgent(agentPath, `---\nname: external\ndescription: External runner\nrunner:\n  type: external-cli\n  command: node\n  capabilities:\n    steer: true\n---\nReview.`);
-		const widened = discoverAgents(project, "project");
+		const widened = discoverAgents(project, "project", undefined, { projectTrusted: true });
 		assert.equal(widened.agents.some((agent) => agent.name === "external"), false);
 		assert.match(widened.agentDiagnostics?.[0]?.error ?? "", /steer may only be false; user config cannot widen code-owned external adapter capabilities/);
 	}));
@@ -335,7 +335,7 @@ async: true
 ---
 Review carefully.`);
 
-		const gptPro = discoverAgents(project, "project").agents.find((agent) => agent.name === "gpt-pro")!;
+		const gptPro = discoverAgents(project, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "gpt-pro")!;
 		assert.deepEqual(gptPro.runner, { type: "external-job", provider: "surf-oracle", options: { tier: "pro" } });
 		assert.match(serializeAgent(gptPro), /runner:\n  type: external-job\n  provider: surf-oracle/);
 	}));
@@ -354,16 +354,16 @@ Review carefully.`);
 			const project = fs.mkdtempSync(path.join(os.tmpdir(), `pi-subagents-invalid-runner-${index}-`));
 			tempDirs.push(project);
 			writeAgent(path.join(project, ".pi", "agents", "external.md"), `---\nname: external\ndescription: External\nrunner:\n  ${runner}\n---\nBody`);
-			const discovered = discoverAgents(project, "project");
+			const discovered = discoverAgents(project, "project", undefined, { projectTrusted: true });
 			assert.equal(discovered.agents.some((agent) => agent.name === "external"), false);
 			assert.match(discovered.agentDiagnostics?.[0]?.error ?? "", /invalid runner\.type|non-empty command|args must be an array of strings|promptDelivery must be 'stdin'|provider string|options must be a JSON-serializable object/);
 		}
 		const project = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-runner-pi-only-"));
 		tempDirs.push(project);
 		writeAgent(path.join(project, ".pi", "agents", "external.md"), `---\nname: external\ndescription: External\nrunner:\n  type: external-cli\n  command: node\nmodel: provider/model\n---\nBody`);
-		assert.match(discoverAgents(project, "project").agentDiagnostics?.[0]?.error ?? "", /unsupported Pi-only fields: model/);
+		assert.match(discoverAgents(project, "project", undefined, { projectTrusted: true }).agentDiagnostics?.[0]?.error ?? "", /unsupported Pi-only fields: model/);
 		writeAgent(path.join(project, ".pi", "agents", "external.md"), `---\nname: external\ndescription: External\nrunner:\n  type: external-cli\n  command: node\nallowedAgents: worker\n---\nBody`);
-		assert.match(discoverAgents(project, "project").agentDiagnostics?.[0]?.error ?? "", /unsupported Pi-only fields: allowedAgents/);
+		assert.match(discoverAgents(project, "project", undefined, { projectTrusted: true }).agentDiagnostics?.[0]?.error ?? "", /unsupported Pi-only fields: allowedAgents/);
 	}));
 
 	it("keeps valid agents executable when another agent is malformed", () => withTempHome(() => {
@@ -372,7 +372,7 @@ Review carefully.`);
 		writeAgent(path.join(project, ".pi", "agents", "broken.md"), "---\nname: broken\ndescription: Broken\nrunner:\n  type: unknown\n---\nBody");
 		writeAgent(path.join(project, ".pi", "agents", "working.md"), "---\nname: working\ndescription: Working\n---\nBody");
 
-		const discovered = discoverAgents(project, "project");
+		const discovered = discoverAgents(project, "project", undefined, { projectTrusted: true });
 		assert.ok(discovered.agents.some((agent) => agent.name === "working"));
 		assert.equal(discovered.agentDiagnostics?.[0]?.name, "broken");
 	}));
@@ -391,7 +391,7 @@ Review carefully.`);
 		fs.symlinkSync(path.join(sharedAgents, "missing"), path.join(sharedAgents, "dangling"), process.platform === "win32" ? "junction" : "dir");
 		if (process.platform !== "win32") fs.symlinkSync(sharedAgents, path.join(sharedAgents, "loop"), "dir");
 
-		const discovered = discoverAgents(project, "project");
+		const discovered = discoverAgents(project, "project", undefined, { projectTrusted: true });
 		assert.equal(discovered.agents.find((agent) => agent.name === "linked")?.filePath, path.join(linkedAgents, "linked.md"));
 		assert.equal(discovered.agentDiagnostics?.find((diagnostic) => diagnostic.name === "broken")?.filePath, path.join(linkedAgents, "broken.md"));
 	}));
@@ -401,7 +401,7 @@ Review carefully.`);
 		tempDirs.push(project);
 		writeAgent(path.join(project, ".pi", "agents", "reviewer.md"), "---\nname: reviewer\ndescription: Broken reviewer\nrunner:\n  type: unknown\n---\nBody");
 
-		const discovered = discoverAgents(project, "both");
+		const discovered = discoverAgents(project, "both", undefined, { projectTrusted: true });
 		assert.equal(discovered.agents.find((agent) => agent.name === "reviewer")?.source, "builtin");
 		assert.equal(discovered.agentDiagnostics?.find((diagnostic) => diagnostic.name === "reviewer")?.source, "project");
 	}));
@@ -411,7 +411,7 @@ Review carefully.`);
 		tempDirs.push(project);
 		writeAgent(path.join(project, ".pi", "agents", "code-analysis.zeta-worker.md"), "---\nname: zeta-worker\npackage: code-analysis\ndescription: Broken packaged worker\nrunner:\n  type: unknown\n---\nBody");
 
-		const discovered = discoverAgents(project, "project");
+		const discovered = discoverAgents(project, "project", undefined, { projectTrusted: true });
 		assert.equal(discovered.agents.some((agent) => agent.name === "code-analysis.zeta-worker"), false);
 		assert.deepEqual(discovered.agentDiagnostics?.[0] && { name: discovered.agentDiagnostics[0].name, runtimeName: discovered.agentDiagnostics[0].runtimeName }, {
 			name: "zeta-worker",
@@ -431,7 +431,7 @@ skillPath: ./skills, ../shared-skills
 ---
 body`);
 
-		const worker = discoverAgents(project, "both").agents.find((agent) => agent.name === "worker")!;
+		const worker = discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "worker")!;
 		assert.deepEqual(worker.skillPath, ["./skills", "../shared-skills"]);
 		assert.match(serializeAgent(worker), /^skillPath: \.\/skills, \.\.\/shared-skills$/m);
 	}));
@@ -448,7 +448,7 @@ advertise: true
 ---
 body`);
 
-		const worker = discoverAgents(project, "both").agents.find((agent) => agent.name === "worker")!;
+		const worker = discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "worker")!;
 		assert.equal(worker.advertise, true);
 		assert.match(serializeAgent(worker), /^advertise: true$/m);
 	}));
@@ -458,7 +458,7 @@ body`);
 		tempDirs.push(project);
 		writeAgent(path.join(project, ".pi", "agents", "worker.md"), "---\nname: worker\ndescription: Worker\nadvertise: yes\n---\nbody");
 
-		assert.match(discoverAgents(project, "project").agentDiagnostics?.[0]?.error ?? "", /invalid advertise frontmatter; expected true or false/);
+		assert.match(discoverAgents(project, "project", undefined, { projectTrusted: true }).agentDiagnostics?.[0]?.error ?? "", /invalid advertise frontmatter; expected true or false/);
 	}));
 });
 
@@ -473,7 +473,7 @@ aliases: developer, coder, worker
 ---
 body`);
 
-		const worker = discoverAgents(project, "both").agents.find((agent) => agent.name === "worker")!;
+		const worker = discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "worker")!;
 		assert.deepEqual(worker.aliases, ["developer", "coder"]);
 		assert.match(serializeAgent(worker), /^aliases: developer, coder$/m);
 
@@ -533,7 +533,7 @@ subagentOnlyExtensions:
 Do work
 `);
 
-		const worker = discoverAgents(dir, "project").agents.find((agent) => agent.name === "worker");
+		const worker = discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "worker");
 		assert.deepEqual(worker?.tools, ["read-only"]);
 		assert.deepEqual(worker?.mcpDirectTools, ["github/search_repositories"]);
 		assert.deepEqual(worker?.defaultReads, ["input-one.md", "input-two.md"]);
@@ -555,7 +555,7 @@ tools: mcp:github/search_repositories
 Do MCP work
 `);
 
-		const agent = discoverAgents(dir, "project").agents.find((candidate) => candidate.name === "mcp-only");
+		const agent = discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents.find((candidate) => candidate.name === "mcp-only");
 		assert.deepEqual(agent?.tools, []);
 		assert.deepEqual(agent?.mcpDirectTools, ["github/search_repositories"]);
 		assert.match(serializeAgent(agent!), /^tools: mcp:github\/search_repositories$/m);
@@ -578,7 +578,7 @@ subagentOnlyExtensions: ./child-only.ts, ./child-helper.ts
 Do work
 `);
 
-		const worker = discoverAgents(dir, "project").agents.find((agent) => agent.name === "worker");
+		const worker = discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "worker");
 		assert.deepEqual(worker?.tools, ["read-only"]);
 		assert.deepEqual(worker?.mcpDirectTools, ["github/search_repositories"]);
 		assert.deepEqual(worker?.defaultReads, ["input-one.md", "input-two.md"]);
@@ -603,7 +603,7 @@ excludeTools:
 Do work
 `);
 
-		const worker = discoverAgents(dir, "project").agents.find((agent) => agent.name === "worker");
+		const worker = discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "worker");
 		assert.deepEqual(worker?.excludeTools, ["write", "made-up-tool"]);
 		assert.match(serializeAgent(worker!), /^excludeTools: write, made-up-tool$/m);
 	});
@@ -628,7 +628,7 @@ permission:
 Do work
 `, "utf-8");
 
-		const worker = discoverAgents(dir, "project").agents.find((agent) => agent.name === "worker");
+		const worker = discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "worker");
 		assert.deepEqual(worker?.permissions, { read: "allow", write: "ask", edit: "deny" });
 		assert.equal(worker?.extraFields?.permission, undefined);
 		assert.match(serializeAgent(worker!), /^permissions:\n  read: allow\n  write: ask\n  edit: deny$/m);
@@ -640,10 +640,10 @@ Do work
 		const agentsDir = path.join(dir, ".pi", "agents");
 		fs.mkdirSync(agentsDir, { recursive: true });
 		fs.writeFileSync(path.join(agentsDir, "worker.md"), `---\nname: worker\ndescription: Worker\npermission:\n  bash: deny\n---\n`, "utf-8");
-		assert.match(discoverAgents(dir, "project").agentDiagnostics?.[0]?.error ?? "", /pi-guard/);
+		assert.match(discoverAgents(dir, "project", undefined, { projectTrusted: true }).agentDiagnostics?.[0]?.error ?? "", /pi-guard/);
 
 		fs.writeFileSync(path.join(agentsDir, "worker.md"), `---\nname: worker\ndescription: Worker\npermission:\n  write: ask\npermissions:\n  edit: deny\n---\n`, "utf-8");
-		assert.match(discoverAgents(dir, "project").agentDiagnostics?.[0]?.error ?? "", /cannot declare both permission and permissions/);
+		assert.match(discoverAgents(dir, "project", undefined, { projectTrusted: true }).agentDiagnostics?.[0]?.error ?? "", /cannot declare both permission and permissions/);
 	});
 });
 
@@ -679,7 +679,7 @@ defaultContext: fork
 Do work
 `, "utf-8");
 
-		const result = discoverAgents(dir, "project");
+		const result = discoverAgents(dir, "project", undefined, { projectTrusted: true });
 		const worker = result.agents.find((agent) => agent.name === "worker");
 		assert.equal(worker?.defaultContext, "fork");
 	});
@@ -687,7 +687,7 @@ Do work
 	it("loads packaged worker fresh and oracle forked with advisor alias", () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-builtin-default-context-"));
 		tempDirs.push(dir);
-		const agents = discoverAgentsAll(dir).builtin;
+		const agents = discoverAgentsAll(dir, undefined, { projectTrusted: true }).builtin;
 
 		assert.equal(agents.find((candidate) => candidate.name === "worker")?.defaultContext, "fresh");
 		const oracle = agents.find((candidate) => candidate.name === "oracle");
@@ -729,7 +729,7 @@ runner:
 Review with the future runner.
 \`, "utf-8");
 
-const discovered = discoverAgentsAll(process.cwd());
+const discovered = discoverAgentsAll(process.cwd(), undefined, { projectTrusted: true });
 const scout = discovered.builtin.find((candidate) => candidate.name === "scout");
 
 		assert.equal(scout?.runner, undefined);
@@ -754,7 +754,7 @@ outputMode: file-only
 Do work
 `);
 
-		const worker = discoverAgents(dir, "project").agents.find((agent) => agent.name === "worker");
+		const worker = discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "worker");
 		assert.equal(worker?.outputMode, "file-only");
 		assert.match(serializeAgent(worker!), /^outputMode: file-only$/m);
 
@@ -766,7 +766,7 @@ outputMode: artifact-only
 
 Do work
 `);
-		assert.match(discoverAgents(dir, "project").agentDiagnostics?.[0]?.error ?? "", /Agent 'worker' has invalid outputMode frontmatter; expected 'inline' or 'file-only'/);
+		assert.match(discoverAgents(dir, "project", undefined, { projectTrusted: true }).agentDiagnostics?.[0]?.error ?? "", /Agent 'worker' has invalid outputMode frontmatter; expected 'inline' or 'file-only'/);
 	});
 
 	it("serializes and discovers single-agent launch defaults", () => {
@@ -795,7 +795,7 @@ Do work
 		assert.match(serialized, /^acceptance: \{"level":"none","reason":"lightweight lookup"\}$/m);
 		writeAgent(filePath, serialized);
 
-		const worker = discoverAgents(dir, "project").agents.find((candidate) => candidate.name === "worker");
+		const worker = discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents.find((candidate) => candidate.name === "worker");
 		assert.equal(worker?.defaultAsync, false);
 		assert.equal(worker?.defaultTimeoutMs, 90_000);
 		assert.equal(worker?.defaultToolTimeoutMs, 600_000);
@@ -814,7 +814,7 @@ acceptance: checked
 
 Do work
 `);
-		assert.equal(discoverAgents(dir, "project").agents.find((agent) => agent.name === "worker")?.defaultAcceptance, "checked");
+		assert.equal(discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "worker")?.defaultAcceptance, "checked");
 
 		writeAgent(filePath, `---
 name: worker
@@ -825,7 +825,7 @@ acceptance: { level: "none", reason: "NA" }
 Do work
 `);
 		assert.deepEqual(
-			discoverAgents(dir, "project").agents.find((agent) => agent.name === "worker")?.defaultAcceptance,
+			discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "worker")?.defaultAcceptance,
 			{ level: "none", reason: "NA" },
 		);
 
@@ -837,7 +837,7 @@ acceptance: none
 
 Do work
 `);
-		assert.match(discoverAgents(dir, "project").agentDiagnostics?.[0]?.error ?? "", /Agent 'worker' acceptance frontmatter level "none" requires a reason/);
+		assert.match(discoverAgents(dir, "project", undefined, { projectTrusted: true }).agentDiagnostics?.[0]?.error ?? "", /Agent 'worker' acceptance frontmatter level "none" requires a reason/);
 	});
 
 	it("parses, serializes, and validates acceptance roles", () => {
@@ -853,7 +853,7 @@ acceptanceRole: read-only
 Explore the codebase
 `);
 
-		const explorer = discoverAgents(dir, "project").agents.find((agent) => agent.name === "explorer");
+		const explorer = discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "explorer");
 		assert.equal(explorer?.acceptanceRole, "read-only");
 		assert.match(serializeAgent(explorer!), /^acceptanceRole: read-only$/m);
 		assert.equal(explorer?.extraFields?.acceptanceRole, undefined);
@@ -866,7 +866,7 @@ acceptanceRole: observer
 
 Explore the codebase
 `);
-		assert.match(discoverAgents(dir, "project").agentDiagnostics?.[0]?.error ?? "", /Agent 'explorer' has invalid acceptanceRole frontmatter; expected 'read-only' or 'writer'/);
+		assert.match(discoverAgents(dir, "project", undefined, { projectTrusted: true }).agentDiagnostics?.[0]?.error ?? "", /Agent 'explorer' has invalid acceptanceRole frontmatter; expected 'read-only' or 'writer'/);
 	});
 
 	it("rejects invalid launch defaults instead of silently ignoring them", () => {
@@ -881,7 +881,7 @@ async: sometimes
 Do work
 `);
 
-		assert.match(discoverAgents(dir, "project").agentDiagnostics?.[0]?.error ?? "", /Agent 'worker' has invalid async frontmatter; expected true or false/);
+		assert.match(discoverAgents(dir, "project", undefined, { projectTrusted: true }).agentDiagnostics?.[0]?.error ?? "", /Agent 'worker' has invalid async frontmatter; expected true or false/);
 	});
 
 	it("rejects oversized toolTimeoutMs frontmatter at discovery", () => {
@@ -896,7 +896,7 @@ toolTimeoutMs: 2147483648
 Do work
 `);
 
-		assert.match(discoverAgents(dir, "project").agentDiagnostics?.[0]?.error ?? "", /Agent 'worker' has invalid toolTimeoutMs frontmatter; expected a positive integer no larger than 2147483647/);
+		assert.match(discoverAgents(dir, "project", undefined, { projectTrusted: true }).agentDiagnostics?.[0]?.error ?? "", /Agent 'worker' has invalid toolTimeoutMs frontmatter; expected a positive integer no larger than 2147483647/);
 	});
 });
 
@@ -933,7 +933,7 @@ Run the markdown chain
 			],
 		}), "utf-8");
 
-		const result = discoverAgentsAll(dir);
+		const result = discoverAgentsAll(dir, undefined, { projectTrusted: true });
 		const chain = result.chains.find((candidate) => candidate.name === "dynamic-review");
 		assert.equal(chain?.description, "JSON dynamic chain");
 		assert.equal(chain?.filePath.endsWith(".chain.json"), true);
@@ -981,7 +981,7 @@ description: Run workflow review.
 Review the task.
 `);
 
-		const all = discoverAgentsAll(dir);
+		const all = discoverAgentsAll(dir, undefined, { projectTrusted: true });
 		const packagedAgent = all.package.find((agent) => agent.name === "my-workflow.reviewer");
 		assert.ok(packagedAgent);
 		assert.equal(packagedAgent.source, "package");
@@ -990,7 +990,7 @@ Review the task.
 		assert.equal(packagedAgent.packageSourceVersion, "1.2.3");
 		assert.equal(packagedAgent.packageSourceRoot, workflowRoot);
 		assert.equal(packagedAgent.filePath, path.join(workflowRoot, "agents", "reviewer.md"));
-		assert.equal(discoverAgents(dir, "both").agents.find((agent) => agent.name === "my-workflow.reviewer")?.source, "package");
+		assert.equal(discoverAgents(dir, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "my-workflow.reviewer")?.source, "package");
 
 		const packagedChain = all.chains.find((chain) => chain.name === "my-workflow.review");
 		assert.ok(packagedChain);
@@ -1022,7 +1022,7 @@ description: Plan from a settings-installed package.
 Plan the work.
 `);
 
-		const agent = discoverAgents(dir, "both").agents.find((candidate) => candidate.name === "settings-workflow.planner");
+		const agent = discoverAgents(dir, "both", undefined, { projectTrusted: true }).agents.find((candidate) => candidate.name === "settings-workflow.planner");
 		assert.ok(agent);
 		assert.equal(agent.source, "package");
 	}));
@@ -1047,7 +1047,7 @@ description: Plan from a bare HTTPS git package.
 Plan the work.
 `);
 
-		const agent = discoverAgents(dir, "both").agents.find((candidate) => candidate.name === "bare-git-workflow.planner");
+		const agent = discoverAgents(dir, "both", undefined, { projectTrusted: true }).agents.find((candidate) => candidate.name === "bare-git-workflow.planner");
 		assert.ok(agent);
 		assert.equal(agent.source, "package");
 		assert.equal(agent.packageSourceRoot, packageRoot);
@@ -1074,7 +1074,7 @@ description: Review from a bare HTTP git package.
 Review the work.
 `);
 
-		const agent = discoverAgents(dir, "both").agents.find((candidate) => candidate.name === "user-bare-git-workflow.reviewer");
+		const agent = discoverAgents(dir, "both", undefined, { projectTrusted: true }).agents.find((candidate) => candidate.name === "user-bare-git-workflow.reviewer");
 		assert.ok(agent);
 		assert.equal(agent.source, "package");
 		assert.equal(agent.packageSourceRoot, packageRoot);
@@ -1101,7 +1101,7 @@ description: Review from a project package.
 Review nested project work.
 `);
 
-		const agent = discoverAgents(nested, "both").agents.find((candidate) => candidate.name === "nested-workflow.reviewer");
+		const agent = discoverAgents(nested, "both", undefined, { projectTrusted: true }).agents.find((candidate) => candidate.name === "nested-workflow.reviewer");
 		assert.ok(agent);
 		assert.equal(agent.source, "package");
 		assert.equal(agent.filePath, path.join(packageRoot, "agents", "reviewer.md"));
@@ -1129,7 +1129,7 @@ description: Plan from the outer project package.
 Plan outer project work.
 `);
 
-		const agent = discoverAgents(nested, "both").agents.find((candidate) => candidate.name === "outer-workflow.planner");
+		const agent = discoverAgents(nested, "both", undefined, { projectTrusted: true }).agents.find((candidate) => candidate.name === "outer-workflow.planner");
 		assert.equal(agent, undefined);
 	}));
 
@@ -1163,7 +1163,7 @@ description: Plan from the outer project package.
 Plan outer project work.
 `);
 
-		const agents = discoverAgents(nested, "both").agents;
+		const agents = discoverAgents(nested, "both", undefined, { projectTrusted: true }).agents;
 		const packageAgent = agents.find((candidate) => candidate.name === "outer-workflow.planner");
 		assert.ok(packageAgent);
 		assert.equal(packageAgent.source, "package");
@@ -1177,7 +1177,7 @@ Plan outer project work.
 		const { repo, worktree } = createNestedLinkedWorktree();
 		const { packageAgentName, packageAgentPath, settingsPath } = writeLinkedWorktreePackage(repo);
 
-		const before = discoverAgents(worktree, "both").agents;
+		const before = discoverAgents(worktree, "both", undefined, { projectTrusted: true }).agents;
 		const beforePackageAgent = before.find((candidate) => candidate.name === packageAgentName);
 		assert.ok(beforePackageAgent);
 		assert.equal(beforePackageAgent.source, "package");
@@ -1186,8 +1186,8 @@ Plan outer project work.
 
 		fs.mkdirSync(path.join(worktree, ".pi", "todos"), { recursive: true });
 
-		const after = discoverAgents(worktree, "both").agents;
-		const all = discoverAgentsAll(worktree);
+		const after = discoverAgents(worktree, "both", undefined, { projectTrusted: true }).agents;
+		const all = discoverAgentsAll(worktree, undefined, { projectTrusted: true });
 		const afterPackageAgent = after.find((candidate) => candidate.name === packageAgentName);
 		const allPackageAgent = all.package.find((candidate) => candidate.name === packageAgentName);
 		assert.equal(afterPackageAgent?.source, beforePackageAgent.source);
@@ -1210,8 +1210,8 @@ Plan outer project work.
 			},
 		});
 
-		const discovered = discoverAgents(worktree, "both").agents;
-		const all = discoverAgentsAll(worktree);
+		const discovered = discoverAgents(worktree, "both", undefined, { projectTrusted: true }).agents;
+		const all = discoverAgentsAll(worktree, undefined, { projectTrusted: true });
 		assert.equal(discovered.find((candidate) => candidate.name === packageAgentName), undefined);
 		assert.equal(all.package.find((candidate) => candidate.name === packageAgentName), undefined);
 		assert.equal(discovered.find((candidate) => candidate.name === "reviewer")?.model, "issue950/worktree-model");
@@ -1250,7 +1250,7 @@ description: Skill-named package agent
 Agent prompt
 `);
 
-		const packageAgents = discoverAgentsAll(dir).package;
+		const packageAgents = discoverAgentsAll(dir, undefined, { projectTrusted: true }).package;
 		assert.ok(packageAgents.find((agent) => agent.name === "package-agent" && agent.filePath === path.join(packageRoot, "agent.md")));
 		assert.ok(packageAgents.find((agent) => agent.name === "skill-named-package-agent" && agent.filePath === path.join(packageRoot, "agents", "SKILL.md")));
 		assert.equal(packageAgents.some((agent) => agent.filePath.includes(`${path.sep}.agents${path.sep}skills${path.sep}`)), false);
@@ -1327,7 +1327,7 @@ description: Should not be discovered
 Ignored
 `);
 
-		const all = discoverAgentsAll(dir);
+		const all = discoverAgentsAll(dir, undefined, { projectTrusted: true });
 		assert.ok(all.package.find((agent) => agent.name === "root-agent" && agent.filePath === path.join(dir, "root-agent.md")));
 		for (const name of ["node-modules-agent", "git-agent", "submodule-agent", "nested-project-agent"]) {
 			assert.equal(all.package.some((agent) => agent.name === name), false, `${name} should be pruned`);
@@ -1396,9 +1396,9 @@ description: Project chain
 Project chain.
 `);
 
-		assert.equal(discoverAgents(dir, "user").agents.find((agent) => agent.name === "scout")?.source, "user");
-		assert.equal(discoverAgents(dir, "project").agents.find((agent) => agent.name === "scout")?.source, "project");
-		const chainByName = new Map(discoverAgentsAll(dir).chains.map((chain) => [chain.name, chain]));
+		assert.equal(discoverAgents(dir, "user", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "scout")?.source, "user");
+		assert.equal(discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "scout")?.source, "project");
+		const chainByName = new Map(discoverAgentsAll(dir, undefined, { projectTrusted: true }).chains.map((chain) => [chain.name, chain]));
 		assert.equal(chainByName.get("shared")?.source, "project");
 	}));
 
@@ -1426,7 +1426,8 @@ Review only.
 			config: { description: "Changed" },
 		}, {
 			cwd: dir,
-			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true,
+			modelRegistry: { getAvailable: () => [] },
 		});
 
 		assert.equal(result.isError, true);
@@ -1466,7 +1467,7 @@ maxSubagentDepth: 1
 Inspect code
 `, "utf-8");
 
-		const result = discoverAgents(dir, "project");
+		const result = discoverAgents(dir, "project", undefined, { projectTrusted: true });
 		const scout = result.agents.find((agent) => agent.name === "scout");
 		assert.equal(scout?.maxSubagentDepth, 1);
 	});
@@ -1499,7 +1500,7 @@ allowNestedSubagents: true
 
 Delegate focused work
 `, "utf-8");
-		const discovered = discoverAgents(dir, "project").agents.find((candidate) => candidate.name === "delegator");
+		const discovered = discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents.find((candidate) => candidate.name === "delegator");
 		assert.equal(discovered?.allowNestedSubagents, true);
 		assert.equal(discovered?.extraFields?.allowNestedSubagents, undefined);
 	});
@@ -1524,7 +1525,7 @@ Do work
 `, "utf-8");
 		}
 
-		const agents = discoverAgents(dir, "project").agents;
+		const agents = discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents;
 		for (const name of ["unquoted", "quoted"]) {
 			const agent = agents.find((candidate) => candidate.name === name);
 			assert.ok(agent);
@@ -1563,7 +1564,7 @@ Do work
 `, "utf-8");
 		}
 
-		const agents = discoverAgents(dir, "project").agents;
+		const agents = discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents;
 		for (const level of THINKING_LEVELS) {
 			const agent = agents.find((candidate) => candidate.name === `thinker-${level}`);
 			assert.ok(agent);
@@ -1587,7 +1588,7 @@ fallbackModels: openai/gpt-5-mini, anthropic/claude-sonnet-4
 Do work
 `, "utf-8");
 
-		const result = discoverAgents(dir, "project");
+		const result = discoverAgents(dir, "project", undefined, { projectTrusted: true });
 		assert.match(result.agentDiagnostics?.find((diagnostic) => diagnostic.name === "worker")?.error ?? "", /removed frontmatter field 'fallbackModels'/);
 	});
 });
@@ -1623,7 +1624,7 @@ systemPromptMode: replace
 Do work
 `, "utf-8");
 
-		const result = discoverAgents(dir, "project");
+		const result = discoverAgents(dir, "project", undefined, { projectTrusted: true });
 		const worker = result.agents.find((agent) => agent.name === "worker");
 		assert.equal(worker?.systemPromptMode, "replace");
 	});
@@ -1665,7 +1666,7 @@ inheritSkills: true
 Do work
 `, "utf-8");
 
-		const result = discoverAgents(dir, "project");
+		const result = discoverAgents(dir, "project", undefined, { projectTrusted: true });
 		const worker = result.agents.find((agent) => agent.name === "worker");
 		assert.equal(worker?.inheritProjectContext, true);
 		assert.equal(worker?.inheritGlobalContext, true);
@@ -1685,7 +1686,7 @@ description: Worker
 Do work
 `, "utf-8");
 
-		const result = discoverAgents(dir, "project");
+		const result = discoverAgents(dir, "project", undefined, { projectTrusted: true });
 		const worker = result.agents.find((agent) => agent.name === "worker");
 		assert.equal(worker?.inheritGlobalContext, true);
 	});
@@ -1723,7 +1724,7 @@ subagentOnlyExtensions: ./tools/child-search.ts, /opt/pi/child-only.ts
 Do work
 `, "utf-8");
 
-		const result = discoverAgents(dir, "project");
+		const result = discoverAgents(dir, "project", undefined, { projectTrusted: true });
 		const worker = result.agents.find((agent) => agent.name === "worker");
 		assert.deepEqual(worker?.subagentOnlyExtensions, [path.join(agentsDir, "tools", "child-search.ts"), "/opt/pi/child-only.ts"]);
 	});
@@ -1760,7 +1761,7 @@ fast: true
 Do work
 `, "utf-8");
 
-		const result = discoverAgents(dir, "project");
+		const result = discoverAgents(dir, "project", undefined, { projectTrusted: true });
 		const worker = result.agents.find((candidate) => candidate.name === "worker");
 		assert.equal(worker?.fast, true);
 		assert.equal(worker?.extraFields?.fast, undefined);
@@ -1801,7 +1802,7 @@ description: Worker
 Do work
 `, "utf-8");
 
-		const result = discoverAgents(dir, "project");
+		const result = discoverAgents(dir, "project", undefined, { projectTrusted: true });
 		const worker = result.agents.find((agent) => agent.name === "worker");
 		assert.equal(worker?.systemPromptMode, "replace");
 		assert.equal(worker?.inheritProjectContext, false);
@@ -1820,7 +1821,7 @@ Do work
 			process.env.HOME = homeDir;
 			process.env.USERPROFILE = homeDir;
 
-			const result = discoverAgents(dir, "both");
+			const result = discoverAgents(dir, "both", undefined, { projectTrusted: true });
 			const scout = result.agents.find((agent) => agent.name === "scout");
 			const reviewer = result.agents.find((agent) => agent.name === "reviewer");
 			const delegate = result.agents.find((agent) => agent.name === "delegate");
@@ -1846,7 +1847,7 @@ Do work
 		try {
 			process.env.HOME = homeDir;
 			process.env.USERPROFILE = homeDir;
-			const builtins = discoverAgentsAll(dir).builtin;
+			const builtins = discoverAgentsAll(dir, undefined, { projectTrusted: true }).builtin;
 			assert.ok(builtins.length > 0);
 			for (const agent of builtins) {
 				if (agent.runner?.type === "external-cli" || agent.runner?.type === "external-job") continue;
@@ -1871,7 +1872,7 @@ Do work
 		try {
 			process.env.HOME = homeDir;
 			process.env.USERPROFILE = homeDir;
-			const agents = discoverAgentsAll(dir).builtin;
+			const agents = discoverAgentsAll(dir, undefined, { projectTrusted: true }).builtin;
 			const expectedTools = {
 				worker: ["read", "grep", "find", "ls", "bash", "edit", "write", "contact_supervisor"],
 				delegate: ["read", "grep", "find", "ls", "bash", "edit", "write", "contact_supervisor"],
@@ -1911,7 +1912,7 @@ description: Delegate
 Do work
 `, "utf-8");
 
-		const result = discoverAgents(dir, "project");
+		const result = discoverAgents(dir, "project", undefined, { projectTrusted: true });
 		const delegate = result.agents.find((agent) => agent.name === "delegate");
 		assert.equal(delegate?.systemPromptMode, "append");
 		assert.equal(delegate?.inheritProjectContext, true);
@@ -1944,7 +1945,7 @@ description: Review flow
 Review
 `, "utf-8");
 
-		const result = discoverAgentsAll(dir);
+		const result = discoverAgentsAll(dir, undefined, { projectTrusted: true });
 		assert.ok(result.project.find((agent) => agent.name === "scout" && agent.filePath === path.join(nestedDir, "scout.md")));
 		assert.ok(result.chains.find((chain) => chain.name === "review-flow" && chain.filePath === path.join(nestedChainDir, "review.chain.md")));
 		assert.equal(result.project.some((agent) => agent.filePath.endsWith("review.chain.md")), false);
@@ -1964,7 +1965,7 @@ description: Fast recon
 Inspect code
 `, "utf-8");
 
-		const scout = discoverAgents(dir, "project").agents.find((agent) => agent.name === "code-analysis.scout");
+		const scout = discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "code-analysis.scout");
 		assert.ok(scout);
 		assert.equal(scout.localName, "scout");
 		assert.equal(scout.packageName, "code-analysis");
@@ -1991,7 +1992,7 @@ Inspect {task}
 `;
 		fs.writeFileSync(path.join(nestedDir, "review.chain.md"), content, "utf-8");
 
-		const chain = discoverAgentsAll(dir).chains.find((candidate) => candidate.name === "code-analysis.review-flow");
+		const chain = discoverAgentsAll(dir, undefined, { projectTrusted: true }).chains.find((candidate) => candidate.name === "code-analysis.review-flow");
 		assert.ok(chain);
 		assert.equal(chain.localName, "review-flow");
 		assert.equal(chain.packageName, "code-analysis");
@@ -2031,7 +2032,7 @@ description: Packaged scout
 Packaged
 `, "utf-8");
 
-		const agents = discoverAgents(dir, "project").agents;
+		const agents = discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents;
 		const unqualified = agents.find((agent) => agent.name === "scout");
 		const packaged = agents.find((agent) => agent.name === "code-analysis.scout");
 		assert.equal(unqualified?.description, "Project scout");
@@ -2083,7 +2084,7 @@ description: Review flow
 Review
 `, "utf-8");
 
-		const result = discoverAgentsAll(dir);
+		const result = discoverAgentsAll(dir, undefined, { projectTrusted: true });
 		assert.ok(result.project.find((agent) => agent.name === "code-analysis.scout"));
 		assert.ok(result.chains.find((chain) => chain.name === "code-analysis.review-flow"));
 	});
@@ -2114,7 +2115,7 @@ description: Review flow
 Review
 `, "utf-8");
 
-		const result = discoverAgentsAll(dir);
+		const result = discoverAgentsAll(dir, undefined, { projectTrusted: true });
 		assert.equal(result.project.some((agent) => agent.filePath.endsWith("scout.md")), false);
 		assert.match(result.agentDiagnostics?.find((diagnostic) => diagnostic.filePath.endsWith("scout.md"))?.error ?? "", /Agent 'scout' package is invalid after sanitization/);
 		assert.equal(result.chains.some((chain) => chain.filePath.endsWith("review.chain.md")), false);
@@ -2149,7 +2150,7 @@ description: Skill-named agent
 Skill-named agent prompt
 `, "utf-8");
 
-		const result = discoverAgents(dir, "project");
+		const result = discoverAgents(dir, "project", undefined, { projectTrusted: true });
 		assert.ok(result.agents.find((agent) => agent.name === "legacy" && agent.filePath === path.join(dir, ".agents", "legacy.md")));
 		assert.ok(result.agents.find((agent) => agent.name === "canonical" && agent.filePath === path.join(dir, ".pi", "agents", "canonical.md")));
 		assert.ok(result.agents.find((agent) => agent.name === "skill-named-agent" && agent.filePath === path.join(dir, ".pi", "agents", "SKILL.md")));
@@ -2181,7 +2182,7 @@ description: File skill
 Skill prompt
 `);
 
-		const agents = discoverAgents(dir, "project").agents;
+		const agents = discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents;
 		assert.ok(agents.find((agent) => agent.name === "legacy"));
 		assert.equal(agents.some((agent) => agent.filePath.includes(`${path.sep}.agents${path.sep}skills${path.sep}`)), false);
 		assert.equal(agents.some((agent) => agent.name === "directory-skill"), false);
@@ -2206,7 +2207,7 @@ description: User skill
 Skill prompt
 `);
 
-		const agents = discoverAgents(dir, "user").agents;
+		const agents = discoverAgents(dir, "user", undefined, { projectTrusted: true }).agents;
 		assert.ok(agents.find((agent) => agent.name === "user-agent"));
 		assert.equal(agents.some((agent) => agent.filePath.includes(`${path.sep}.agents${path.sep}skills${path.sep}`)), false);
 		assert.equal(agents.some((agent) => agent.name === "user-skill"), false);
@@ -2232,7 +2233,7 @@ description: Canonical shared
 Canonical prompt
 `, "utf-8");
 
-		const shared = discoverAgents(dir, "project").agents.find((agent) => agent.name === "shared");
+		const shared = discoverAgents(dir, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "shared");
 		assert.ok(shared);
 		assert.equal(shared.filePath, path.join(dir, ".pi", "agents", "shared.md"));
 		assert.equal(shared.description, "Canonical shared");
@@ -2246,7 +2247,7 @@ Canonical prompt
 		fs.mkdirSync(path.join(dir, ".agents", "skills"), { recursive: true });
 		fs.mkdirSync(nested, { recursive: true });
 
-		const result = discoverAgentsAll(nested);
+		const result = discoverAgentsAll(nested, undefined, { projectTrusted: true });
 		assert.equal(result.projectDir, path.join(dir, ".pi", "agents"));
 	});
 
@@ -2274,7 +2275,7 @@ description: Canonical chain
 Inspect canonical
 `, "utf-8");
 
-		const result = discoverAgentsAll(dir);
+		const result = discoverAgentsAll(dir, undefined, { projectTrusted: true });
 		assert.equal(result.chains.some((chain) => chain.name === "ignored-chain"), false);
 		assert.ok(result.chains.find((chain) => chain.name === "canonical-chain" && chain.filePath === path.join(dir, ".pi", "chains", "flows", "canonical.chain.md")));
 		assert.equal(result.projectDir, path.join(dir, ".pi", "agents"));
@@ -2314,7 +2315,7 @@ description: Project chain
 Inspect project
 `, "utf-8");
 
-			const sharedChains = discoverAgentsAll(dir).chains.filter((chain) => chain.name === "shared-chain");
+			const sharedChains = discoverAgentsAll(dir, undefined, { projectTrusted: true }).chains.filter((chain) => chain.name === "shared-chain");
 			assert.equal(sharedChains.length, 2);
 			assert.deepEqual(sharedChains.map((chain) => chain.source), ["user", "project"]);
 			const savedChainLookup = new Map(sharedChains.map((chain) => [chain.name, chain]));

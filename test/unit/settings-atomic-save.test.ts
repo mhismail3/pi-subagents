@@ -72,7 +72,7 @@ fs.writeFileSync = function(file, data, ...args) {
 };
 syncBuiltinESMExports();
 const { saveBuiltinAgentOverride } = await import(${JSON.stringify(agentsModuleUrl)});
-saveBuiltinAgentOverride(process.env.PI_SETTINGS_ATOMIC_PROJECT, "reviewer", "project", { disabled: true });
+saveBuiltinAgentOverride(process.env.PI_SETTINGS_ATOMIC_PROJECT, "reviewer", "project", true, { disabled: true });
 process.exit(0);
 `;
 	} else if (mode === "rename-eio") {
@@ -98,7 +98,7 @@ fs.renameSync = function(source, destination, ...args) {
 syncBuiltinESMExports();
 const { saveBuiltinAgentOverride } = await import(${JSON.stringify(agentsModuleUrl)});
 try {
-	saveBuiltinAgentOverride(process.env.PI_SETTINGS_ATOMIC_PROJECT, "reviewer", "project", { disabled: true });
+	saveBuiltinAgentOverride(process.env.PI_SETTINGS_ATOMIC_PROJECT, "reviewer", "project", true, { disabled: true });
 	process.exit(2);
 } catch (error) {
 	process.stdout.write(JSON.stringify({ code: error?.code ?? null, message: error instanceof Error ? error.message : String(error) }) + "\\n");
@@ -109,7 +109,7 @@ try {
 		childSource = `
 const { saveBuiltinAgentOverride } = await import(${JSON.stringify(agentsModuleUrl)});
 try {
-	saveBuiltinAgentOverride(process.env.PI_SETTINGS_ATOMIC_PROJECT, "reviewer", "project", { disabled: true });
+	saveBuiltinAgentOverride(process.env.PI_SETTINGS_ATOMIC_PROJECT, "reviewer", "project", true, { disabled: true });
 	process.exit(2);
 } catch (error) {
 	process.stdout.write(JSON.stringify({ code: error?.code ?? null, message: error instanceof Error ? error.message : String(error) }) + "\\n");
@@ -143,7 +143,7 @@ it("saves settings with the existing JSON format and unrelated values intact", (
 		subagents: { agentOverrides: { reviewer: { disabled: true } } },
 	};
 	fs.writeFileSync(settingsPath, `${JSON.stringify(before, null, 2)}\n`, "utf-8");
-	const returnedPath = saveBuiltinAgentOverride(project, "reviewer", "project", { disabled: true });
+	const returnedPath = saveBuiltinAgentOverride(project, "reviewer", "project", true, { disabled: true });
 	const healthyRaw = fs.readFileSync(settingsPath, "utf-8");
 	assert.equal(returnedPath, settingsPath);
 	assert.equal(healthyRaw, `${JSON.stringify(expected, null, 2)}\n`);
@@ -161,7 +161,7 @@ it("preserves POSIX settings modes and follows symlink targets", { skip: process
 
 	const originalUmask = process.umask(0o077);
 	try {
-		saveBuiltinAgentOverride(project, "reviewer", "project", { disabled: true });
+		saveBuiltinAgentOverride(project, "reviewer", "project", true, { disabled: true });
 	} finally {
 		process.umask(originalUmask);
 	}
@@ -179,7 +179,7 @@ it("preserves POSIX settings modes and follows symlink targets", { skip: process
 
 	const symlinkUmask = process.umask(0o077);
 	try {
-		saveBuiltinAgentOverride(linkedProject, "reviewer", "project", { disabled: true });
+		saveBuiltinAgentOverride(linkedProject, "reviewer", "project", true, { disabled: true });
 	} finally {
 		process.umask(symlinkUmask);
 	}
@@ -205,7 +205,7 @@ it("preserves POSIX settings modes and follows symlink targets", { skip: process
 	fs.writeFileSync(lexicalDecoy, `${JSON.stringify(decoyPrevious, null, 2)}\n`, "utf-8");
 	fs.symlinkSync(relativeLinkText, nestedSettingsPath);
 
-	saveBuiltinAgentOverride(nestedProject, "reviewer", "project", { disabled: true });
+	saveBuiltinAgentOverride(nestedProject, "reviewer", "project", true, { disabled: true });
 	assert.equal(fs.readlinkSync(nestedSettingsPath), relativeLinkText);
 	assert.equal(fs.readFileSync(nestedTarget, "utf-8"), `${JSON.stringify({
 		...nestedPrevious,
@@ -230,7 +230,7 @@ it("follows a short settings symlink chain with existing and dangling targets", 
 		const previous = dangling ? {} : { topLevelSentinel: "chain-target" };
 		if (dangling) fs.unlinkSync(targetPath);
 		else fs.writeFileSync(targetPath, `${JSON.stringify(previous, null, 2)}\n`, "utf-8");
-		saveBuiltinAgentOverride(project, "reviewer", "project", { disabled: true });
+		saveBuiltinAgentOverride(project, "reviewer", "project", true, { disabled: true });
 		assert.equal(fs.readlinkSync(settingsPath), "settings-link.json");
 		assert.equal(fs.readlinkSync(intermediatePath), linkText);
 		assert.equal(fs.readFileSync(targetPath, "utf-8"), `${JSON.stringify({
@@ -265,7 +265,7 @@ for (const absolute of [false, true]) {
 			const decoyRaw = `${JSON.stringify({ sentinel: "decoy" }, null, 2)}\n`;
 			fs.writeFileSync(lexicalDecoy, decoyRaw, "utf-8");
 
-			saveBuiltinAgentOverride(project, "reviewer", "project", { disabled: true });
+			saveBuiltinAgentOverride(project, "reviewer", "project", true, { disabled: true });
 			assert.equal(fs.readlinkSync(settingsPath), linkText);
 			assert.equal(fs.readFileSync(lexicalDecoy, "utf-8"), decoyRaw);
 			assert.equal(fs.readFileSync(physicalTarget, "utf-8"), `${JSON.stringify({
@@ -290,7 +290,7 @@ it("rejects missing settings target parents without creating directories or chan
 		const decoyRaw = `${JSON.stringify({ sentinel: "decoy" }, null, 2)}\n`;
 		fs.writeFileSync(decoyPath, decoyRaw, "utf-8");
 		fs.symlinkSync(linkText, settingsPath);
-		assert.throws(() => saveBuiltinAgentOverride(project, "reviewer", "project", { disabled: true }), { code: "ENOENT" });
+		assert.throws(() => saveBuiltinAgentOverride(project, "reviewer", "project", true, { disabled: true }), { code: "ENOENT" });
 		assert.equal(fs.readlinkSync(settingsPath), linkText);
 		assert.equal(fs.existsSync(path.join(configDir, "missing")), false);
 		assert.equal(fs.readFileSync(decoyPath, "utf-8"), decoyRaw);
@@ -315,7 +315,7 @@ for (const absolute of [false, true]) {
 				fs.symlinkSync(linkText, finalLink);
 				if (chained) fs.symlinkSync("settings-link.json", settingsPath);
 
-				assert.throws(() => saveBuiltinAgentOverride(project, "reviewer", "project", { disabled: true }));
+				assert.throws(() => saveBuiltinAgentOverride(project, "reviewer", "project", true, { disabled: true }));
 				assert.equal(fs.existsSync(missingPath), false);
 				assert.equal(fs.readlinkSync(finalLink), linkText);
 				if (chained) assert.equal(fs.readlinkSync(settingsPath), "settings-link.json");
@@ -333,7 +333,7 @@ it("rejects cyclic settings symlinks without replacing them", {
 	const project = createProject(root);
 	const settingsPath = path.join(project, ".pi", "settings.json");
 	fs.symlinkSync("settings.json", settingsPath);
-	assert.throws(() => saveBuiltinAgentOverride(project, "reviewer", "project", { disabled: true }));
+	assert.throws(() => saveBuiltinAgentOverride(project, "reviewer", "project", true, { disabled: true }));
 	assert.equal(fs.readlinkSync(settingsPath), "settings.json");
 	assert.deepEqual(fs.readdirSync(path.dirname(settingsPath)), ["settings.json"]);
 });

@@ -579,7 +579,7 @@ describe("async execution utilities", { skip: !available ? "pi packages not avai
 		fs.mkdirSync(path.dirname(agentPath), { recursive: true });
 		fs.writeFileSync(agentPath, `---\nname: ${agentName}\ndescription: Contract comparison worker\npermissions:\n  write: ask\n---\n`, "utf-8");
 		try {
-			const discovered = discoverAgents(tempDir).agents.find((agent) => agent.name === agentName);
+			const discovered = discoverAgents(tempDir, undefined, undefined, { projectTrusted: true }).agents.find((agent) => agent.name === agentName);
 			assert.ok(discovered, "expected temporary agent definition to be discovered");
 			// runSync and executeAsyncSingle sit below the executor step that applies the bridge.
 			const preflight = await resolveSubagentLaunchContract({ projectTrusted: true, agent: agentName, cwd: tempDir, task, runId: "contract-preflight", intercomBridge: { mode: "off" } });
@@ -676,7 +676,7 @@ describe("async execution utilities", { skip: !available ? "pi packages not avai
 		const agentPath = path.join(tempDir, ".pi", "agents", `${agentName}.md`);
 		fs.mkdirSync(path.dirname(agentPath), { recursive: true });
 		fs.writeFileSync(agentPath, `---\nname: ${agentName}\ndescription: Bridged async worker\ntools:\n  - read\n---\nAnswer from the task only.\n`, "utf-8");
-		const discovered = discoverAgents(tempDir).agents.find((agent) => agent.name === agentName);
+		const discovered = discoverAgents(tempDir, undefined, undefined, { projectTrusted: true }).agents.find((agent) => agent.name === agentName);
 		assert.ok(discovered, "expected temporary agent definition to be discovered");
 
 		const preflight = await resolveSubagentLaunchContract({ projectTrusted: true, agent: agentName, cwd: tempDir, task, runId: "bridged-async" });

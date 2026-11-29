@@ -66,7 +66,7 @@ function tempGitRepo(): string {
 
 describe("acceptance gates", () => {
 	it("applies checked acceptance to declared builtin writer profiles", () => {
-		const builtins = discoverAgentsAll(tempRepo()).builtin;
+		const builtins = discoverAgentsAll(tempRepo(), undefined, { projectTrusted: true }).builtin;
 		const writerNames = ["worker", "claude-code-writer", "codex-exec-writer", "cursor-agent-writer"];
 		assert.deepEqual(writerNames.map((name) => builtins.find((agent) => agent.name === name)?.acceptanceRole), writerNames.map(() => "writer"));
 		assert.equal(builtins.find((agent) => agent.name === "delegate")?.acceptanceRole, undefined);

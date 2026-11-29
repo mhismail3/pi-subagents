@@ -50,7 +50,7 @@ describe("settings subagents.agentScanDirs", () => {
 		writeAgent(scanRoot, "scan-writer");
 		writeUserSettings({ subagents: { agentScanDirs: [scanRoot] } });
 
-		const result = discoverAgents(projectDir, "user");
+		const result = discoverAgents(projectDir, "user", undefined, { projectTrusted: true });
 
 		const agent = result.agents.find((candidate) => candidate.name === "scan-writer");
 		assert.equal(agent?.source, "user");
@@ -59,10 +59,10 @@ describe("settings subagents.agentScanDirs", () => {
 
 	it("expands one wildcard directory segment and invalidates when children are added", () => {
 		writeUserSettings({ subagents: { agentScanDirs: [path.join(scanRoot, "*", "agents")] } });
-		assert.equal(discoverAgents(projectDir, "user").agents.some((agent) => agent.name === "late-writer"), false);
+		assert.equal(discoverAgents(projectDir, "user", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "late-writer"), false);
 
 		writeAgent(path.join(scanRoot, "template-a", "agents"), "late-writer");
-		const result = discoverAgents(projectDir, "user");
+		const result = discoverAgents(projectDir, "user", undefined, { projectTrusted: true });
 
 		assert.equal(result.agents.some((agent) => agent.name === "late-writer"), true);
 	});
@@ -70,10 +70,10 @@ describe("settings subagents.agentScanDirs", () => {
 	it("invalidates when an existing wildcard child receives its agents directory", () => {
 		fs.mkdirSync(path.join(scanRoot, "template-a"));
 		writeUserSettings({ subagents: { agentScanDirs: [path.join(scanRoot, "*", "agents")] } });
-		assert.equal(discoverAgents(projectDir, "user").agents.some((agent) => agent.name === "late-nested-writer"), false);
+		assert.equal(discoverAgents(projectDir, "user", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "late-nested-writer"), false);
 
 		writeAgent(path.join(scanRoot, "template-a", "agents"), "late-nested-writer");
-		const result = discoverAgents(projectDir, "user");
+		const result = discoverAgents(projectDir, "user", undefined, { projectTrusted: true });
 
 		assert.equal(result.agents.some((agent) => agent.name === "late-nested-writer"), true);
 	});
@@ -86,10 +86,10 @@ describe("settings subagents.agentScanDirs", () => {
 		writeUserSettings({ subagents: { agentScanDirs: [userScanDir] } });
 		writeProjectSettings({ subagents: { agentScanDirs: [projectScanDir] } });
 
-		assert.equal(discoverAgents(projectDir, "user").agents.some((agent) => agent.name === "project-scan"), false);
-		assert.equal(discoverAgents(projectDir, "project").agents.some((agent) => agent.name === "user-scan"), false);
-		assert.equal(discoverAgents(projectDir, "both").agents.some((agent) => agent.name === "user-scan"), true);
-		assert.equal(discoverAgents(projectDir, "both").agents.some((agent) => agent.name === "project-scan"), true);
+		assert.equal(discoverAgents(projectDir, "user", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "project-scan"), false);
+		assert.equal(discoverAgents(projectDir, "project", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "user-scan"), false);
+		assert.equal(discoverAgents(projectDir, "both", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "user-scan"), true);
+		assert.equal(discoverAgents(projectDir, "both", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "project-scan"), true);
 	});
 
 	it("lets fixed user agents override same-name scan-dir agents", () => {
@@ -97,7 +97,7 @@ describe("settings subagents.agentScanDirs", () => {
 		writeAgent(path.join(agentDir, "agents"), "writer", "from fixed user dir");
 		writeUserSettings({ subagents: { agentScanDirs: [path.join(scanRoot, "*", "agents")] } });
 
-		const agent = discoverAgents(projectDir, "both").agents.find((candidate) => candidate.name === "writer");
+		const agent = discoverAgents(projectDir, "both", undefined, { projectTrusted: true }).agents.find((candidate) => candidate.name === "writer");
 
 		assert.equal(agent?.filePath, path.join(agentDir, "agents", "writer.md"));
 	});
@@ -106,7 +106,7 @@ describe("settings subagents.agentScanDirs", () => {
 		writeAgent(path.join(scanRoot, "template", "agents"), "backslash-scan");
 		writeUserSettings({ subagents: { agentScanDirs: [`${scanRoot}\\*\\agents`] } });
 
-		const result = discoverAgents(projectDir, "user");
+		const result = discoverAgents(projectDir, "user", undefined, { projectTrusted: true });
 
 		assert.equal(result.agents.some((agent) => agent.name === "backslash-scan"), true);
 	});
@@ -116,7 +116,7 @@ describe("settings subagents.agentScanDirs", () => {
 		writeAgent(path.join(scanRoot, "other", "agents"), "other-scan");
 		writeUserSettings({ subagents: { agentScanDirs: [path.join(scanRoot, "flow-*", "agents")] } });
 
-		const result = discoverAgents(projectDir, "user");
+		const result = discoverAgents(projectDir, "user", undefined, { projectTrusted: true });
 
 		assert.equal(result.agents.some((agent) => agent.name === "flow-scan"), false);
 		assert.equal(result.agents.some((agent) => agent.name === "other-scan"), false);
@@ -126,7 +126,7 @@ describe("settings subagents.agentScanDirs", () => {
 		writeUserSettings({ subagents: { agentScanDirs: [path.join(scanRoot, "agents"), 42] } });
 
 		assert.throws(
-			() => discoverAgents(projectDir, "user"),
+			() => discoverAgents(projectDir, "user", undefined, { projectTrusted: true }),
 			/Subagent settings .* invalid 'agentScanDirs'/,
 		);
 	});

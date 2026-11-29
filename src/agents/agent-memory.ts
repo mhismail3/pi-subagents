@@ -277,7 +277,7 @@ export function readMemoryFile(memoryDir: string): MemoryFileResult {
  * recall). Read-write agents always receive the scope block so they can create
  * the memory file on the first run.
  */
-export function buildAgentMemoryInjection(agent: AgentConfig, cwd: string): string {
+export function buildAgentMemoryInjection(agent: AgentConfig, cwd: string, projectTrusted: boolean): string {
 	const memory = agent.memory;
 	if (!memory) return "";
 
@@ -285,6 +285,7 @@ export function buildAgentMemoryInjection(agent: AgentConfig, cwd: string): stri
 	if (memory.scope === "user") {
 		rootDir = path.join(getAgentDir(), AGENT_MEMORY_DIR_NAME);
 	} else {
+		if (!projectTrusted) return "";
 		const projectRoot = findNearestProjectRoot(cwd) ?? findNearestGitRoot(cwd);
 		if (!projectRoot) return "";
 		rootDir = path.join(getProjectConfigDir(resolveProjectMemoryRoot(projectRoot)), AGENT_MEMORY_DIR_NAME);

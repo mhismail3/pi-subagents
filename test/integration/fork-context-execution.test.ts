@@ -1443,7 +1443,7 @@ describe("fork context execution wiring", { skip: !available ? "subagent executo
 		const worktreeDir = path.join(tempDir, "worktree");
 		writeAgent(tempDir, "echo", "openai/gpt-5-main");
 		writeAgent(worktreeDir, "echo", "anthropic/claude-haiku-4-5");
-		const executor = makeExecutorWithDiscoverAgents(discoverAgents);
+		const executor = makeExecutorWithDiscoverAgents((cwd, scope, provider) => discoverAgents(cwd, scope, provider, { projectTrusted: true }));
 		const task = `test ${path.basename(tempDir)}`;
 
 		const result = await executor.execute(

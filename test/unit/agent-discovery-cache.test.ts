@@ -66,7 +66,7 @@ describe("agent discovery snapshots", () => {
 			subagents: { agentOverrides: { "scope-hidden": { disabled: true } } },
 		});
 
-		const snapshot = discoverAgentSnapshot(project, "both", undefined, { includeChains: false });
+		const snapshot = discoverAgentSnapshot(project, "both", undefined, { projectTrusted: true, includeChains: false });
 		assert.equal(snapshot.effective.agents.find((agent) => agent.name === "shared")?.source, "project");
 		assert.equal(snapshot.effective.agents.some((agent) => agent.name === "scope-hidden"), false);
 		assert.equal(snapshot.all.user.some((agent) => agent.name === "shared"), true);
@@ -85,7 +85,7 @@ describe("agent discovery snapshots", () => {
 			definition: { description: "Runtime hidden collision", systemPrompt: "Runtime." },
 		});
 		try {
-			const snapshot = discoverAgentSnapshot(project, "project", undefined, { includeChains: false });
+			const snapshot = discoverAgentSnapshot(project, "project", undefined, { projectTrusted: true, includeChains: false });
 			const configured = [...snapshot.all.builtin, ...snapshot.all.package, ...snapshot.all.user, ...snapshot.all.project];
 			assert.equal(snapshot.effective.agents.some((agent) => agent.name === "scope-hidden"), false);
 			assert.throws(
@@ -104,20 +104,20 @@ describe("agent discovery snapshots", () => {
 		fs.mkdirSync(path.dirname(chainPath), { recursive: true });
 		fs.writeFileSync(chainPath, "---\nname: fresh-chain\ndescription: Initial chain\n---\n\n## fresh\nInspect\n", "utf-8");
 
-		const first = discoverAgentSnapshot(project, "both");
+		const first = discoverAgentSnapshot(project, "both", undefined, { projectTrusted: true });
 		assert.equal(first.effective.agents.find((agent) => agent.name === "fresh")?.description, "Initial agent");
 		assert.equal(first.all.chains.find((chain) => chain.name === "fresh-chain")?.description, "Initial chain");
 
 		writeAgent(agentPath, "fresh", "Updated agent");
 		fs.writeFileSync(chainPath, "---\nname: fresh-chain\ndescription: Updated chain\n---\n\n## fresh\nInspect\n", "utf-8");
-		const updated = discoverAgentSnapshot(project, "both");
+		const updated = discoverAgentSnapshot(project, "both", undefined, { projectTrusted: true });
 		assert.equal(updated.effective.agents.find((agent) => agent.name === "fresh")?.description, "Updated agent");
 		assert.equal(updated.all.chains.find((chain) => chain.name === "fresh-chain")?.description, "Updated chain");
 
 		fs.rmSync(agentPath);
 		const addedPath = path.join(project, ".pi", "agents", "added.md");
 		writeAgent(addedPath, "added", "Added agent");
-		const changedFiles = discoverAgents(project, "both");
+		const changedFiles = discoverAgents(project, "both", undefined, { projectTrusted: true });
 		assert.equal(changedFiles.agents.some((agent) => agent.name === "fresh"), false);
 		assert.equal(changedFiles.agents.some((agent) => agent.name === "added"), true);
 	});
@@ -131,8 +131,8 @@ describe("agent discovery snapshots", () => {
 		writeJson(path.join(project, ".pi", "settings.json"), { subagents: { agentOverrides: { shared: { description: "Project override" } } } });
 
 		for (const scope of ["user", "project"] as const) {
-			const direct = discoverAgents(project, scope);
-			const snapshot = discoverAgentSnapshot(project, scope, undefined, { includeChains: false }).effective;
+			const direct = discoverAgents(project, scope, undefined, { projectTrusted: true });
+			const snapshot = discoverAgentSnapshot(project, scope, undefined, { projectTrusted: true, includeChains: false }).effective;
 			assert.deepEqual(snapshot, direct);
 		}
 	});
@@ -141,11 +141,11 @@ describe("agent discovery snapshots", () => {
 		const nestedDir = path.join(project, ".pi", "agents", "nested");
 		fs.mkdirSync(nestedDir, { recursive: true });
 
-		const initial = discoverAgents(project, "both");
+		const initial = discoverAgents(project, "both", undefined, { projectTrusted: true });
 		assert.equal(initial.agents.some((agent) => agent.name === "nested-agent"), false);
 
 		writeAgent(path.join(nestedDir, "nested-agent.md"), "nested-agent", "Nested agent");
-		const updated = discoverAgents(project, "both");
+		const updated = discoverAgents(project, "both", undefined, { projectTrusted: true });
 		assert.equal(updated.agents.some((agent) => agent.name === "nested-agent"), true);
 	});
 
@@ -155,7 +155,7 @@ describe("agent discovery snapshots", () => {
 		fs.mkdirSync(path.dirname(userSettingsPath), { recursive: true });
 		fs.writeFileSync(userSettingsPath, "{ malformed", "utf-8");
 
-		const snapshot = discoverAgentSnapshot(project, "project", undefined, { includeChains: false });
+		const snapshot = discoverAgentSnapshot(project, "project", undefined, { projectTrusted: true, includeChains: false });
 		assert.equal(snapshot.effective.agents.some((agent) => agent.name === "project-agent"), true);
 		assert.equal(snapshot.all.project.some((agent) => agent.name === "project-agent"), true);
 	});
@@ -176,10 +176,10 @@ describe("agent discovery snapshots", () => {
 		});
 		writeAgent(path.join(sharedAgentDir, "shared.md"), "shared", "Shared package agent");
 
-		const directUser = discoverAgents(project, "user").agents.find((agent) => agent.name === "shared");
-		const directProject = discoverAgents(project, "project").agents.find((agent) => agent.name === "shared");
-		const snapshotUser = discoverAgentSnapshot(project, "user", undefined, { includeChains: false }).effective.agents.find((agent) => agent.name === "shared");
-		const snapshotProject = discoverAgentSnapshot(project, "project", undefined, { includeChains: false }).effective.agents.find((agent) => agent.name === "shared");
+		const directUser = discoverAgents(project, "user", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "shared");
+		const directProject = discoverAgents(project, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "shared");
+		const snapshotUser = discoverAgentSnapshot(project, "user", undefined, { projectTrusted: true, includeChains: false }).effective.agents.find((agent) => agent.name === "shared");
+		const snapshotProject = discoverAgentSnapshot(project, "project", undefined, { projectTrusted: true, includeChains: false }).effective.agents.find((agent) => agent.name === "shared");
 
 		assert.equal(directUser?.packageSourceName, "user-package");
 		assert.equal(directProject?.packageSourceName, "project-package");
@@ -193,7 +193,7 @@ describe("agent discovery snapshots", () => {
 		fs.writeFileSync(settingsPath, "{ malformed", "utf-8");
 
 		assert.throws(
-			() => discoverAgentSnapshot(project, "both", undefined, { includeChains: false }),
+			() => discoverAgentSnapshot(project, "both", undefined, { projectTrusted: true, includeChains: false }),
 			(error: unknown) => error instanceof Error
 				&& error.message.includes(settingsPath)
 				&& error.message.includes("Failed to parse settings file"),
@@ -208,13 +208,13 @@ describe("agent discovery snapshots", () => {
 		writeAgent(path.join(nested, ".pi", "agents", "nested.md"), "nested", "Nested agent");
 		writeJson(path.join(nested, ".pi", "settings.json"), { subagents: { projectRootResolution: "git-root" } });
 
-		const gitRoot = discoverAgents(nested, "both");
+		const gitRoot = discoverAgents(nested, "both", undefined, { projectTrusted: true });
 		assert.equal(gitRoot.projectAgentsDir, path.join(outer, ".pi", "agents"));
 		assert.equal(gitRoot.agents.some((agent) => agent.name === "outer"), true);
 		assert.equal(gitRoot.agents.some((agent) => agent.name === "nested"), false);
 
 		writeJson(path.join(nested, ".pi", "settings.json"), { subagents: { projectRootResolution: "nearest" } });
-		const nearest = discoverAgents(nested, "both");
+		const nearest = discoverAgents(nested, "both", undefined, { projectTrusted: true });
 		assert.equal(nearest.projectAgentsDir, path.join(nested, ".pi", "agents"));
 		assert.equal(nearest.agents.some((agent) => agent.name === "nested"), true);
 		assert.equal(nearest.agents.some((agent) => agent.name === "outer"), false);
@@ -227,15 +227,15 @@ describe("agent discovery snapshots", () => {
 		fs.mkdirSync(path.dirname(chainPath), { recursive: true });
 		fs.writeFileSync(chainPath, "not a valid chain", "utf-8");
 
-		assert.equal(discoverAgents(project, "both").agents.some((agent) => agent.name === "worker"), true);
-		assert.equal(discoverAgentsAll(project).chainDiagnostics.some((diagnostic) => diagnostic.filePath === chainPath), true);
+		assert.equal(discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "worker"), true);
+		assert.equal(discoverAgentsAll(project, undefined, { projectTrusted: true }).chainDiagnostics.some((diagnostic) => diagnostic.filePath === chainPath), true);
 	});
 
 	it("discovers from the session's Project root, not a nested .pi/agents under the chat cwd", () => {
 		const nested = path.join(project, "packages", "app");
 		writeAgent(path.join(project, ".pi", "agents", "root-agent.md"), "root-agent", "Root agent");
 		writeAgent(path.join(nested, ".pi", "agents", "nested-agent.md"), "nested-agent", "Nested agent");
-		const names = (cwd: string) => discoverAgents(cwd, "both").agents.filter((agent) => agent.source === "project").map((agent) => agent.name);
+		const names = (cwd: string) => discoverAgents(cwd, "both", undefined, { projectTrusted: true }).agents.filter((agent) => agent.source === "project").map((agent) => agent.name);
 		assert.deepEqual(names(projectDiscoveryCwd(nested, project)), ["root-agent"]);
 		assert.deepEqual(names(projectDiscoveryCwd(nested, undefined)), ["nested-agent"]);
 		const outside = path.join(tempRoot, "elsewhere");
@@ -244,12 +244,12 @@ describe("agent discovery snapshots", () => {
 		assert.equal(projectDiscoveryCwd(path.join(project, "..x"), project), project);
 	});
 
-	it("reads no Project-root agent source while the project is untrusted, and the cache keys on trust", () => {
+	it("reads no Project-root agent source unless the project is trusted, and the cache keys on trust", () => {
 		writeAgent(path.join(project, ".pi", "agents", "root-agent.md"), "root-agent", "Root agent");
 		writeAgent(path.join(project, ".agents", "legacy-agent.md"), "legacy-agent", "Legacy agent");
 		writeJson(path.join(project, ".pi", "settings.json"), { subagents: { agentOverrides: { "root-agent": { disabled: false } } } });
 		const projectNames = (projectTrusted?: boolean) => discoverAgents(project, "both", undefined, projectTrusted === undefined ? {} : { projectTrusted }).agents.filter((agent) => agent.source === "project").map((agent) => agent.name).sort();
-		assert.deepEqual(projectNames(), ["legacy-agent", "root-agent"]);
+		assert.deepEqual(projectNames(), []);
 		assert.deepEqual(projectNames(false), []);
 		assert.deepEqual(projectNames(true), ["legacy-agent", "root-agent"]);
 		const all = discoverAgentsAll(project, undefined, { projectTrusted: false });

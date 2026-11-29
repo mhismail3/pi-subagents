@@ -10,6 +10,8 @@ export interface EffectiveSystemPromptInput {
 	resolvedSkills: Parameters<typeof buildSkillInjection>[0];
 	/** Directory that scopes memory and refinement lookups. */
 	cwd: string;
+	/** Only `true` reads project-scope memory and the project refinement overlay. */
+	projectTrusted: boolean;
 	/** Omit when the caller injects the output path through another channel. */
 	outputPath?: string;
 }
@@ -26,8 +28,8 @@ function appendSection(prompt: string, section: string): string {
 export function buildEffectiveSystemPrompt(input: EffectiveSystemPromptInput): string {
 	let prompt = input.agent.systemPrompt?.trim() ?? "";
 	if (input.resolvedSkills.length > 0) prompt = appendSection(prompt, buildSkillInjection(input.resolvedSkills));
-	const memoryInjection = buildAgentMemoryInjection(input.agent, input.cwd);
+	const memoryInjection = buildAgentMemoryInjection(input.agent, input.cwd, input.projectTrusted);
 	if (memoryInjection) prompt = appendSection(prompt, memoryInjection);
-	prompt = appendAgentRefinementOverlay(prompt, { cwd: input.cwd, agentName: input.agent.name });
+	prompt = appendAgentRefinementOverlay(prompt, { cwd: input.cwd, agentName: input.agent.name, projectTrusted: input.projectTrusted });
 	return injectOutputPathSystemPrompt(prompt, input.outputPath, input.agent);
 }

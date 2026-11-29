@@ -67,30 +67,30 @@ describe("settings subagents.agentExcludeDirs", () => {
 		settings(user, { agentExcludeDirs: ["agents/plugins"], agentScanDirs: [userPlugins, projectPlugins] });
 		settings(path.join(project, ".pi"), { agentExcludeDirs: ["../.agents/plugins", "agents"] });
 		for (const scope of ["user", "project", "both"] as const) {
-			for (const result of [discoverAgents(project, scope), discoverAgentSnapshot(project, scope, undefined, { includeChains: false }).effective]) {
+			for (const result of [discoverAgents(project, scope, undefined, { projectTrusted: true }), discoverAgentSnapshot(project, scope, undefined, { projectTrusted: true, includeChains: false }).effective]) {
 				assert.equal(result.agents.some((agent) => agent.name === "plugin-only"), false);
 				assert.equal(result.agents.some((agent) => agent.name === (scope === "project" ? "project-legacy" : "user-legacy")), true);
 				assert.equal(result.agentDiagnostics?.some((diagnostic) => diagnostic.filePath.includes("plugins")), false);
 				assert.equal(result.directories?.some((directory) => directory.path.includes("plugins")), false);
 			}
 		}
-		const all = discoverAgentsAll(project);
+		const all = discoverAgentsAll(project, undefined, { projectTrusted: true });
 		assert.equal([...all.user, ...all.project, ...all.package].some((agent) => agent.name === "plugin-only"), false);
 		assert.equal([...all.user, ...all.project, ...all.package].some((agent) => agent.filePath.includes("plugins")), false, "collision inputs must not retain excluded definitions");
 		assert.equal(all.agentDiagnostics?.some((diagnostic) => diagnostic.filePath.includes("plugins")), false);
-		assert.equal(discoverAgents(project, "project").directories?.some((directory) => directory.path === fixedProjectRoot), false);
-		assert.equal(discoverAgentSnapshot(project, "project", undefined, { includeChains: false }).all.agentDiagnostics?.some((diagnostic) => diagnostic.filePath.startsWith(fixedProjectRoot)), false);
+		assert.equal(discoverAgents(project, "project", undefined, { projectTrusted: true }).directories?.some((directory) => directory.path === fixedProjectRoot), false);
+		assert.equal(discoverAgentSnapshot(project, "project", undefined, { projectTrusted: true, includeChains: false }).all.agentDiagnostics?.some((diagnostic) => diagnostic.filePath.startsWith(fixedProjectRoot)), false);
 	});
 
 	it("invalidates cached exclusions when settings change and discovers later additions after removal", () => {
 		const plugins = path.join(user, "agents", "plugins");
 		writeAgent(plugins, "plugin-cache");
-		assert.equal(discoverAgents(project, "both").agents.some((agent) => agent.name === "plugin-cache"), true);
+		assert.equal(discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "plugin-cache"), true);
 		settings(user, { agentExcludeDirs: ["agents/plugins"] });
-		assert.equal(discoverAgents(project, "both").agents.some((agent) => agent.name === "plugin-cache"), false);
+		assert.equal(discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "plugin-cache"), false);
 		writeAgent(plugins, "late-plugin");
 		settings(user, { agentExcludeDirs: [] });
-		assert.equal(discoverAgents(project, "both").agents.some((agent) => agent.name === "late-plugin"), true);
+		assert.equal(discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "late-plugin"), true);
 	});
 
 	it("matches real paths and symlink aliases without matching sibling prefixes", () => {
@@ -102,13 +102,13 @@ describe("settings subagents.agentExcludeDirs", () => {
 		fs.symlinkSync(path.join(plugins, "hidden-alias.md"), path.join(user, "agents", "alias.md"));
 		fs.symlinkSync(plugins, path.join(root, "excluded-alias"), "dir");
 		settings(user, { agentExcludeDirs: [path.join(root, "excluded-alias", ".")], agentScanDirs: [plugins] });
-		const names = discoverAgents(project, "both").agents.map((agent) => agent.name);
+		const names = discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.map((agent) => agent.name);
 		assert.equal(names.includes("hidden-alias"), false);
 		assert.equal(names.includes("hidden-descendant"), false);
 		assert.equal(names.includes("sibling-kept"), true);
 		fs.unlinkSync(path.join(root, "excluded-alias"));
 		fs.symlinkSync(`${plugins}-kept`, path.join(root, "excluded-alias"), "dir");
-		const retargeted = discoverAgents(project, "both").agents.map((agent) => agent.name);
+		const retargeted = discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.map((agent) => agent.name);
 		assert.equal(retargeted.includes("hidden-alias"), true);
 		assert.equal(retargeted.includes("sibling-kept"), false);
 	});
@@ -126,18 +126,18 @@ describe("settings subagents.agentExcludeDirs", () => {
 			settings(path.join(project, ".pi"), scope === "project" ? { agentScanDirs: [alias] } : {});
 			const reads = recordReads();
 			for (let attempt = 0; attempt < 2; attempt++) {
-				const initial = discoverAgentSnapshot(project, "both", undefined, { includeChains: false });
+				const initial = discoverAgentSnapshot(project, "both", undefined, { projectTrusted: true, includeChains: false });
 				assert.equal(initial.effective.agents.some((agent) => agent.name.endsWith("-retarget")), false);
 			}
 			assert.equal(reads.some((filePath) => [hidden, alias].some((dir) => filePath === dir || filePath.startsWith(`${dir}${path.sep}`))), false);
 			mock.restoreAll();
 			fs.unlinkSync(alias);
 			fs.symlinkSync(allowed, alias, "dir");
-			const cached = discoverAgentSnapshot(project, "both", undefined, { includeChains: false });
+			const cached = discoverAgentSnapshot(project, "both", undefined, { projectTrusted: true, includeChains: false });
 			assert.equal(cached.effective.agents.some((agent) => agent.name === "allowed-retarget"), true);
 			assert.equal(cached.all[scope].some((agent) => agent.name === "allowed-retarget"), true);
 			clearAgentDiscoveryCache();
-			assert.deepEqual(cached.effective.agents.map((agent) => agent.filePath), discoverAgents(project, "both").agents.map((agent) => agent.filePath));
+			assert.deepEqual(cached.effective.agents.map((agent) => agent.filePath), discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.map((agent) => agent.filePath));
 		}
 	});
 
@@ -155,10 +155,10 @@ describe("settings subagents.agentExcludeDirs", () => {
 			if (source === "environment") process.env.PI_SUBAGENT_EXTRA_AGENT_DIRS = alias;
 			if (source === "package") fs.writeFileSync(path.join(container, "package.json"), JSON.stringify({ name: "alias-fixture", "pi-subagents": { agents: ["./agents"] } }));
 			settings(user, { agentExcludeDirs: [hidden], ...(source === "wildcard" ? { agentScanDirs: [path.join(root, "sources", "*", "agents")] } : {}) }, source === "package" ? { packages: [container] } : {});
-			assert.equal(discoverAgents(project, "both").agents.some((agent) => agent.name === "allowed-source"), false);
+			assert.equal(discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "allowed-source"), false);
 			fs.unlinkSync(alias);
 			fs.symlinkSync(allowed, alias, "dir");
-			assert.equal(discoverAgents(project, "both").agents.some((agent) => agent.name === "allowed-source"), true);
+			assert.equal(discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "allowed-source"), true);
 		} finally {
 			if (previousExtraDirs === undefined) delete process.env.PI_SUBAGENT_EXTRA_AGENT_DIRS;
 			else process.env.PI_SUBAGENT_EXTRA_AGENT_DIRS = previousExtraDirs;
@@ -175,10 +175,10 @@ describe("settings subagents.agentExcludeDirs", () => {
 			fs.mkdirSync(plugins, { recursive: true });
 			fs.symlinkSync(plugins, path.join(root, "plugin-alias"), "dir");
 			settings(user, { agentExcludeDirs: ["~/plugin-alias/later"], agentScanDirs: [path.join(plugins, "*", "agents")] });
-			discoverAgents(project, "both");
+			discoverAgents(project, "both", undefined, { projectTrusted: true });
 			writeAgent(path.join(plugins, "later", "agents"), "missing-hidden");
 			writeAgent(path.join(plugins, "later-kept", "agents"), "missing-kept");
-			const names = discoverAgents(project, "both").agents.map((agent) => agent.name);
+			const names = discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.map((agent) => agent.name);
 			assert.equal(names.includes("missing-hidden"), false);
 			assert.equal(names.includes("missing-kept"), true);
 		} finally {
@@ -195,12 +195,12 @@ describe("settings subagents.agentExcludeDirs", () => {
 		writeAgent(path.join(user, "agents"), "kept");
 		settings(user, { agentExcludeDirs: [plugins] });
 		const reads = recordReads();
-		for (const scope of ["user", "project", "both"] as const) discoverAgents(project, scope);
-		discoverAgentsAll(project);
+		for (const scope of ["user", "project", "both"] as const) discoverAgents(project, scope, undefined, { projectTrusted: true });
+		discoverAgentsAll(project, undefined, { projectTrusted: true });
 		assert.equal(reads.some((filePath) => filePath === plugins || filePath.startsWith(`${plugins}${path.sep}`)), false);
 		reads.length = 0;
 		writeAgent(path.join(plugins, "late"), "still-hidden");
-		discoverAgents(project, "both");
+		discoverAgents(project, "both", undefined, { projectTrusted: true });
 		assert.equal(reads.some((filePath) => filePath === plugins || filePath.startsWith(`${plugins}${path.sep}`)), false);
 		assert.equal(reads.includes(path.join(user, "agents", "kept.md")), false, "excluded changes must not force a source reload");
 	});
@@ -211,13 +211,13 @@ describe("settings subagents.agentExcludeDirs", () => {
 		fs.writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ name: "exclude-fixture", "pi-subagents": { agents: ["./agents"], chains: ["./agents"] } }));
 		fs.writeFileSync(path.join(pkg, "agents", "kept.chain.json"), JSON.stringify({ name: "kept-chain", description: "Retained chain", chain: [{ agent: "scout", task: "Inspect" }] }));
 		settings(user, {}, { packages: [pkg] });
-		assert.equal(discoverAgentsAll(project).package.some((agent) => agent.name === "package-hidden"), true);
+		assert.equal(discoverAgentsAll(project, undefined, { projectTrusted: true }).package.some((agent) => agent.name === "package-hidden"), true);
 		settings(user, { agentExcludeDirs: [path.join(pkg, "agents")] }, { packages: [pkg] });
-		const all = discoverAgentsAll(project);
+		const all = discoverAgentsAll(project, undefined, { projectTrusted: true });
 		assert.equal(all.package.some((agent) => agent.name === "package-hidden"), false);
 		assert.equal(all.chains.some((chain) => chain.name === "kept-chain"), true);
 		fs.writeFileSync(path.join(pkg, "agents", "late.chain.json"), JSON.stringify({ name: "late-chain", description: "New chain", chain: [{ agent: "scout", task: "Inspect" }] }));
-		assert.equal(discoverAgentsAll(project).chains.some((chain) => chain.name === "late-chain"), true);
+		assert.equal(discoverAgentsAll(project, undefined, { projectTrusted: true }).chains.some((chain) => chain.name === "late-chain"), true);
 	});
 
 	it("invalidates agent-only discovery when an excluded package declares an allowed external root", () => {
@@ -229,18 +229,18 @@ describe("settings subagents.agentExcludeDirs", () => {
 		fs.writeFileSync(manifest, JSON.stringify({ name: "fixture", "pi-subagents": { agents: ["./agents"] } }));
 		settings(user, { agentExcludeDirs: [pkg] }, { packages: [pkg] });
 		const reads = recordReads();
-		assert.equal(discoverAgents(project, "both").agents.some((agent) => agent.name === "outside"), false);
+		assert.equal(discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "outside"), false);
 		fs.writeFileSync(manifest, JSON.stringify({ name: "fixture", "pi-subagents": { agents: ["../allowed"] } }));
-		const cached = discoverAgents(project, "both");
+		const cached = discoverAgents(project, "both", undefined, { projectTrusted: true });
 		assert.equal(cached.agents.some((agent) => agent.name === "outside"), true);
 		assert.equal(cached.agents.some((agent) => agent.name === "package-hidden"), false);
-		assert.equal(discoverAgentSnapshot(project, "both", undefined, { includeChains: false }).all.package.some((agent) => agent.name === "outside"), true);
+		assert.equal(discoverAgentSnapshot(project, "both", undefined, { projectTrusted: true, includeChains: false }).all.package.some((agent) => agent.name === "outside"), true);
 		assert.equal(reads.some((filePath) => filePath === excludedAgents || filePath.startsWith(`${excludedAgents}${path.sep}`)), false);
 	});
 
 	it("rejects malformed exclusions in participating settings", () => {
 		settings(user, { agentExcludeDirs: [42] });
-		assert.throws(() => discoverAgents(project, "user"), /invalid 'agentExcludeDirs'/);
-		assert.throws(() => discoverAgents(project, "both"), /invalid 'agentExcludeDirs'/);
+		assert.throws(() => discoverAgents(project, "user", undefined, { projectTrusted: true }), /invalid 'agentExcludeDirs'/);
+		assert.throws(() => discoverAgents(project, "both", undefined, { projectTrusted: true }), /invalid 'agentExcludeDirs'/);
 	});
 });

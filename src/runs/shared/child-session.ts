@@ -57,7 +57,7 @@ export interface ChildSessionLaunch {
 	cwd: string;
 	/** Resolved pane-native placement. Local launches omit this field. */
 	machine?: HerdrMachineReference;
-	/** The launching session's project trust; undefined keeps Pi's default for hosts without trust. */
+	/** The launching session's project trust; only `true` reads Project-root resources. */
 	projectTrusted?: boolean;
 	/** Process-local provider source owned by the invoking foreground parent. */
 	parentProviderRegistry?: ParentProviderRegistry;

@@ -2347,7 +2347,7 @@ export interface SubagentState {
 	baseCwd: string;
 	/** The session's Project root; agent discovery inside it starts there. */
 	projectDir?: string;
-	/** The session's project trust at its last start or reload; false hides every Project-root agent source. */
+	/** The session's project trust at its last start or reload; only `true` reads Project-root agent sources. */
 	projectTrusted?: boolean;
 	currentSessionId: string | null;
 	/** Exact SDK runtime session ID for supervisor ownership; never a session file path. */
@@ -2513,7 +2513,7 @@ export interface RunSyncOptions {
 	childSessionFactory?: import("../runs/shared/child-session.ts").ChildSessionFactory;
 	/** Invoking parent registry inherited only by its local foreground launch. */
 	parentProviderRegistry?: import("../runs/shared/child-session.ts").ParentProviderRegistry;
-	/** The invoking session's project trust; undefined when the host has no trust concept. */
+	/** The invoking session's project trust; only `true` reads Project-root resources. */
 	projectTrusted?: boolean;
 	/** The launching executor's own child runtime when it is itself an in-process child. */
 	childRuntime?: import("../runs/shared/child-runtime-config.ts").ChildRuntimeConfig;

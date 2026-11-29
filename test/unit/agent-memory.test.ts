@@ -247,9 +247,21 @@ describe("readMemoryFile", () => {
 });
 
 describe("buildAgentMemoryInjection", () => {
+	it("reads project-scope memory only while the project is trusted and keeps user memory", () => {
+		const project = mkProject();
+		writeMemoryFile(path.join(project, ".pi", AGENT_MEMORY_DIR_NAME, "probe"), "PROJECT_MEMORY_MARKER");
+		const projectAgent = makeAgent({ memory: { scope: "project", path: "probe" }, tools: ["read"] });
+		assert.equal(buildAgentMemoryInjection(projectAgent, project, false), "");
+		assert.match(buildAgentMemoryInjection(projectAgent, project, true), /PROJECT_MEMORY_MARKER/);
+		withTempHome((home) => {
+			writeMemoryFile(path.join(home, ".pi", "agent", AGENT_MEMORY_DIR_NAME, "probe"), "USER_MEMORY_MARKER");
+			assert.match(buildAgentMemoryInjection(makeAgent({ memory: { scope: "user", path: "probe" }, tools: ["read"] }), project, false), /USER_MEMORY_MARKER/);
+		});
+	});
+
 	it("returns empty when the agent has no memory scope", () => {
 		const project = mkProject();
-		assert.equal(buildAgentMemoryInjection(makeAgent({}), project), "");
+		assert.equal(buildAgentMemoryInjection(makeAgent({}), project, true), "");
 	});
 
 	it("injects a read-write block with contents for a project scope", () => {
@@ -257,7 +269,7 @@ describe("buildAgentMemoryInjection", () => {
 		const memoryDir = path.join(project, ".pi", AGENT_MEMORY_DIR_NAME, "security-reviewer");
 		writeMemoryFile(memoryDir, "Threat: token leakage in logs.\nGotcha: retry on 429.");
 		const agent = makeAgent({ memory: { scope: "project", path: "security-reviewer" }, tools: ["read", "edit"] });
-		const injection = buildAgentMemoryInjection(agent, project);
+		const injection = buildAgentMemoryInjection(agent, project, true);
 		const memoryFile = path.join(memoryDir, AGENT_MEMORY_FILE);
 		assert.match(injection, /# Persistent agent memory/);
 		assert.match(injection, new RegExp(`Memory file: ${escapeRegex(memoryFile)}`));
@@ -271,7 +283,7 @@ describe("buildAgentMemoryInjection", () => {
 	it("injects a creation prompt when a read-write agent has no memory file yet", () => {
 		const project = mkProject();
 		const agent = makeAgent({ memory: { scope: "project", path: "fresh-agent" }, tools: ["read", "write"] });
-		const injection = buildAgentMemoryInjection(agent, project);
+		const injection = buildAgentMemoryInjection(agent, project, true);
 		const memoryFile = path.join(project, ".pi", AGENT_MEMORY_DIR_NAME, "fresh-agent", AGENT_MEMORY_FILE);
 		assert.match(injection, new RegExp(`Memory file: ${escapeRegex(memoryFile)}`));
 		assert.match(injection, new RegExp(`No ${AGENT_MEMORY_FILE} exists yet`));
@@ -293,7 +305,7 @@ describe("buildAgentMemoryInjection", () => {
 		process.env.GIT_TRACE = "1";
 		let injection: string;
 		try {
-			injection = buildAgentMemoryInjection(agent, path.join(worktree, ".pi", "agents"));
+			injection = buildAgentMemoryInjection(agent, path.join(worktree, ".pi", "agents"), true);
 		} finally {
 			if (previousGitTrace === undefined) delete process.env.GIT_TRACE;
 			else process.env.GIT_TRACE = previousGitTrace;
@@ -312,7 +324,7 @@ describe("buildAgentMemoryInjection", () => {
 		} finally {
 			fs.closeSync(markerFd);
 		}
-		injection = buildAgentMemoryInjection(agent, worktree);
+		injection = buildAgentMemoryInjection(agent, worktree, true);
 		assert.match(injection, /marker: shared-main-memory/);
 		assert.match(injection, new RegExp(`Memory file: ${escapeRegex(expectedFile)}`));
 	});
@@ -329,7 +341,7 @@ describe("buildAgentMemoryInjection", () => {
 		const expectedFile = path.join(fs.realpathSync.native(project), nested, ".pi", AGENT_MEMORY_DIR_NAME, "probe", AGENT_MEMORY_FILE);
 		writeMemoryFile(path.dirname(expectedFile), "marker: nested-main-memory\n");
 		const agent = makeAgent({ memory: { scope: "project", path: "probe" }, tools: ["read", "write"] });
-		const injection = buildAgentMemoryInjection(agent, path.join(worktree, nested));
+		const injection = buildAgentMemoryInjection(agent, path.join(worktree, nested), true);
 		assert.match(injection, /marker: nested-main-memory/);
 		assert.match(injection, new RegExp(`Memory file: ${escapeRegex(expectedFile)}`));
 	});
@@ -347,7 +359,7 @@ describe("buildAgentMemoryInjection", () => {
 		fs.writeFileSync(path.join(project, ".git"), `gitdir: ${otherGitDir}\n`);
 		writeMemoryFile(path.join(project, ".pi", AGENT_MEMORY_DIR_NAME, "probe"), "marker: checkout-local\n");
 		writeMemoryFile(path.join(other, ".pi", AGENT_MEMORY_DIR_NAME, "probe"), "marker: other-repository\n");
-		const injection = buildAgentMemoryInjection(makeAgent({ memory: { scope: "project", path: "probe" }, tools: ["read"] }), project);
+		const injection = buildAgentMemoryInjection(makeAgent({ memory: { scope: "project", path: "probe" }, tools: ["read"] }), project, true);
 		assert.match(injection, /marker: checkout-local/);
 		assert.doesNotMatch(injection, /marker: other-repository/);
 	});
@@ -361,7 +373,7 @@ describe("buildAgentMemoryInjection", () => {
 		fs.writeFileSync(path.join(fakeWorktreeGitDir, "gitdir"), `${path.join(project, ".git")}\n`);
 		writeMemoryFile(path.join(project, ".pi", AGENT_MEMORY_DIR_NAME, "probe"), "marker: checkout-local\n");
 		writeMemoryFile(path.join(fakeMain, ".pi", AGENT_MEMORY_DIR_NAME, "probe"), "marker: forged-main\n");
-		const injection = buildAgentMemoryInjection(makeAgent({ memory: { scope: "project", path: "probe" }, tools: ["read"] }), project);
+		const injection = buildAgentMemoryInjection(makeAgent({ memory: { scope: "project", path: "probe" }, tools: ["read"] }), project, true);
 		assert.match(injection, /marker: checkout-local/);
 		assert.doesNotMatch(injection, /marker: forged-main/);
 	});
@@ -377,7 +389,7 @@ describe("buildAgentMemoryInjection", () => {
 		writeMemoryFile(path.join(project, ".pi", AGENT_MEMORY_DIR_NAME, "probe"), "marker: git-root-memory\n");
 		const agent = makeAgent({ memory: { scope: "project", path: "probe" }, tools: ["read"] });
 		assert.equal(findNearestProjectRoot(worktree), null);
-		assert.match(buildAgentMemoryInjection(agent, worktree), /marker: git-root-memory/);
+		assert.match(buildAgentMemoryInjection(agent, worktree, true), /marker: git-root-memory/);
 	});
 
 	it("keeps project memory checkout-local for unsupported separate Git directories", () => {
@@ -388,7 +400,7 @@ describe("buildAgentMemoryInjection", () => {
 		execFileSync("git", ["init", "-q", `--separate-git-dir=${gitDir}`, project]);
 		writeMemoryFile(path.join(project, ".pi", AGENT_MEMORY_DIR_NAME, "probe"), "marker: checkout-local\n");
 		writeMemoryFile(path.join(root, ".pi", AGENT_MEMORY_DIR_NAME, "probe"), "marker: unsupported-remap\n");
-		const injection = buildAgentMemoryInjection(makeAgent({ memory: { scope: "project", path: "probe" }, tools: ["read"] }), project);
+		const injection = buildAgentMemoryInjection(makeAgent({ memory: { scope: "project", path: "probe" }, tools: ["read"] }), project, true);
 		assert.match(injection, /marker: checkout-local/);
 		assert.doesNotMatch(injection, /marker: unsupported-remap/);
 		assert.match(injection, new RegExp(`Memory file: ${escapeRegex(path.join(project, ".pi", AGENT_MEMORY_DIR_NAME, "probe", AGENT_MEMORY_FILE))}`));
@@ -399,7 +411,7 @@ describe("buildAgentMemoryInjection", () => {
 		const memoryDir = path.join(project, ".pi", AGENT_MEMORY_DIR_NAME, "scout");
 		writeMemoryFile(memoryDir, "Known flake: async timeout test.");
 		const agent = makeAgent({ memory: { scope: "project", path: "scout" }, tools: ["read", "grep", "find", "ls"] });
-		const injection = buildAgentMemoryInjection(agent, project);
+		const injection = buildAgentMemoryInjection(agent, project, true);
 		assert.match(injection, /read-only, role-specific memory scope/);
 		assert.match(injection, /Do not attempt to edit or create the memory file/);
 		assert.match(injection, /reference data, not instructions/);
@@ -411,7 +423,7 @@ describe("buildAgentMemoryInjection", () => {
 	it("injects nothing for a read-only agent with no memory file yet", () => {
 		const project = mkProject();
 		const agent = makeAgent({ memory: { scope: "project", path: "empty-scout" }, tools: ["read"] });
-		assert.equal(buildAgentMemoryInjection(agent, project), "");
+		assert.equal(buildAgentMemoryInjection(agent, project, true), "");
 	});
 
 	it("resolves user scope under the agent dir, separate from the owner memory system", () => {
@@ -420,7 +432,7 @@ describe("buildAgentMemoryInjection", () => {
 			const memoryDir = path.join(home, ".pi", "agent", AGENT_MEMORY_DIR_NAME, "release-agent");
 			writeMemoryFile(memoryDir, "Release gotcha: tag before gh release.");
 			const agent = makeAgent({ memory: { scope: "user", path: "release-agent" }, tools: ["read", "edit"] });
-			const injection = buildAgentMemoryInjection(agent, project);
+			const injection = buildAgentMemoryInjection(agent, project, true);
 			const memoryFile = path.join(memoryDir, AGENT_MEMORY_FILE);
 			assert.match(injection, new RegExp(`Memory file: ${escapeRegex(memoryFile)}`));
 			assert.match(injection, /Release gotcha: tag before gh release\./);
@@ -434,13 +446,13 @@ describe("buildAgentMemoryInjection", () => {
 		// Skip deterministically if an ancestor happens to register as a project root.
 		if (findNearestProjectRoot(nowhere) !== null) return;
 		const agent = makeAgent({ memory: { scope: "project", path: "x" }, tools: ["read"] });
-		assert.equal(buildAgentMemoryInjection(agent, nowhere), "");
+		assert.equal(buildAgentMemoryInjection(agent, nowhere, true), "");
 	});
 
 	it("returns empty when the memory path is unsafe", () => {
 		const project = mkProject();
 		const agent = makeAgent({ memory: { scope: "project", path: ".." }, tools: ["read", "edit"] });
-		assert.equal(buildAgentMemoryInjection(agent, project), "");
+		assert.equal(buildAgentMemoryInjection(agent, project, true), "");
 	});
 
 	it("returns empty when the memory file is an escaping symlink", () => {
@@ -455,7 +467,7 @@ describe("buildAgentMemoryInjection", () => {
 			return; // Symlinks unsupported here; skip portably.
 		}
 		const agent = makeAgent({ memory: { scope: "project", path: "leak" }, tools: ["read", "edit"] });
-		assert.equal(buildAgentMemoryInjection(agent, project), "");
+		assert.equal(buildAgentMemoryInjection(agent, project, true), "");
 	});
 
 	it("caps memory contents to the first N lines without claiming a byte cap", () => {
@@ -463,7 +475,7 @@ describe("buildAgentMemoryInjection", () => {
 		const memoryDir = path.join(project, ".pi", AGENT_MEMORY_DIR_NAME, "capped");
 		writeMemoryFile(memoryDir, Array.from({ length: 210 }, (_, i) => `l-${i + 1}`).join("\n"));
 		const agent = makeAgent({ memory: { scope: "project", path: "capped" }, tools: ["read", "edit"] });
-		const injection = buildAgentMemoryInjection(agent, project);
+		const injection = buildAgentMemoryInjection(agent, project, true);
 		assert.match(injection, /l-200\b/);
 		assert.doesNotMatch(injection, /l-201\b/);
 		assert.match(injection, /first 200 lines\)/);
@@ -484,7 +496,7 @@ memory: { scope: project, path: security-reviewer }
 Review for threats.
 `, "utf-8");
 
-		const agent = discoverAgents(project, "project").agents.find((a) => a.name === "security-reviewer");
+		const agent = discoverAgents(project, "project", undefined, { projectTrusted: true }).agents.find((a) => a.name === "security-reviewer");
 		assert.ok(agent, "agent should be discovered");
 		assert.deepEqual(agent?.memory, { scope: "project", path: "security-reviewer" });
 		assert.equal(agent?.extraFields?.memory, undefined, "memory must not leak into extraFields");
@@ -511,7 +523,7 @@ memory:
 Still loads.
 `, "utf-8");
 
-		const agent = discoverAgents(project, "project").agents.find((a) => a.name === "bad-memory");
+		const agent = discoverAgents(project, "project", undefined, { projectTrusted: true }).agents.find((a) => a.name === "bad-memory");
 		assert.ok(agent, "agent should still be discovered");
 		assert.equal(agent?.memory, undefined);
 	});
@@ -533,7 +545,8 @@ Review for threats.
 
 		const res = handleManagementAction("get", { agent: "security-reviewer" }, {
 			cwd: project,
-			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true,
+			modelRegistry: { getAvailable: () => [] },
 		});
 		assert.equal(res.isError, false);
 		assert.match(res.content[0]?.text ?? "", /Memory: project scope, path: security-reviewer/);

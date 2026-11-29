@@ -47,12 +47,12 @@ describe("PI_SUBAGENT_EXTRA_AGENT_DIRS discovery", () => {
 		const bundledAgent = writeAgent(bundledDir, "bundled-reviewer");
 		process.env[EXTRA_AGENT_DIRS_ENV] = bundledDir;
 
-		const scoped = discoverAgents(cwd, "user");
+		const scoped = discoverAgents(cwd, "user", undefined, { projectTrusted: true });
 		const found = scoped.agents.find((agent) => agent.name === "bundled-reviewer");
 		assert.ok(found, "expected bundled agent under 'user' scope");
 		assert.equal(found?.filePath, bundledAgent);
 
-		const all = discoverAgentsAll(cwd);
+		const all = discoverAgentsAll(cwd, undefined, { projectTrusted: true });
 		assert.ok(all.user.find((agent) => agent.name === "bundled-reviewer" && agent.filePath === bundledAgent));
 	});
 
@@ -63,7 +63,7 @@ describe("PI_SUBAGENT_EXTRA_AGENT_DIRS discovery", () => {
 		writeAgent(dirB, "agent-b");
 		process.env[EXTRA_AGENT_DIRS_ENV] = [dirA, dirB].join(path.delimiter);
 
-		const all = discoverAgentsAll(cwd);
+		const all = discoverAgentsAll(cwd, undefined, { projectTrusted: true });
 		assert.ok(all.user.find((agent) => agent.name === "agent-a"));
 		assert.ok(all.user.find((agent) => agent.name === "agent-b"));
 	});
@@ -74,7 +74,7 @@ describe("PI_SUBAGENT_EXTRA_AGENT_DIRS discovery", () => {
 		const localPath = writeAgent(path.join(agentDir, "agents"), "shared");
 		process.env[EXTRA_AGENT_DIRS_ENV] = bundledDir;
 
-		const scoped = discoverAgents(cwd, "user");
+		const scoped = discoverAgents(cwd, "user", undefined, { projectTrusted: true });
 		const matches = scoped.agents.filter((agent) => agent.name === "shared");
 		assert.equal(matches.length, 1, "name collisions must dedupe");
 		assert.equal(matches[0]?.filePath, localPath, "local user agent should win over bundled");
@@ -82,7 +82,7 @@ describe("PI_SUBAGENT_EXTRA_AGENT_DIRS discovery", () => {
 
 	it("ignores the env var when unset or empty", () => {
 		process.env[EXTRA_AGENT_DIRS_ENV] = "";
-		const all = discoverAgentsAll(cwd);
+		const all = discoverAgentsAll(cwd, undefined, { projectTrusted: true });
 		assert.deepEqual(all.user, []);
 	});
 });

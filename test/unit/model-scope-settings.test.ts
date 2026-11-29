@@ -44,7 +44,7 @@ describe("subagents.modelScope discovery", () => {
 		writeJson(path.join(tempHome, ".pi", "agent", "settings.json"), {
 			subagents: { modelScope: { enforce: true, strict: true, allow: ["anthropic/*", "openai/gpt-5-*"], agents: { reviewer: { allow: ["inherit"] } } } },
 		});
-		const result = discoverAgents(tempProject, "both");
+		const result = discoverAgents(tempProject, "both", undefined, { projectTrusted: true });
 		assert.deepEqual(result.modelScope, { enforce: true, strict: true, allow: ["anthropic/*", "openai/gpt-5-*"], agents: { reviewer: { allow: ["inherit"] } } });
 	});
 
@@ -52,11 +52,11 @@ describe("subagents.modelScope discovery", () => {
 		writeJson(path.join(tempHome, ".pi", "agent", "settings.json"), {
 			subagents: { modelScope: { enforce: true, agents: { worker: { allow: ["openai/gpt-5-mini"] } } } },
 		});
-		assert.deepEqual(discoverAgents(tempProject, "both").modelScope, { enforce: true, agents: { worker: { allow: ["openai/gpt-5-mini"] } } });
+		assert.deepEqual(discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).modelScope, { enforce: true, agents: { worker: { allow: ["openai/gpt-5-mini"] } } });
 	});
 
 	it("returns undefined when no modelScope is configured", () => {
-		assert.equal(discoverAgents(tempProject, "both").modelScope, undefined);
+		assert.equal(discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).modelScope, undefined);
 	});
 
 	it("prefers project modelScope over user modelScope", () => {
@@ -66,7 +66,7 @@ describe("subagents.modelScope discovery", () => {
 		writeJson(path.join(tempProject, ".pi", "settings.json"), {
 			subagents: { modelScope: { enforce: true, agents: { worker: { allow: ["deepseek/*"] } } } },
 		});
-		const result = discoverAgents(tempProject, "both");
+		const result = discoverAgents(tempProject, "both", undefined, { projectTrusted: true });
 		assert.deepEqual(result.modelScope, { enforce: true, agents: { worker: { allow: ["deepseek/*"] } } });
 	});
 
@@ -74,7 +74,7 @@ describe("subagents.modelScope discovery", () => {
 		writeJson(path.join(tempHome, ".pi", "agent", "settings.json"), {
 			subagents: { modelScope: { enforce: true, allow: ["anthropic/*"] } },
 		});
-		const result = discoverAgents(tempProject, "both");
+		const result = discoverAgents(tempProject, "both", undefined, { projectTrusted: true });
 		assert.deepEqual(result.modelScope, { enforce: true, allow: ["anthropic/*"] });
 	});
 
@@ -82,20 +82,20 @@ describe("subagents.modelScope discovery", () => {
 		writeJson(path.join(tempHome, ".pi", "agent", "settings.json"), {
 			subagents: { modelScope: { enforce: true } },
 		});
-		assert.throws(() => discoverAgents(tempProject, "both"), /without a non-empty 'allow'/);
+		assert.throws(() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }), /without a non-empty 'allow'/);
 	});
 
 	it("rejects a malformed modelScope value at discovery time", () => {
 		writeJson(path.join(tempHome, ".pi", "agent", "settings.json"), {
 			subagents: { modelScope: "anthropic/*" },
 		});
-		assert.throws(() => discoverAgents(tempProject, "both"), /invalid 'modelScope'/);
+		assert.throws(() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }), /invalid 'modelScope'/);
 	});
 
 	it("rejects malformed per-agent scopes at discovery time", () => {
 		writeJson(path.join(tempHome, ".pi", "agent", "settings.json"), {
 			subagents: { modelScope: { agents: { worker: { allow: [] } } } },
 		});
-		assert.throws(() => discoverAgents(tempProject, "both"), /modelScope\.agents\.worker\.allow/);
+		assert.throws(() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }), /modelScope\.agents\.worker\.allow/);
 	});
 });
