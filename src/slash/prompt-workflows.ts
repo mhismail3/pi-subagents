@@ -4,6 +4,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { parseFrontmatter } from "../agents/frontmatter.ts";
 import type { SubagentParamsLike } from "../runs/foreground/subagent-executor.ts";
 import { getPromptDirectories } from "../shared/prompt-resources.ts";
+import { sessionProjectTrusted } from "../shared/utils.ts";
 
 interface PromptWorkflow {
 	name: string;
@@ -31,9 +32,9 @@ const RESERVED_COMMAND_NAMES = new Set([
 	"subagents-models",
 ]);
 
-function readPromptFiles(cwd: string): string[] {
+function readPromptFiles(cwd: string, projectTrusted: boolean): string[] {
 	const files: string[] = [];
-	for (const dir of Object.values(getPromptDirectories(cwd))) {
+	for (const dir of getPromptDirectories(cwd, projectTrusted)) {
 		let entries: fs.Dirent[];
 		try {
 			entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -111,9 +112,9 @@ function loadPromptWorkflow(filePath: string): PromptWorkflow | undefined {
 	};
 }
 
-export function discoverPromptWorkflows(cwd: string): PromptWorkflow[] {
+export function discoverPromptWorkflows(cwd: string, projectTrusted: boolean): PromptWorkflow[] {
 	const workflows = new Map<string, PromptWorkflow>();
-	for (const file of readPromptFiles(cwd)) {
+	for (const file of readPromptFiles(cwd, projectTrusted)) {
 		const workflow = loadPromptWorkflow(file);
 		if (workflow) workflows.set(workflow.name, workflow);
 	}
@@ -267,7 +268,7 @@ export function registerPromptWorkflowCommands(input: {
 		handler: async (rawArgs, ctx) => {
 			const words = shellWords(rawArgs);
 			const name = words.shift();
-			const workflows = discoverPromptWorkflows(ctx.cwd);
+			const workflows = discoverPromptWorkflows(ctx.cwd, sessionProjectTrusted(ctx));
 			if (!name || name === "list") {
 				pi.sendMessage({ content: formatWorkflowList(workflows), display: true } as Parameters<typeof pi.sendMessage>[0]);
 				return;

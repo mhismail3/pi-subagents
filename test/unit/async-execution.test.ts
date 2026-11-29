@@ -153,7 +153,7 @@ describe("async runner execution", () => {
 			const result = buildAsyncRunnerSteps("async-step-rules", {
 				chain: [{ agent: "worker", task: "Do work", cwd: "packages/app" }],
 				agents: [{ ...agent("worker"), model: "mock/denied" }],
-				ctx: { ...ctx, cwd: repo },
+				ctx: { ...ctx, cwd: repo, projectTrusted: true },
 				cwd: repo,
 				asyncDir: path.join(repo, ".pi", "subagents", "async-step-rules"),
 				maxSubagentDepth: 1,
@@ -349,6 +349,35 @@ describe("async runner execution", () => {
 
 		assert.ok("steps" in result, "expected successful step build");
 		assert.deepEqual(result.steps[0]?.toolBudget, { hard: 5, block: ["ls"] });
+	});
+});
+
+describe("progress file placement", () => {
+	it("writes progress.md into the run cwd only while the project is trusted", () => {
+		const project = fs.mkdtempSync(path.join(os.tmpdir(), "pi-progress-trust-"));
+		const asyncDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-progress-async-"));
+		try {
+			const build = (id: string, projectTrusted?: boolean) => buildAsyncRunnerSteps(id, {
+				chain: [{ parallel: [{ agent: "worker", task: "Edit", progress: true }, { agent: "worker", task: "Edit more", progress: true }] }, { agent: "worker", task: "Then edit", progress: true }],
+				agents: [agent("worker")],
+				ctx: { ...ctx, cwd: project, ...(projectTrusted === undefined ? {} : { projectTrusted }) },
+				maxSubagentDepth: 1,
+				asyncDir,
+			});
+			for (const projectTrusted of [undefined, false]) {
+				const result = build(`progress-${String(projectTrusted)}`, projectTrusted);
+				assert.ok("steps" in result, "error" in result ? result.error : "");
+				assert.equal(fs.existsSync(path.join(project, "progress.md")), false);
+				assert.equal(fs.existsSync(path.join(asyncDir, "progress", "progress.md")), true);
+				assert.doesNotMatch(JSON.stringify(result.steps), new RegExp(path.join(project, "progress.md").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+				fs.rmSync(path.join(asyncDir, "progress"), { recursive: true, force: true });
+			}
+			assert.ok("steps" in build("progress-trusted", true));
+			assert.equal(fs.existsSync(path.join(project, "progress.md")), true);
+		} finally {
+			fs.rmSync(project, { recursive: true, force: true });
+			fs.rmSync(asyncDir, { recursive: true, force: true });
+		}
 	});
 });
 

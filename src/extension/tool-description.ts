@@ -84,6 +84,8 @@ function warn(options: ToolDescriptionOptions | undefined, message: string): voi
 
 export interface ToolDescriptionOptions {
 	cwd?: string;
+	/** Only `true` reads the project's custom description; registration has no session, so it passes none. */
+	projectTrusted?: boolean;
 	agentDir?: string;
 	warn?: (message: string) => void;
 	/** Removes lines for disabled features from the default and full descriptions, including the ones custom templates insert with placeholders. */
@@ -107,7 +109,7 @@ function customDescriptionPaths(options?: ToolDescriptionOptions): string[] {
 	const cwd = options?.cwd ?? process.cwd();
 	const agentDir = options?.agentDir ?? getAgentDir();
 	return [
-		path.join(getProjectConfigDir(cwd), CUSTOM_TOOL_DESCRIPTION_FILE),
+		...(options?.projectTrusted === true ? [path.join(getProjectConfigDir(cwd), CUSTOM_TOOL_DESCRIPTION_FILE)] : []),
 		path.join(agentDir, CUSTOM_TOOL_DESCRIPTION_FILE),
 	];
 }

@@ -347,7 +347,8 @@ describe("subagents watchdog slash command", { skip: !available ? "watchdog comm
 					find: (provider: string, id: string) => models.find((entry) => entry.provider === provider && entry.id === id),
 					hasConfiguredAuth: () => true,
 				} });
-				const { commands, sent } = createWatchdogHarness();
+				const { commands, sent, runtime } = createWatchdogHarness();
+				runtime.bindSession({ ...ctx, isProjectTrusted: () => true } as never);
 				for (const command of ["status", "recommend-model", "check"]) {
 					await commands.get("subagents-watchdog")!.handler(command, ctx);
 					const content = String((sent.at(-1) as { content?: unknown }).content ?? "");

@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { applyWatchdogLaunchRules } from "../../src/watchdog/rules.ts";
 import { resolveWatchdogConfig, resolveWatchdogConfigStrict, writeUserWatchdogEnabled, writeWatchdogModelSettings } from "../../src/watchdog/settings.ts";
 
 let tempHome = "";
@@ -45,7 +46,7 @@ describe("watchdog settings", () => {
 	});
 
 	it("resolves a default-off config when no watchdog settings exist", () => {
-		const result = resolveWatchdogConfig(tempProject);
+		const result = resolveWatchdogConfig(tempProject, { projectTrusted: true });
 
 		assert.equal(result.ok, true);
 		assert.equal(result.config.enabled, false);
@@ -62,13 +63,13 @@ describe("watchdog settings", () => {
 	});
 
 	it("accepts only a boolean clarification opt-in", () => {
-		assert.equal(resolveWatchdogConfig(tempProject, { session: { clarification: true } }).config.clarification, true);
-		assert.equal(resolveWatchdogConfig(tempProject, { session: { clarification: "true" } }).ok, false);
-		assert.equal(resolveWatchdogConfig(tempProject, { session: { children: { clarification: true } } }).ok, false);
+		assert.equal(resolveWatchdogConfig(tempProject, { projectTrusted: true, session: { clarification: true } }).config.clarification, true);
+		assert.equal(resolveWatchdogConfig(tempProject, { projectTrusted: true, session: { clarification: "true" } }).ok, false);
+		assert.equal(resolveWatchdogConfig(tempProject, { projectTrusted: true, session: { children: { clarification: true } } }).ok, false);
 	});
 
 	it("rejects removed fallbackModels settings", () => {
-		assert.equal(resolveWatchdogConfig(tempProject, { session: { main: { fallbackModels: ["model/a"] } } }).ok, false);
+		assert.equal(resolveWatchdogConfig(tempProject, { projectTrusted: true, session: { main: { fallbackModels: ["model/a"] } } }).ok, false);
 	});
 
 	it("lets root enabled opt the main watchdog in while children stay default-off", () => {
@@ -80,7 +81,7 @@ describe("watchdog settings", () => {
 			},
 		});
 
-		const config = resolveWatchdogConfig(tempProject).config;
+		const config = resolveWatchdogConfig(tempProject, { projectTrusted: true }).config;
 
 		assert.equal(config.enabled, true);
 		assert.equal(config.main.enabled, true);
@@ -121,7 +122,7 @@ describe("watchdog settings", () => {
 			},
 		});
 
-		const result = resolveWatchdogConfig(tempProject, {
+		const result = resolveWatchdogConfig(tempProject, { projectTrusted: true,
 			session: {
 				children: {
 					overrides: {
@@ -158,7 +159,7 @@ describe("watchdog settings", () => {
 			},
 		});
 
-		const result = resolveWatchdogConfig(tempProject);
+		const result = resolveWatchdogConfig(tempProject, { projectTrusted: true });
 
 		assert.equal(result.ok, false);
 		assert.deepEqual(result.errors, [{
@@ -180,7 +181,7 @@ describe("watchdog settings", () => {
 		});
 
 		assert.throws(
-			() => resolveWatchdogConfigStrict(tempProject),
+			() => resolveWatchdogConfigStrict(tempProject, { projectTrusted: true }),
 			(error: unknown) => error instanceof Error
 				&& error.message === `Watchdog settings in '${userSettingsPath()}' have unknown field 'subagents.watchdog.children.overrides.worker.mode'.`,
 		);
@@ -196,17 +197,17 @@ describe("watchdog settings", () => {
 				watchdog: { rules },
 			},
 		});
-		const result = resolveWatchdogConfig(tempProject);
+		const result = resolveWatchdogConfig(tempProject, { projectTrusted: true });
 		assert.equal(result.ok, true, result.errors[0]?.message);
 		assert.deepEqual(result.config.rules, rules);
-		assert.equal(resolveWatchdogConfig(tempProject, { session: { enabled: true } }).config.rules?.action, "block");
+		assert.equal(resolveWatchdogConfig(tempProject, { projectTrusted: true, session: { enabled: true } }).config.rules?.action, "block");
 
 		writeJson(userSettingsPath(), { subagents: { watchdog: { rules: { action: "shout" } } } });
-		assert.match(resolveWatchdogConfig(tempProject).errors[0]?.message ?? "", /invalid 'subagents\.watchdog\.rules\.action'; expected 'warn' or 'block'/);
+		assert.match(resolveWatchdogConfig(tempProject, { projectTrusted: true }).errors[0]?.message ?? "", /invalid 'subagents\.watchdog\.rules\.action'; expected 'warn' or 'block'/);
 		writeJson(userSettingsPath(), { subagents: { watchdog: { rules: { roleModels: { scout: { allowed: ["x"] } } } } } });
-		assert.match(resolveWatchdogConfig(tempProject).errors[0]?.message ?? "", /unknown field 'subagents\.watchdog\.rules\.roleModels\.scout\.allowed'/);
+		assert.match(resolveWatchdogConfig(tempProject, { projectTrusted: true }).errors[0]?.message ?? "", /unknown field 'subagents\.watchdog\.rules\.roleModels\.scout\.allowed'/);
 		writeJson(userSettingsPath(), { subagents: { watchdog: {} } });
-		assert.equal(resolveWatchdogConfig(tempProject).config.rules, undefined);
+		assert.equal(resolveWatchdogConfig(tempProject, { projectTrusted: true }).config.rules, undefined);
 	});
 
 	it("rejects invalid scope and cadence config at settings load", () => {
@@ -218,7 +219,7 @@ describe("watchdog settings", () => {
 			},
 		});
 
-		let result = resolveWatchdogConfig(tempProject);
+		let result = resolveWatchdogConfig(tempProject, { projectTrusted: true });
 		assert.equal(result.ok, false);
 		assert.match(result.errors[0]?.message ?? "", /unknown field 'subagents\.watchdog\.scope\.mode'/);
 
@@ -230,12 +231,12 @@ describe("watchdog settings", () => {
 			},
 		});
 
-		result = resolveWatchdogConfig(tempProject);
+		result = resolveWatchdogConfig(tempProject, { projectTrusted: true });
 		assert.equal(result.ok, false);
 		assert.match(result.errors[0]?.message ?? "", /invalid 'subagents\.watchdog\.cadence\.everyNTools'/);
 
 		writeJson(userSettingsPath(), { subagents: { watchdog: { children: { cadence: { everyNTools: 4 } } } } });
-		assert.match(resolveWatchdogConfig(tempProject).errors[0]?.message ?? "", /invalid 'subagents\.watchdog\.children\.cadence\.everyNTools'/);
+		assert.match(resolveWatchdogConfig(tempProject, { projectTrusted: true }).errors[0]?.message ?? "", /invalid 'subagents\.watchdog\.children\.cadence\.everyNTools'/);
 	});
 
 	it("rejects invalid LSP config at settings load", () => {
@@ -247,7 +248,7 @@ describe("watchdog settings", () => {
 			},
 		});
 
-		const result = resolveWatchdogConfig(tempProject);
+		const result = resolveWatchdogConfig(tempProject, { projectTrusted: true });
 
 		assert.equal(result.ok, false);
 		assert.equal(result.config.main.enabled, false);
@@ -263,7 +264,7 @@ describe("watchdog settings", () => {
 			},
 		});
 
-		const result = resolveWatchdogConfig(tempProject);
+		const result = resolveWatchdogConfig(tempProject, { projectTrusted: true });
 
 		assert.equal(result.ok, false);
 		assert.equal(result.config.main.enabled, false);
@@ -320,7 +321,7 @@ describe("watchdog settings", () => {
 		fs.mkdirSync(path.dirname(userSettingsPath()), { recursive: true });
 		fs.writeFileSync(userSettingsPath(), "{ bad", "utf-8");
 
-		const result = resolveWatchdogConfig(tempProject);
+		const result = resolveWatchdogConfig(tempProject, { projectTrusted: true });
 
 		assert.equal(result.ok, false);
 		assert.equal(result.errors.length, 1);
@@ -344,13 +345,31 @@ describe("watchdog settings", () => {
 		assert.equal(settings.subagents.watchdog.enabled, true);
 		assert.equal(settings.subagents.watchdog.main.enabled, true);
 		assert.equal(settings.subagents.watchdog.main.model, "openai/watchdog");
-		assert.equal(resolveWatchdogConfig(tempProject).config.main.enabled, true);
+		assert.equal(resolveWatchdogConfig(tempProject, { projectTrusted: true }).config.main.enabled, true);
 
 		writeUserWatchdogEnabled(false);
 		settings = JSON.parse(fs.readFileSync(userSettingsPath(), "utf-8"));
 		assert.equal(settings.subagents.watchdog.enabled, false);
 		assert.equal(settings.subagents.watchdog.main.enabled, false);
 		assert.equal(settings.subagents.watchdog.main.model, "openai/watchdog");
-		assert.equal(resolveWatchdogConfig(tempProject).config.main.enabled, false);
+		assert.equal(resolveWatchdogConfig(tempProject, { projectTrusted: true }).config.main.enabled, false);
+		it("reads project watchdog settings only while the project is trusted", () => {
+		writeJson(projectSettingsPath(), { subagents: { watchdog: { enabled: true, rules: { action: "block", roleModels: { scout: { deny: ["*"] } } } } } });
+		for (const projectTrusted of [false, undefined as unknown as boolean]) {
+			const result = resolveWatchdogConfig(tempProject, { projectTrusted });
+			assert.equal(result.ok, true);
+			assert.equal(result.config.enabled, false);
+			assert.equal(result.config.rules, undefined);
+			assert.deepEqual(result.sources.map((source) => source.scope), ["user"]);
+			assert.equal(resolveWatchdogConfigStrict(tempProject, { projectTrusted }).enabled, false);
+			assert.equal(applyWatchdogLaunchRules({ cwd: tempProject, projectTrusted, agent: "scout", model: "openai/gpt" }), undefined);
+		}
+		writeJson(projectSettingsPath(), { subagents: { watchdog: "malformed" } });
+		assert.equal(resolveWatchdogConfig(tempProject, { projectTrusted: false }).ok, true);
+		writeJson(projectSettingsPath(), { subagents: { watchdog: { enabled: true, rules: { action: "block", roleModels: { scout: { deny: ["*"] } } } } } });
+		assert.equal(resolveWatchdogConfig(tempProject, { projectTrusted: true }).config.enabled, true);
+		assert.equal(resolveWatchdogConfigStrict(tempProject, { projectTrusted: true }).enabled, true);
+		assert.match(applyWatchdogLaunchRules({ cwd: tempProject, projectTrusted: true, agent: "scout", model: "openai/gpt" }) ?? "", /Launch blocked/);
 	});
+});
 });

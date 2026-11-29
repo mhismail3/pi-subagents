@@ -469,6 +469,7 @@ export async function resolveSubagentLaunchContract(input: SubagentLaunchContrac
 			requiredExtensions,
 			mcpDirectTools: agent.mcpDirectTools,
 			cwd: effectiveCwd,
+			projectTrusted,
 			requireReadTool: resolvedSkills.resolved.length > 0,
 			structuredOutput: Boolean(behavior.outputSchema),
 			fast,

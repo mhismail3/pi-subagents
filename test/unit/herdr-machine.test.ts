@@ -11,6 +11,7 @@ import {
 	shellQuote,
 } from "../../src/runs/shared/herdr-machine.ts";
 import type { HerdrMachineReference } from "../../src/shared/types.ts";
+import { recordFsAccessUnder } from "../support/helpers.ts";
 import { herdrPaneAllocationKey } from "../../src/runs/shared/placement-host.ts";
 import { connectHerdrMachine, decodeHerdrJsonLine, discoverHerdrEndpoint, hardenedSshEnv, herdrSshArgs, HERDR_REMOTE_PATH, HERDR_SSH_BASE, runHerdrRemoteCommandAsync, sshMachineAccess } from "../../src/runs/shared/herdr-connection.ts";
 import { createPlacedRuntimeDir, discoverPlacedBridgeManifest, removePlacedRuntimeDir } from "../../src/runs/shared/placed-run-owner.ts";
@@ -148,6 +149,12 @@ describe("Herdr machine placement", () => {
 			writeJson(path.join(tempProject, ".pi", "settings.json"), { subagents: { machines: { workmac: { cwd: "/project/root" } } } });
 			assert.throws(() => resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: false, stepCwd: "packages/api", catalogJson: catalog }), /No root for workmac/u);
 			assert.equal(resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: true, catalogJson: catalog }).machine.cwd, "/project/root");
+		});
+
+		it("does not inspect project settings while the project is untrusted", () => {
+			writeJson(path.join(tempProject, ".pi", "settings.json"), { subagents: { machines: { workmac: { cwd: "/project/root" } } } });
+			const { touched } = recordFsAccessUnder(tempProject, () => assert.throws(() => resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: false, stepCwd: "packages/api", catalogJson: catalog }), /No root for workmac/u));
+			assert.deepEqual(touched, []);
 		});
 
 		it("rejects malformed machine settings instead of ignoring them", () => {

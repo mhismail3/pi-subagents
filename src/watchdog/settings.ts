@@ -416,10 +416,16 @@ function parseSessionOverride(value: Record<string, unknown>): WatchdogConfigPat
 	return parseWatchdogPatch(value, "subagents.watchdog", { scope: "session" });
 }
 
-export function resolveWatchdogConfigStrict(cwd: string, options: { session?: Record<string, unknown> } = {}): ResolvedWatchdogConfig {
+export interface WatchdogConfigOptions {
+	/** The session's project trust; only `true` reads `<project>/.pi/settings.json`. */
+	projectTrusted: boolean;
+	session?: Record<string, unknown>;
+}
+
+export function resolveWatchdogConfigStrict(cwd: string, options: WatchdogConfigOptions): ResolvedWatchdogConfig {
 	let patch: WatchdogConfigPatch = {};
 	patch = deepMerge(patch as Record<string, unknown>, parseSourceFile(getUserSettingsPath(), "user") as Record<string, unknown>) as WatchdogConfigPatch;
-	const projectSettingsPath = getProjectSettingsPath(cwd);
+	const projectSettingsPath = options.projectTrusted === true ? getProjectSettingsPath(cwd) : undefined;
 	if (projectSettingsPath) {
 		patch = deepMerge(patch as Record<string, unknown>, parseSourceFile(projectSettingsPath, "project") as Record<string, unknown>) as WatchdogConfigPatch;
 	}
@@ -486,13 +492,13 @@ export function writeWatchdogModelSettings(input: WatchdogModelSettingsWrite): s
 	});
 }
 
-export function resolveWatchdogConfig(cwd: string, options: { session?: Record<string, unknown> } = {}): WatchdogSettingsResult {
+export function resolveWatchdogConfig(cwd: string, options: WatchdogConfigOptions): WatchdogSettingsResult {
 	const sources: WatchdogSettingsSource[] = [];
 	const errors: WatchdogSettingsError[] = [];
 	let patch: WatchdogConfigPatch = {};
 	const sourceSpecs: Array<{ scope: "user" | "project"; path: string | undefined }> = [
 		{ scope: "user", path: getUserSettingsPath() },
-		{ scope: "project", path: getProjectSettingsPath(cwd) },
+		{ scope: "project", path: options.projectTrusted === true ? getProjectSettingsPath(cwd) : undefined },
 	];
 	for (const source of sourceSpecs) {
 		if (!source.path) continue;

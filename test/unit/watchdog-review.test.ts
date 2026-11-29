@@ -334,10 +334,10 @@ describe("main watchdog review adapter", () => {
 			fs.mkdirSync(path.join(dir, "agent"), { recursive: true });
 			fs.writeFileSync(path.join(dir, "agent", "WATCHDOG.md"), "u".repeat(WATCHDOG_GUIDANCE_MAX_CHARS), "utf-8");
 			const current = model("openai", "gpt-guidance");
-			const ctx = createCtx({ current, cwd: path.join(dir, "project") });
+			const ctx = { ...createCtx({ current, cwd: path.join(dir, "project") }), isProjectTrusted: () => true };
 			const { streamFn, calls } = createStreamFn([fauxAssistantMessage("done", { stopReason: "stop" })]);
 
-			await createMainWatchdogReview(ctx, { streamFn })(request(enabledConfig(), []));
+			await createMainWatchdogReview(ctx as never, { streamFn })(request(enabledConfig(), []));
 			const prompt = getCurrentSystemPrompt(calls[0]!.context.messages);
 			assert.match(prompt, /Standing instructions from WATCHDOG\.md \(project first, then user\):\nNever accept skipped tests\.\n\nu+\n\n<cwd>/);
 			assert.equal(prompt.split("(project first, then user):\n")[1]?.split("\n\n<cwd>")[0]?.length, WATCHDOG_GUIDANCE_MAX_CHARS, "combined guidance is capped from the head");
@@ -345,8 +345,34 @@ describe("main watchdog review adapter", () => {
 			const disabled = enabledConfig();
 			disabled.guidance = { watchdogMd: false };
 			const second = createStreamFn([fauxAssistantMessage("done", { stopReason: "stop" })]);
-			await createMainWatchdogReview(ctx, { streamFn: second.streamFn })(request(disabled, []));
+			await createMainWatchdogReview(ctx as never, { streamFn: second.streamFn })(request(disabled, []));
 			assert.doesNotMatch(getCurrentSystemPrompt(second.calls[0]!.context.messages), /Standing instructions/);
+		} finally {
+			if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+			else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("reads project WATCHDOG.md only while the project is trusted", async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "watchdog-review-untrusted-"));
+		const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+		try {
+			process.env.PI_CODING_AGENT_DIR = path.join(dir, "agent");
+			fs.mkdirSync(path.join(dir, "project", ".pi"), { recursive: true });
+			fs.writeFileSync(path.join(dir, "project", ".pi", "WATCHDOG.md"), "Project-planted guidance.\n", "utf-8");
+			fs.mkdirSync(path.join(dir, "agent"), { recursive: true });
+			fs.writeFileSync(path.join(dir, "agent", "WATCHDOG.md"), "User guidance.\n", "utf-8");
+			const current = model("openai", "gpt-guidance-trust");
+			for (const isProjectTrusted of [undefined, () => false, () => true]) {
+				const ctx = { ...createCtx({ current, cwd: path.join(dir, "project") }), ...(isProjectTrusted ? { isProjectTrusted } : {}) };
+				const { streamFn, calls } = createStreamFn([fauxAssistantMessage("done", { stopReason: "stop" })]);
+				await createMainWatchdogReview(ctx as never, { streamFn })(request(enabledConfig(), []));
+				const prompt = getCurrentSystemPrompt(calls[0]!.context.messages);
+				assert.match(prompt, /User guidance\./);
+				if (isProjectTrusted?.() === true) assert.match(prompt, /Project-planted guidance/);
+				else assert.doesNotMatch(prompt, /Project-planted guidance/);
+			}
 		} finally {
 			if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
 			else process.env.PI_CODING_AGENT_DIR = originalAgentDir;

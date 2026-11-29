@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { after, beforeEach, describe, it } from "node:test";
 import type { McpServerDefinition } from "../../src/runs/shared/mcp-config-sources.ts";
+import { recordFsAccessUnder } from "../support/helpers.ts";
 
 // The resolver captures the generic `~/.config/mcp/mcp.json` and import paths
 // from the home directory when its module loads, and it resolves servers and the
@@ -78,7 +79,7 @@ describe("MCP direct-tool resolution config sources", () => {
 		for (const definition of [CURRENT_DEFINITION, { ...CURRENT_DEFINITION, directTools: "search" } as McpServerDefinition]) {
 			writeServerConfig(path.join(agentDir, "mcp-adapter.json"), definition);
 			writeMetadataCache(definition);
-			const resolution = resolveMcpDirectToolResolution(SELECTORS, projectDir);
+			const resolution = resolveMcpDirectToolResolution(SELECTORS, projectDir, true);
 			assert.deepEqual(resolution.selections.map((selection) => selection.name), SELECTED_NAMES);
 			assert.deepEqual(resolution.unresolvedSelectors, []);
 		}
@@ -166,7 +167,7 @@ describe("MCP direct-tool resolution config sources", () => {
 		writeServerConfig(path.join(getProjectConfigDir(projectDir), "mcp.json"), CURRENT_DEFINITION);
 		writeMetadataCache(CURRENT_DEFINITION);
 
-		const resolution = resolveMcpDirectToolResolution(SELECTORS, projectDir);
+		const resolution = resolveMcpDirectToolResolution(SELECTORS, projectDir, true);
 
 		assert.deepEqual(resolution.selections, []);
 		assert.deepEqual(resolution.unresolvedSelectors, SELECTORS);
@@ -176,9 +177,39 @@ describe("MCP direct-tool resolution config sources", () => {
 		writeServerConfig(path.join(getProjectConfigDir(projectDir), "mcp-adapter.json"), CURRENT_DEFINITION);
 		writeMetadataCache(CURRENT_DEFINITION);
 
-		const resolution = resolveMcpDirectToolResolution(SELECTORS, projectDir);
+		const resolution = resolveMcpDirectToolResolution(SELECTORS, projectDir, true);
 
 		assert.deepEqual(resolution.selections.map((selection) => selection.name), SELECTED_NAMES);
 		assert.deepEqual(resolution.unresolvedSelectors, []);
+		it("reads no project MCP config, package list or plugin path while the project is untrusted", () => {
+		const projectConfigDir = getProjectConfigDir(projectDir);
+		const projectOnly = (name: string) => ({ ...CURRENT_DEFINITION, args: [name] });
+		writeServerConfig(path.join(projectConfigDir, "mcp-adapter.json"), projectOnly("adapter"));
+		writeServerConfig(path.join(projectDir, ".mcp.json"), projectOnly("dot-mcp"));
+		fs.writeFileSync(path.join(projectDir, ".mcp.json"), JSON.stringify({ imports: ["vscode"], mcpServers: {} }), "utf-8");
+		writeServerConfig(path.join(projectDir, ".vscode", "mcp.json"), projectOnly("vscode"));
+		const packageRoot = path.join(projectConfigDir, "npm", "node_modules", "project-mcp");
+		fs.mkdirSync(packageRoot, { recursive: true });
+		fs.writeFileSync(path.join(packageRoot, "package.json"), JSON.stringify({ name: "project-mcp", pi: { mcp: "mcp.json" } }), "utf-8");
+		writeServerConfig(path.join(packageRoot, "mcp.json"), projectOnly("package"));
+		fs.writeFileSync(path.join(projectConfigDir, "settings.json"), JSON.stringify({ packages: ["npm:project-mcp"] }), "utf-8");
+		fs.mkdirSync(agentDir, { recursive: true });
+		fs.writeFileSync(path.join(agentDir, "mcp-adapter.json"), JSON.stringify({ settings: { agentPluginPaths: ["plugins/project-plugin"] }, mcpServers: {} }), "utf-8");
+		const cachePath = path.join(getAgentDir(), "mcp-cache.json");
+		const tools = SELECTED_NAMES.map((name) => ({ name }));
+		const servers = Object.fromEntries(["adapter", "vscode"].map((name) => ["codegraph", { configHash: computeMcpServerHash(projectOnly(name)), tools, cachedAt: Date.now() }]));
+		fs.writeFileSync(cachePath, JSON.stringify({ version: 1, servers }), "utf-8");
+		try {
+			const { result, touched } = recordFsAccessUnder(projectDir, () => resolveMcpDirectToolResolution(SELECTORS, projectDir, false));
+			assert.deepEqual(result.selections, []);
+			assert.deepEqual(result.unresolvedSelectors, SELECTORS);
+			assert.deepEqual(touched, []);
+			writeServerConfig(path.join(projectConfigDir, "mcp-adapter.json"), projectOnly("adapter"));
+			writeMetadataCache(projectOnly("adapter"));
+			assert.deepEqual(resolveMcpDirectToolResolution(SELECTORS, projectDir, true).selections.map((selection) => selection.name), SELECTED_NAMES);
+		} finally {
+			fs.rmSync(path.join(agentDir, "mcp-adapter.json"), { force: true });
+		}
 	});
+});
 });
