@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { THINKING_LEVELS, type ThinkingLevel } from "../shared/model-info.ts";
 import type { Details } from "../shared/types.ts";
+import { sessionProjectTrusted } from "../shared/utils.ts";
 import { buildWatchdogStatus } from "./register-main.ts";
 import type { MainWatchdogRuntime } from "./runtime.ts";
 import { formatWatchdogRecommendation, parseWatchdogThinkingInput, recommendStrongWatchdogModel, recommendWatchdogModel, resolveWatchdogModelInput } from "./model-selection.ts";
@@ -120,6 +121,7 @@ export function handleWatchdogToolAction(action: string, params: WatchdogToolPar
 		if (action !== "watchdog.configure") return result(`Unknown watchdog action: ${action}`, true);
 
 		const scope = parseScope(params.scope);
+		if (scope === "project" && !sessionProjectTrusted(ctx)) return result("Project scope is unavailable: the project is not trusted. Use scope: 'user' or 'session', or trust the project first.", true);
 		const target = parseTarget(params);
 		const value = resolveConfiguredValue(ctx, params, runtime);
 		if (scope === "session") {
