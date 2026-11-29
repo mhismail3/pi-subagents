@@ -426,8 +426,8 @@ function expandImports(config: McpConfig, projectRoot: string | undefined): McpC
 
 function resolveImportPath(importKind: ImportKind, projectRoot: string | undefined): string | null {
 	for (const candidate of IMPORT_PATHS[importKind]) {
-		if (candidate.startsWith(".") && !projectRoot) continue;
-		const fullPath = candidate.startsWith(".") ? path.resolve(projectRoot!, candidate) : candidate;
+		const fullPath = !candidate.startsWith(".") ? candidate : projectRoot ? path.resolve(projectRoot, candidate) : undefined;
+		if (!fullPath) continue;
 		if (fs.existsSync(fullPath)) return fullPath;
 	}
 	return null;

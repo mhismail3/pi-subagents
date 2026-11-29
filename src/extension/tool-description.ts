@@ -139,40 +139,36 @@ function renderCustomTemplate(template: string, options?: ToolDescriptionOptions
 }
 
 function loadCustomToolDescription(options?: ToolDescriptionOptions): string | undefined {
-	for (const filePath of [customDescriptionPath(options)]) {
-		let stat: fs.Stats;
-		try {
-			stat = fs.statSync(filePath);
-		} catch (error) {
-			if (typeof error === "object" && error !== null && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT") continue;
-			warn(options, `Failed to inspect custom tool description '${filePath}': ${error instanceof Error ? error.message : String(error)}`);
-			continue;
-		}
-		if (!stat.isFile()) {
-			warn(options, `Ignoring custom tool description '${filePath}' because it is not a file.`);
-			continue;
-		}
-		if (stat.size > CUSTOM_TOOL_DESCRIPTION_MAX_BYTES) {
-			warn(options, `Ignoring custom tool description '${filePath}' because it is larger than ${CUSTOM_TOOL_DESCRIPTION_MAX_BYTES} bytes.`);
-			continue;
-		}
-		try {
-			const template = fs.readFileSync(filePath, "utf-8").trim();
-			if (!template) {
-				warn(options, `Ignoring empty custom tool description '${filePath}'.`);
-				continue;
-			}
-			const rendered = renderCustomTemplate(template, options).trim();
-			if (!rendered) {
-				warn(options, `Ignoring custom tool description '${filePath}' because it rendered empty.`);
-				continue;
-			}
-			return rendered;
-		} catch (error) {
-			warn(options, `Failed to read custom tool description '${filePath}': ${error instanceof Error ? error.message : String(error)}`);
-		}
+	const filePath = customDescriptionPath(options);
+	let stat: fs.Stats;
+	try {
+		stat = fs.statSync(filePath);
+	} catch (error) {
+		if (typeof error === "object" && error !== null && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+		warn(options, `Failed to inspect custom tool description '${filePath}': ${error instanceof Error ? error.message : String(error)}`);
+		return undefined;
 	}
-	return undefined;
+	if (!stat.isFile()) {
+		warn(options, `Ignoring custom tool description '${filePath}' because it is not a file.`);
+		return undefined;
+	}
+	if (stat.size > CUSTOM_TOOL_DESCRIPTION_MAX_BYTES) {
+		warn(options, `Ignoring custom tool description '${filePath}' because it is larger than ${CUSTOM_TOOL_DESCRIPTION_MAX_BYTES} bytes.`);
+		return undefined;
+	}
+	try {
+		const template = fs.readFileSync(filePath, "utf-8").trim();
+		if (!template) {
+			warn(options, `Ignoring empty custom tool description '${filePath}'.`);
+			return undefined;
+		}
+		const rendered = renderCustomTemplate(template, options).trim();
+		if (!rendered) warn(options, `Ignoring custom tool description '${filePath}' because it rendered empty.`);
+		return rendered || undefined;
+	} catch (error) {
+		warn(options, `Failed to read custom tool description '${filePath}': ${error instanceof Error ? error.message : String(error)}`);
+		return undefined;
+	}
 }
 
 function withMandatorySafetyGuidance(description: string, safety: string): string {
