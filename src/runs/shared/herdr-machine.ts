@@ -196,7 +196,7 @@ function machineSettingsFrom(settings: Record<string, unknown>, keys: readonly s
 /** Project settings beat user settings, field by field; the entry may be keyed by label, id, or the typed selector. Only user settings may name a Rex SSH host, so a cloned repo never chooses where a task runs. */
 function readMachineSettings(cwd: string, keys: readonly string[], projectTrusted: boolean): MachineSettingsEntry | undefined {
 	const userPath = path.join(getAgentDir(), "settings.json");
-	const projectPath = projectTrusted ? path.join(getProjectConfigDir(findProjectRootForSettings(cwd)), "settings.json") : undefined;
+	const projectPath = projectTrusted === true ? path.join(getProjectConfigDir(findProjectRootForSettings(cwd)), "settings.json") : undefined;
 	const user = machineSettingsFrom(readJsonObject(userPath), keys, userPath);
 	const project = !projectTrusted || projectPath === userPath ? undefined : machineSettingsFrom(readJsonObject(projectPath), keys, projectPath);
 	if (project?.rex) throw new Error(`Project settings '${projectPath}' set a Rex SSH host in 'machines'. Move the rex entry to your user settings '${userPath}'; only user settings choose which host a task runs on.`);

@@ -187,7 +187,6 @@ describe("MCP direct-tool resolution config sources", () => {
 		const projectConfigDir = getProjectConfigDir(projectDir);
 		const projectOnly = (name: string) => ({ ...CURRENT_DEFINITION, args: [name] });
 		writeServerConfig(path.join(projectConfigDir, "mcp-adapter.json"), projectOnly("adapter"));
-		writeServerConfig(path.join(projectDir, ".mcp.json"), projectOnly("dot-mcp"));
 		fs.writeFileSync(path.join(projectDir, ".mcp.json"), JSON.stringify({ imports: ["vscode"], mcpServers: {} }), "utf-8");
 		writeServerConfig(path.join(projectDir, ".vscode", "mcp.json"), projectOnly("vscode"));
 		const packageRoot = path.join(projectConfigDir, "npm", "node_modules", "project-mcp");

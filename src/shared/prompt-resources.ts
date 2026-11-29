@@ -6,6 +6,6 @@ export function getPromptDirectories(cwd: string, projectTrusted: boolean): stri
 	return [
 		path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "prompts"),
 		path.join(getAgentDir(), "prompts"),
-		...(projectTrusted ? [path.join(getProjectConfigDir(cwd), "prompts")] : []),
+		...(projectTrusted === true ? [path.join(getProjectConfigDir(cwd), "prompts")] : []),
 	];
 }

@@ -163,7 +163,6 @@ function loadCustomToolDescription(on: FeatureText, options?: ToolDescriptionOpt
 			warn(options, `Failed to read custom tool description '${filePath}': ${error instanceof Error ? error.message : String(error)}`);
 		}
 	}
-	return undefined;
 }
 
 function withMandatorySafetyGuidance(description: string): string {
