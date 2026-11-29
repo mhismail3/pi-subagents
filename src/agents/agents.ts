@@ -583,8 +583,8 @@ function collectSettingsPackageRoots(settingsFile: string, baseDir: string): str
 
 function collectPackageSubagentPaths(cwd: string, options: { includeUser: boolean; includeProject: boolean; globalNpmRoot?: string | null; projectTrusted?: boolean } = { includeUser: true, includeProject: true }): PackageSubagentPaths {
 	const agentDir = getAgentDir();
-	const projectRoot = findConfiguredProjectRoot(cwd) ?? cwd;
 	const projectTrusted = options.projectTrusted === true;
+	const projectRoot = (projectTrusted ? findConfiguredProjectRoot(cwd) : null) ?? cwd;
 	const packageRoots: Array<{ root: string; scope: PackageScope }> = projectTrusted ? [
 		{ root: projectRoot, scope: "root" },
 	] : [];

@@ -582,7 +582,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		getSubagentSessionRoot,
 		expandTilde,
 		discoverAgents: discoverAgentsForRuntime,
-		discoverAgentsAll: (cwd, provider) => discoverAgentsAll(projectDiscoveryCwd(cwd, state.projectDir), provider, { globalNpmRoot: globalRoot, projectTrusted: state.projectTrusted === true }),
+		discoverAgentsAll: (cwd, provider, options) => discoverAgentsAll(projectDiscoveryCwd(cwd, state.projectDir), provider, { globalNpmRoot: globalRoot, projectTrusted: options?.projectTrusted === true }),
 		onAgentsChanged: () => {
 			try {
 				refreshAdvertisedAgents();

@@ -613,7 +613,6 @@ describe("default child session factory", () => {
 		}
 	});
 
-
 	it("preserves an initialized parent theme when creating a child session", async () => {
 		const themeKey = Symbol.for("@earendil-works/pi-coding-agent:theme");
 		const globals = globalThis as Record<symbol, unknown>;

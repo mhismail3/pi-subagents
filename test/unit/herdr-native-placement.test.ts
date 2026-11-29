@@ -39,7 +39,7 @@ describe("pane-native Herdr placement public contracts", { skip: process.platfor
 	});
 
 	it("rejects local machine environment with an actionable remote-configuration message", () => {
-		assert.throws(() => resolveHerdrMachinePlacement({ machine: "workmac", cwd: "/local/repo", catalogJson: JSON.stringify([{ id: "m1", label: "workmac", target: "remote.example", enabled: true }]), settings: { cwd: "/remote/repo", env: { API_TOKEN: "secret" } } }), /configured remotely.*remove machines\.workmac\.env/iu);
+		assert.throws(() => resolveHerdrMachinePlacement({ machine: "workmac", cwd: "/local/repo", projectTrusted: true, catalogJson: JSON.stringify([{ id: "m1", label: "workmac", target: "remote.example", enabled: true }]), settings: { cwd: "/remote/repo", env: { API_TOKEN: "secret" } } }), /configured remotely.*remove machines\.workmac\.env/iu);
 	});
 
 	it("routes only placed native launches through the remote factory", async () => {

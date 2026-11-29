@@ -244,6 +244,15 @@ describe("agent discovery snapshots", () => {
 		assert.equal(projectDiscoveryCwd(path.join(project, "..x"), project), project);
 	});
 
+	it("does not parse an untrusted project's settings file, so a malformed one cannot break discovery", () => {
+		writeAgent(path.join(home, ".pi", "agent", "agents", "user-agent.md"), "user-agent", "User agent");
+		fs.mkdirSync(path.join(project, ".pi"), { recursive: true });
+		fs.writeFileSync(path.join(project, ".pi", "settings.json"), "{ bad json", "utf-8");
+		assert.ok(discoverAgents(project, "both", undefined, { projectTrusted: false }).agents.some((agent) => agent.name === "user-agent"));
+		assert.ok(discoverAgentsAll(project, undefined, { projectTrusted: false }).user.some((agent) => agent.name === "user-agent"));
+		assert.throws(() => discoverAgents(project, "both", undefined, { projectTrusted: true }));
+	});
+
 	it("reads no Project-root agent source unless the project is trusted, and the cache keys on trust", () => {
 		writeAgent(path.join(project, ".pi", "agents", "root-agent.md"), "root-agent", "Root agent");
 		writeAgent(path.join(project, ".agents", "legacy-agent.md"), "legacy-agent", "Legacy agent");

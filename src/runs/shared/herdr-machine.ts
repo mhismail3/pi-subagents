@@ -44,6 +44,8 @@ export interface ResolveHerdrMachinePlacementInput {
 	machine: string;
 	/** Local directory whose project settings hold `subagents.machines`. */
 	cwd: string;
+	/** Only `true` reads the project's `subagents.machines`. */
+	projectTrusted: boolean;
 	/** Launch cwd: absolute or `~` paths are remote paths as given; relative paths join the configured machine root. */
 	stepCwd?: string;
 	env?: NodeJS.ProcessEnv;
@@ -186,11 +188,11 @@ function machineSettingsFrom(settings: Record<string, unknown>, keys: readonly s
 }
 
 /** Project settings beat user settings, field by field; the entry may be keyed by label, id, or the typed selector. */
-function readMachineSettings(cwd: string, keys: readonly string[]): MachineSettingsEntry | undefined {
+function readMachineSettings(cwd: string, keys: readonly string[], projectTrusted: boolean): MachineSettingsEntry | undefined {
 	const userPath = path.join(getAgentDir(), "settings.json");
 	const projectPath = path.join(getProjectConfigDir(findProjectRootForSettings(cwd)), "settings.json");
 	const user = machineSettingsFrom(readJsonObject(userPath), keys, userPath);
-	const project = projectPath === userPath ? undefined : machineSettingsFrom(readJsonObject(projectPath), keys, projectPath);
+	const project = !projectTrusted || projectPath === userPath ? undefined : machineSettingsFrom(readJsonObject(projectPath), keys, projectPath);
 	if (!user && !project) return undefined;
 	return { ...user, ...project };
 }
@@ -213,7 +215,7 @@ export function resolveHerdrMachinePlacement(input: ResolveHerdrMachinePlacement
 	const selected = selectMachine(catalog, requested);
 	const name = selected.label ?? selected.id;
 	const keys = [...new Set([requested, ...(selected.label ? [selected.label] : []), selected.id])];
-	const settings = input.settings ?? readMachineSettings(input.cwd, keys);
+	const settings = input.settings ?? readMachineSettings(input.cwd, keys, input.projectTrusted);
 	if (settings?.env && Object.keys(settings.env).length > 0) {
 		throw new Error(`Saved-machine environment for '${name}' must be configured remotely. Remove machines.${name}.env and configure the remote Herdr/Pi session instead.`);
 	}
