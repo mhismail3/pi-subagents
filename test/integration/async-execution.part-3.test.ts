@@ -1057,7 +1057,7 @@ export default function() {
 			expandTilde: (p: string) => p,
 			discoverAgents: () => ({ agents: [makeAgent("worker")] }),
 		});
-		const context = makeMinimalCtx(tempDir);
+		const context = { ...makeMinimalCtx(tempDir), isProjectTrusted: () => true };
 		context.sessionManager.getSessionFile = () => null;
 		context.sessionManager.getSessionId = () => "session-cap";
 		const previousDepth = process.env.PI_SUBAGENT_DEPTH;
