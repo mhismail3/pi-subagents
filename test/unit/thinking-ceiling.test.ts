@@ -58,7 +58,7 @@ describe("thinking ceilings", () => {
 		writeJson(path.join(home, ".pi", "agent", "settings.json"), { subagents: { maxThinking: "max" } });
 		fs.mkdirSync(path.join(project, ".pi"), { recursive: true });
 		writeJson(path.join(project, ".pi", "settings.json"), { subagents: { maxThinking: "xhigh" } });
-		const discovered = discoverAgents(project, "both");
+		const discovered = discoverAgents(project, "both", undefined, { projectTrusted: true });
 		assert.equal(discovered.maxThinking, "xhigh");
 		assert.equal(discovered.agents.find((agent) => agent.name === "worker")?.maxThinking, "xhigh");
 	});
@@ -67,7 +67,7 @@ describe("thinking ceilings", () => {
 		const settingsPath = path.join(home, ".pi", "agent", "settings.json");
 		for (const value of ["", "turbo", 42, false]) {
 			writeJson(settingsPath, { subagents: { maxThinking: value } });
-			assert.throws(() => discoverAgents(project, "both"), (error: unknown) => error instanceof Error && error.message.includes(settingsPath) && error.message.includes("maxThinking"));
+			assert.throws(() => discoverAgents(project, "both", undefined, { projectTrusted: true }), (error: unknown) => error instanceof Error && error.message.includes(settingsPath) && error.message.includes("maxThinking"));
 		}
 	});
 });

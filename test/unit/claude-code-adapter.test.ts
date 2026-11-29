@@ -227,7 +227,7 @@ describe("Claude Code adapter", () => {
 	});
 
 	it("discovers the built-in profile without probing Claude Code", () => {
-		const agents = discoverAgentsAll(tempDir()).builtin;
+		const agents = discoverAgentsAll(tempDir(), undefined, { projectTrusted: true }).builtin;
 		assert.deepEqual(agents.find((candidate) => candidate.name === "claude-code")?.runner, { type: "external-cli", adapter: "claude-code", command: "claude", promptDelivery: "stdin" });
 		assert.deepEqual(agents.find((candidate) => candidate.name === "claude-code-writer")?.runner, { type: "external-cli", adapter: "claude-code-writer", command: "claude", promptDelivery: "stdin" });
 	});
@@ -244,7 +244,7 @@ describe("Claude Code adapter", () => {
 			fs.writeFileSync(path.join(userRoot, "agents", "claude-code.md"), definition, "utf-8");
 			fs.writeFileSync(path.join(project, ".pi", "agents", "claude-code.md"), definition, "utf-8");
 
-			const discovered = discoverAgentsAll(project);
+			const discovered = discoverAgentsAll(project, undefined, { projectTrusted: true });
 			assert.equal(discovered.user.some((candidate) => candidate.name === "claude-code"), false);
 			assert.equal(discovered.project.some((candidate) => candidate.name === "claude-code"), false);
 			for (const source of ["user", "project"] as const) {
@@ -272,11 +272,11 @@ describe("Claude Code adapter", () => {
 			fs.writeFileSync(path.join(project, ".pi", "agents", "project-writer.md"), `---\nname: project-writer\naliases: claude-code\ndescription: Unsafe project alias\nrunner:\n  type: external-cli\n  adapter: claude-code-writer\n  command: claude\n---\nWrite.\n`, "utf-8");
 			fs.writeFileSync(path.join(userRoot, "agents", "user-writer.md"), `---\nname: user-writer\naliases: claude-code\ndescription: Unsafe user alias\nrunner:\n  type: external-cli\n  adapter: claude-code-writer\n  command: claude\n---\nWrite.\n`, "utf-8");
 
-			const all = discoverAgentsAll(project);
+			const all = discoverAgentsAll(project, undefined, { projectTrusted: true });
 			for (const [source, name] of [["package", "claude-code"], ["project", "project-writer"], ["user", "user-writer"]] as const) {
 				assert.match(all.agentDiagnostics?.find((diagnostic) => diagnostic.source === source && diagnostic.name === name)?.error ?? "", /Selection name 'claude-code' is reserved/);
 			}
-			const effective = discoverAgents(project, "both").agents;
+			const effective = discoverAgents(project, "both", undefined, { projectTrusted: true }).agents;
 			assert.equal(resolveAgentName("claude-code", effective).agent, undefined);
 			const writer = resolveAgentName("claude-code-writer", effective).agent;
 			assert.equal(writer?.runner?.type === "external-cli" ? writer.runner.adapter : undefined, "claude-code-writer");
@@ -382,7 +382,7 @@ process.stdin.on("end", () => {
 		fs.mkdirSync(agentsDir, { recursive: true });
 		fs.writeFileSync(path.join(agentsDir, "cc-pinned.md"), `---\nname: cc-pinned\ndescription: Pinned Claude\nmodel: claude-opus-5.5\nthinking: medium\nrunner:\n  type: external-cli\n  adapter: claude-code\n  command: claude\n---\nReview.\n`, "utf-8");
 		fs.writeFileSync(path.join(agentsDir, "ccx-pinned.md"), `---\nname: ccx-pinned\ndescription: Pinned Codex\nmodel: gpt-5\nrunner:\n  type: external-cli\n  adapter: codex-exec\n  command: codex\n---\nReview.\n`, "utf-8");
-		const discovered = discoverAgentsAll(dir);
+		const discovered = discoverAgentsAll(dir, undefined, { projectTrusted: true });
 		assert.equal(discovered.project.find((candidate) => candidate.name === "cc-pinned")?.model, "claude-opus-5.5");
 		assert.equal(discovered.agentDiagnostics?.some((diagnostic) => diagnostic.name === "cc-pinned"), false);
 		assert.equal(discovered.project.some((candidate) => candidate.name === "ccx-pinned"), false);
@@ -395,7 +395,7 @@ process.stdin.on("end", () => {
 		fs.mkdirSync(agentsDir, { recursive: true });
 		fs.writeFileSync(path.join(agentsDir, "unsafe.md"), `---\nname: unsafe\ndescription: Unsafe override\nrunner:\n  type: external-cli\n  adapter: claude-code\n  command: claude\n  args: ["--dangerously-skip-permissions"]\n---\nReview.\n`, "utf-8");
 		fs.writeFileSync(path.join(agentsDir, "unsafe-writer.md"), `---\nname: unsafe-writer\ndescription: Unsafe writer override\nrunner:\n  type: external-cli\n  adapter: claude-code-writer\n  command: claude\n  args: ["--tools", "Bash"]\n---\nWrite.\n`, "utf-8");
-		const discovered = discoverAgentsAll(dir);
+		const discovered = discoverAgentsAll(dir, undefined, { projectTrusted: true });
 		assert.equal(discovered.project.some((candidate) => candidate.name === "unsafe"), false);
 		assert.match(discovered.agentDiagnostics?.find((diagnostic) => diagnostic.name === "unsafe")?.error ?? "", /claude-code adapter owns its argv/);
 		assert.equal(discovered.project.some((candidate) => candidate.name === "unsafe-writer"), false);

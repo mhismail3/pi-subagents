@@ -57,7 +57,7 @@ describe("agent management config parsing", () => {
 			);
 
 			assert.equal(created.isError, false);
-			const loaded = discoverAgents(tempDir, "project").agents.find((agent) => agent.name === "doc-helper");
+			const loaded = discoverAgents(tempDir, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "doc-helper");
 			assert.ok(loaded);
 			assert.equal(loaded.description, description);
 			assert.equal(loaded.systemPrompt, "Summarize documentation.");
@@ -75,7 +75,7 @@ describe("agent management config parsing", () => {
 			const agentsDir = path.join(tempDir, ".pi", "agents");
 			fs.mkdirSync(agentsDir, { recursive: true });
 			fs.writeFileSync(path.join(agentsDir, "doc-helper.md"), `---\nname: doc-helper\ndescription: ${indicator}\n${block}\n---\n\nOriginal prompt.\n`);
-			assert.equal(discoverAgents(tempDir, "project").agents.find((agent) => agent.name === "doc-helper")?.description, description);
+			assert.equal(discoverAgents(tempDir, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "doc-helper")?.description, description);
 
 			const updated = handleUpdate(
 				{ agent: "doc-helper", agentScope: "project", config: { systemPrompt: "Updated prompt." } },
@@ -83,7 +83,7 @@ describe("agent management config parsing", () => {
 			);
 
 			assert.equal(updated.isError, false);
-			const loaded = discoverAgents(tempDir, "project").agents.find((agent) => agent.name === "doc-helper");
+			const loaded = discoverAgents(tempDir, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "doc-helper");
 			assert.ok(loaded);
 			assert.equal(loaded.systemPrompt, "Updated prompt.");
 			assert.equal(loaded.description, description);
@@ -183,7 +183,8 @@ describe("agent management config parsing", () => {
 		const capabilityRequest = { agentScope: "project", capabilities: true };
 		const listed = handleManagementAction("list", capabilityRequest, {
 			cwd: tempDir,
-			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true,
+			modelRegistry: { getAvailable: () => [] },
 		});
 		assert.equal(listed.isError, false);
 		const text = readText(listed);
@@ -219,7 +220,8 @@ describe("agent management config parsing", () => {
 	it("reports bundled reviewer supervisor contact without mutation tools in capabilities", () => {
 		const listed = handleManagementAction("list", { agentScope: "project", capabilities: true }, {
 			cwd: tempDir,
-			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true,
+			modelRegistry: { getAvailable: () => [] },
 		});
 
 		assert.equal(listed.isError, false);
@@ -240,7 +242,8 @@ describe("agent management config parsing", () => {
 
 		const listed = handleManagementAction("list", { agentScope: "project", capabilities: true }, {
 			cwd: tempDir,
-			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true,
+			modelRegistry: { getAvailable: () => [] },
 		});
 
 		assert.equal(listed.isError, false);
@@ -283,7 +286,8 @@ describe("agent management config parsing", () => {
 
 		const listed = handleManagementAction("list", { agentScope: "project", capabilities: true }, {
 			cwd: tempDir,
-			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true,
+			modelRegistry: { getAvailable: () => [] },
 		});
 
 		assert.equal(listed.isError, false);
@@ -312,7 +316,8 @@ describe("agent management config parsing", () => {
 
 		const listed = handleManagementAction("list", { agentScope: "project", capabilities: true }, {
 			cwd: tempDir,
-			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true,
+			modelRegistry: { getAvailable: () => [] },
 		});
 
 		assert.equal(listed.isError, false);
@@ -358,7 +363,8 @@ Missing.
 			process.env.PATH = path.dirname(process.execPath);
 			const listed = handleManagementAction("list", { agentScope: "project", capabilities: true }, {
 				cwd: tempDir,
-				isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+				isProjectTrusted: () => true,
+				modelRegistry: { getAvailable: () => [] },
 			});
 			assert.equal(listed.isError, false);
 			const text = readText(listed);
@@ -413,7 +419,8 @@ Remote.
 			process.env.HERDR_BIN = path.join(binDir, "missing-herdr");
 			const listed = handleManagementAction("list", { agentScope: "project", capabilities: true }, {
 				cwd: tempDir,
-				isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+				isProjectTrusted: () => true,
+				modelRegistry: { getAvailable: () => [] },
 			});
 			assert.equal(listed.isError, false);
 			assert.match(readText(listed), /external-cli:codex @ workmac saved Herdr placement; transport ✓; machine not preflighted/);
@@ -1189,7 +1196,8 @@ Advise only.
 				if (cwdReads === 2) fs.unlinkSync(agentPath);
 				return tempDir;
 			},
-			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true,
+			modelRegistry: { getAvailable: () => [] },
 		};
 
 		const updated = handleUpdate({ agent: "removed-during-update", config: { description: "Updated agent" } }, ctx);
@@ -1327,7 +1335,8 @@ Drive the failing test first.
 			const warnings: string[] = [];
 			await openSubagentsAdmin({ sendMessage: () => assert.fail("cancel must not save") } as never, {
 				cwd: tempDir, hasUI: true, mode: "rpc",
-				isProjectTrusted: () => true, modelRegistry: {
+				isProjectTrusted: () => true,
+				modelRegistry: {
 					refresh: async (options: { allowNetwork: boolean; signal: AbortSignal }) => {
 						assert.equal(options.allowNetwork, false);
 						assert.ok(options.signal instanceof AbortSignal);
@@ -1376,7 +1385,8 @@ Drive the failing test first.
 			}));
 			await openSubagentsAdmin(pi, {
 				cwd: tempDir, hasUI: false,
-				isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+				isProjectTrusted: () => true,
+				modelRegistry: { getAvailable: () => [] },
 				model: { provider: "custom", id: "session-model" },
 			} as never, "runtime-admin-helper");
 			assert.match(sent.at(-1)?.content ?? "", /Agent: runtime-admin-helper \(runtime\)/);
@@ -1386,7 +1396,8 @@ Drive the failing test first.
 
 			await openSubagentsAdmin(pi, {
 				cwd: tempDir, hasUI: true,
-				isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [{ provider: "custom", id: "new-model" }] },
+				isProjectTrusted: () => true,
+				modelRegistry: { getAvailable: () => [{ provider: "custom", id: "new-model" }] },
 				model: { provider: "custom", id: "session-model" },
 				ui: {
 					select: async () => "custom/new-model",
@@ -1421,7 +1432,8 @@ Drive the failing test first.
 			await assert.rejects(
 				openSubagentsAdmin(pi, {
 					cwd: tempDir, hasUI: false,
-					isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+					isProjectTrusted: () => true,
+					modelRegistry: { getAvailable: () => [] },
 				} as never, "disabled-runtime-name"),
 				/collides with configured agent 'disabled-runtime-name'/,
 			);
@@ -1439,7 +1451,8 @@ Drive the failing test first.
 			let choices: string[] = [];
 			await openSubagentsAdmin({ sendMessage: () => assert.fail("cancel must not save") } as never, {
 				cwd: tempDir, hasUI: true,
-				isProjectTrusted: () => true, modelRegistry: {
+				isProjectTrusted: () => true,
+				modelRegistry: {
 					refresh: async () => {
 						if (outcome === "rejected") throw new Error("refresh failed");
 						return { aborted: outcome === "aborted", errors: new Map(outcome === "returned error" ? [["custom", new Error("catalog failed")]] : []) };
@@ -1483,7 +1496,8 @@ Drive the failing test first.
 			{
 				cwd: tempDir,
 				hasUI: true,
-				isProjectTrusted: () => true, modelRegistry: {
+				isProjectTrusted: () => true,
+				modelRegistry: {
 					getAvailable: () => [
 						{ provider: "anthropic", id: "claude-old" },
 						{ provider: "anthropic", id: "claude-new" },
@@ -1553,7 +1567,8 @@ Base prompt.
 			{
 				cwd: tempDir,
 				hasUI: true,
-				isProjectTrusted: () => true, modelRegistry: {
+				isProjectTrusted: () => true,
+				modelRegistry: {
 					getAvailable: () => [
 						{ provider: "anthropic", id: "claude-old" },
 						{ provider: "anthropic", id: "claude-new" },
@@ -1580,7 +1595,8 @@ Base prompt.
 			{
 				cwd: tempDir,
 				hasUI: true,
-				isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [{ provider: "anthropic", id: "claude-new" }] },
+				isProjectTrusted: () => true,
+				modelRegistry: { getAvailable: () => [{ provider: "anthropic", id: "claude-new" }] },
 				ui: {
 					select: async () => "Default / inherit session model",
 					notify: (message: string) => notified.push(message),
@@ -1600,7 +1616,8 @@ Base prompt.
 			{
 				cwd: tempDir,
 				hasUI: true,
-				isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+				isProjectTrusted: () => true,
+				modelRegistry: { getAvailable: () => [] },
 				ui: {
 					select: async () => "Default / inherit session thinking",
 					notify: (message: string) => notified.push(message),
@@ -1619,7 +1636,8 @@ Base prompt.
 			{
 				cwd: tempDir,
 				hasUI: true,
-				isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+				isProjectTrusted: () => true,
+				modelRegistry: { getAvailable: () => [] },
 				ui: {
 					editor: async () => "Shared prompt",
 					notify: (message: string) => notified.push(message),
@@ -1722,7 +1740,8 @@ Drive the failing test first.
 	it("reports builtin runtime-loaded model mappings from current session state", () => {
 		const ctx = {
 			cwd: tempDir,
-			isProjectTrusted: () => true, modelRegistry: {
+			isProjectTrusted: () => true,
+			modelRegistry: {
 				getAvailable: () => [
 					{ provider: "openai", id: "gpt-5-mini" },
 					{ provider: "anthropic", id: "claude-sonnet-4" },
@@ -1747,7 +1766,8 @@ Drive the failing test first.
 	it("resolves the advisor builtin alias in a filtered model mapping", () => {
 		const result = handleManagementAction("models", { agent: "advisor" }, {
 			cwd: tempDir,
-			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [{ provider: "openai", id: "gpt-5-mini" }] },
+			isProjectTrusted: () => true,
+			modelRegistry: { getAvailable: () => [{ provider: "openai", id: "gpt-5-mini" }] },
 			model: { provider: "openai", id: "gpt-5-mini" },
 		});
 		const text = readText(result);
@@ -1797,7 +1817,8 @@ Drive the failing test first.
 
 		const ctx = {
 			cwd: tempDir,
-			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [
+			isProjectTrusted: () => true,
+			modelRegistry: { getAvailable: () => [
 				{ provider: "openai", id: "gpt-5-mini" },
 				{ provider: "anthropic", id: "claude-sonnet-4" },
 			] },
@@ -1829,7 +1850,8 @@ Drive the failing test first.
 
 		const ctx = {
 			cwd: tempDir,
-			isProjectTrusted: () => true, modelRegistry: {
+			isProjectTrusted: () => true,
+			modelRegistry: {
 				getAvailable: () => [
 					{ provider: "openai", id: "gpt-5-mini" },
 					{ provider: "anthropic", id: "claude-sonnet-4" },
@@ -1853,7 +1875,8 @@ Drive the failing test first.
 	it("rejects unknown agents for runtime model mappings", () => {
 		const result = handleManagementAction("models", { agent: "not-a-builtin" }, {
 			cwd: tempDir,
-			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true,
+			modelRegistry: { getAvailable: () => [] },
 		});
 
 		assert.equal(result.isError, true);
@@ -1905,7 +1928,8 @@ Inspect cleanup.
 	it("can disable proactive skill subagent suggestions in config", () => {
 		const ctx = {
 			cwd: tempDir,
-			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true,
+			modelRegistry: { getAvailable: () => [] },
 			config: { proactiveSkillSubagents: false },
 		};
 		fs.mkdirSync(path.join(tempDir, ".pi", "agents"), { recursive: true });
@@ -1962,7 +1986,7 @@ describe("management actions follow the session's project trust", () => {
 			assert.equal((await run("get", isProjectTrusted)).isError, true);
 			const shown = await run("refine.show", isProjectTrusted);
 			assert.equal(shown.isError, true, readText(shown));
-			assert.match(readText(shown), /^Unknown agent: secret-agent/);
+			assert.match(readText(shown), /project is not trusted/);
 		}
 		assert.match(readText(await run("list", () => true)), /secret-agent/);
 		assert.equal((await run("get", () => true)).isError, false);

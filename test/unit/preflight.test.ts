@@ -169,7 +169,8 @@ Project prompt.
 		const handle = registerSubagentCapabilityCeiling({ sessionId: "preflight-session", ceiling: { allowedTools: ["read"], denyExtensions: true }, source: "test" });
 		try {
 			const ceiling = resolveSubagentCapabilityCeiling("preflight-session");
-			const result = await resolveSubagentLaunchContract({ projectTrusted: true,
+			const result = await resolveSubagentLaunchContract({
+				projectTrusted: true,
 				agent: "worker",
 				cwd,
 				task: "Inspect the repo",
@@ -206,7 +207,8 @@ Project prompt.
 			assert.equal(result.contract.roots.lifecycle?.processTerminalPath.endsWith(path.join("run-123", "process-terminal.json")), true);
 			assert.notEqual(result.contract.roots.lifecycle?.asyncDir, result.contract.roots.artifactsDir);
 			assert.match(result.contract.digest, /^[a-f0-9]{64}$/);
-			const repeated = await resolveSubagentLaunchContract({ projectTrusted: true,
+			const repeated = await resolveSubagentLaunchContract({
+				projectTrusted: true,
 				agent: "worker",
 				cwd,
 				task: "Inspect the repo",
@@ -234,7 +236,8 @@ Project prompt.
 		const sessionDir = path.join(tempDir, "caller-sessions");
 		const runIds = ["run-123", "run-456"];
 
-		const projected = await Promise.all(runIds.map((runId) => resolveSubagentLaunchContract({ projectTrusted: true,
+		const projected = await Promise.all(runIds.map((runId) => resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "worker",
 			cwd,
 			task: "Inspect the repo",
@@ -251,7 +254,8 @@ Project prompt.
 		}
 		assert.notEqual(projected[0]!.contract?.roots.sessionFile, projected[1]!.contract?.roots.sessionFile);
 
-		const withoutRunId = await resolveSubagentLaunchContract({ projectTrusted: true,
+		const withoutRunId = await resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "worker",
 			cwd,
 			task: "Inspect the repo",
@@ -296,10 +300,12 @@ Project prompt.
 			{ provider: "openrouter", id: "openai/gpt-5-mini", fullId: "openrouter/openai/gpt-5-mini" },
 		];
 
-		const copilot = await resolveSubagentLaunchContract({ projectTrusted: true,
+		const copilot = await resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "worker", cwd, parentModel: { provider: "github-copilot", id: "parent" }, availableModels,
 		});
-		const openrouter = await resolveSubagentLaunchContract({ projectTrusted: true,
+		const openrouter = await resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "worker", cwd, preferredProvider: "openrouter", parentModel: { provider: "github-copilot", id: "parent" }, availableModels,
 		});
 		assert.equal(copilot.ok, true);
@@ -313,7 +319,8 @@ Project prompt.
 		fs.mkdirSync(cwd, { recursive: true });
 		writeAgent(path.join(cwd, ".pi", "agents", "worker.md"), `---\nname: worker\ndescription: Project worker\n---\nWorker.\n`);
 
-		const result = await resolveSubagentLaunchContract({ projectTrusted: true,
+		const result = await resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "worker",
 			cwd,
 			task: "Create a new workspace package, but only edit files under packages/widget and do not change root workspace metadata.",
@@ -400,7 +407,8 @@ Project prompt.
 `);
 
 		await assert.rejects(
-			resolveSubagentLaunchContract({ projectTrusted: true,
+			resolveSubagentLaunchContract({
+				projectTrusted: true,
 				agent: "worker",
 				cwd,
 				availableModels: [{ provider: "test", id: "primary", fullId: "test/primary" }],
@@ -421,7 +429,8 @@ Project prompt.
 `);
 
 		await assert.rejects(
-			resolveSubagentLaunchContract({ projectTrusted: true,
+			resolveSubagentLaunchContract({
+				projectTrusted: true,
 				agent: "worker",
 				cwd,
 				model: "test/unknown",
@@ -441,7 +450,8 @@ description: Project worker
 Project prompt.
 `);
 
-		const result = await resolveSubagentLaunchContract({ projectTrusted: true,
+		const result = await resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "worker",
 			cwd,
 			parentModel: { provider: "gateway", id: "parent-model" },
@@ -466,7 +476,8 @@ model: gpt-5-mini
 Project prompt.
 `);
 
-		const result = await resolveSubagentLaunchContract({ projectTrusted: true,
+		const result = await resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "worker",
 			cwd,
 			parentModel: { provider: "openai", id: "gpt-5-mini" },
@@ -496,7 +507,8 @@ runner:
 Project prompt.
 `);
 
-		const result = await resolveSubagentLaunchContract({ projectTrusted: true,
+		const result = await resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "external",
 			cwd,
 			availableModels: [{ provider: "other", id: "known", fullId: "other/known" }],
@@ -517,7 +529,8 @@ aliases: developer, coder
 Project prompt.
 `);
 
-		const result = await resolveSubagentLaunchContract({ projectTrusted: true,
+		const result = await resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "developer",
 			cwd,
 			task: "Implement the change",
@@ -804,7 +817,8 @@ Project prompt.
 
 		const parentSessionFile = path.join(tempDir, "parent.jsonl");
 		fs.writeFileSync(parentSessionFile, '{"type":"session","version":1,"id":"parent","timestamp":"2026-04-16T00:00:00.000Z","cwd":"/tmp"}\n', "utf-8");
-		const result = await resolveSubagentLaunchContract({ projectTrusted: true,
+		const result = await resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "fanout",
 			cwd,
 			outputSchema: { type: "object", additionalProperties: false },
@@ -990,7 +1004,8 @@ Project prompt.
 		assert.equal(missingSession.contract.context, "fresh");
 
 		const missingFile = path.join(tempDir, "missing-parent.jsonl");
-		const unpersisted = await resolveSubagentLaunchContract({ projectTrusted: true,
+		const unpersisted = await resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "worker",
 			cwd,
 			parentSessionFile: missingFile,
@@ -1001,7 +1016,8 @@ Project prompt.
 
 		const parentSessionFile = path.join(tempDir, "implicit-parent.jsonl");
 		fs.writeFileSync(parentSessionFile, '{"type":"session","version":1,"id":"parent","timestamp":"2026-04-16T00:00:00.000Z","cwd":"/tmp"}\n', "utf-8");
-		const missingLeaf = await resolveSubagentLaunchContract({ projectTrusted: true,
+		const missingLeaf = await resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "worker",
 			cwd,
 			parentSessionFile,
@@ -1009,7 +1025,8 @@ Project prompt.
 		assert.equal(missingLeaf.ok, true);
 		assert.equal(missingLeaf.contract.context, "fresh");
 
-		const explicitFork = await resolveSubagentLaunchContract({ projectTrusted: true,
+		const explicitFork = await resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "worker",
 			cwd,
 			context: "fork",
@@ -1034,7 +1051,8 @@ Project prompt.
 		const parentSessionFile = path.join(tempDir, "global-parent.jsonl");
 		fs.writeFileSync(parentSessionFile, '{"type":"session","version":1,"id":"parent","timestamp":"2026-04-16T00:00:00.000Z","cwd":"/tmp"}\n', "utf-8");
 
-		const implicit = await resolveSubagentLaunchContract({ projectTrusted: true,
+		const implicit = await resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "worker",
 			cwd,
 			parentSessionFile,
@@ -1043,7 +1061,8 @@ Project prompt.
 		assert.equal(implicit.ok, true);
 		assert.equal(implicit.contract.context, "fork");
 
-		const explicitFresh = await resolveSubagentLaunchContract({ projectTrusted: true,
+		const explicitFresh = await resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "worker",
 			cwd,
 			context: "fresh",
@@ -1072,7 +1091,8 @@ Project prompt.
 			defaultSubagentContext: "fresh",
 		});
 
-		const implicit = await resolveSubagentLaunchContract({ projectTrusted: true,
+		const implicit = await resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "worker",
 			cwd,
 			parentSessionFile: path.join(tempDir, "global-parent.jsonl"),
@@ -1097,7 +1117,8 @@ skills:
 Project prompt.
 `);
 
-		const result = await resolveSubagentLaunchContract({ projectTrusted: true,
+		const result = await resolveSubagentLaunchContract({
+			projectTrusted: true,
 			agent: "worker",
 			cwd,
 			capabilityCeiling: { version: 1, allowedTools: [], denyExtensions: false, sources: ["test"] },

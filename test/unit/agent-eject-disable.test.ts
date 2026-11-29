@@ -74,7 +74,7 @@ describe("agent eject/disable/enable/reset management actions", () => {
 	describe("eject", () => {
 		it("copies a bundled builtin to user scope verbatim and shadows the builtin", () => {
 			const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
-			const builtin = discoverAgentsAll(tempDir).builtin.find((a) => a.name === "reviewer");
+			const builtin = discoverAgentsAll(tempDir, undefined, { projectTrusted: true }).builtin.find((a) => a.name === "reviewer");
 			assert.ok(builtin);
 
 			const ejected = handleManagementAction("eject", { agent: "reviewer" }, ctx);
@@ -85,7 +85,7 @@ describe("agent eject/disable/enable/reset management actions", () => {
 			assert.equal(fs.existsSync(target), true);
 			assert.equal(fs.readFileSync(target, "utf-8"), fs.readFileSync(builtin.filePath, "utf-8"));
 
-			const effective = discoverAgents(tempDir, "both").agents.find((a) => a.name === "reviewer");
+			const effective = discoverAgents(tempDir, "both", undefined, { projectTrusted: true }).agents.find((a) => a.name === "reviewer");
 			assert.ok(effective);
 			assert.equal(effective.source, "user");
 			assert.equal(effective.filePath, target);
@@ -98,13 +98,13 @@ describe("agent eject/disable/enable/reset management actions", () => {
 			assert.equal(ejected.isError, false);
 			assert.match(readText(ejected), /to project scope/);
 			assert.equal(fs.existsSync(projectAgentPath("scout")), true);
-			assert.equal(discoverAgentsAll(tempDir).project.find((a) => a.name === "scout")?.source, "project");
+			assert.equal(discoverAgentsAll(tempDir, undefined, { projectTrusted: true }).project.find((a) => a.name === "scout")?.source, "project");
 		});
 
 		it("copies a package agent that shadows a builtin by runtime precedence", () => {
 			const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 			writePackageAgent("reviewer");
-			assert.equal(discoverAgents(tempDir, "both").agents.find((a) => a.name === "reviewer")?.source, "package");
+			assert.equal(discoverAgents(tempDir, "both", undefined, { projectTrusted: true }).agents.find((a) => a.name === "reviewer")?.source, "package");
 
 			const ejected = handleManagementAction("eject", { agent: "reviewer" }, ctx);
 			assert.equal(ejected.isError, false);
@@ -145,8 +145,8 @@ describe("agent eject/disable/enable/reset management actions", () => {
 			assert.equal(disabled.isError, false);
 			assert.match(readText(disabled), /Disabled agent 'reviewer' via user settings override/);
 
-			assert.equal(discoverAgents(tempDir, "both").agents.find((a) => a.name === "reviewer"), undefined);
-			const all = discoverAgentsAll(tempDir).builtin.find((a) => a.name === "reviewer");
+			assert.equal(discoverAgents(tempDir, "both", undefined, { projectTrusted: true }).agents.find((a) => a.name === "reviewer"), undefined);
+			const all = discoverAgentsAll(tempDir, undefined, { projectTrusted: true }).builtin.find((a) => a.name === "reviewer");
 			assert.ok(all);
 			assert.equal(all.disabled, true);
 			assert.equal(all.override?.scope, "user");
@@ -182,7 +182,7 @@ describe("agent eject/disable/enable/reset management actions", () => {
 			assert.equal(disabled.isError, false);
 			assert.match(readText(disabled), /via project settings override/);
 
-			const all = discoverAgentsAll(tempDir).builtin.find((a) => a.name === "reviewer");
+			const all = discoverAgentsAll(tempDir, undefined, { projectTrusted: true }).builtin.find((a) => a.name === "reviewer");
 			assert.equal(all?.override?.scope, "project");
 			assert.equal(fs.existsSync(projectSettingsPath()), true);
 		});
@@ -201,19 +201,19 @@ describe("agent eject/disable/enable/reset management actions", () => {
 
 			const disabled = handleManagementAction("disable", { agent: "helper" }, ctx);
 			assert.equal(disabled.isError, false);
-			assert.equal(discoverAgents(tempDir, "both").agents.find((a) => a.name === "helper"), undefined);
+			assert.equal(discoverAgents(tempDir, "both", undefined, { projectTrusted: true }).agents.find((a) => a.name === "helper"), undefined);
 		});
 
 		it("also disables a package agent via a settings override", () => {
 			const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 			writePackageAgent("packaged-reviewer");
-			assert.equal(discoverAgents(tempDir, "both").agents.find((a) => a.name === "packaged-reviewer")?.source, "package");
+			assert.equal(discoverAgents(tempDir, "both", undefined, { projectTrusted: true }).agents.find((a) => a.name === "packaged-reviewer")?.source, "package");
 
 			const disabled = handleManagementAction("disable", { agent: "packaged-reviewer" }, ctx);
 			assert.equal(disabled.isError, false);
-			assert.equal(discoverAgents(tempDir, "both").agents.find((a) => a.name === "packaged-reviewer"), undefined);
+			assert.equal(discoverAgents(tempDir, "both", undefined, { projectTrusted: true }).agents.find((a) => a.name === "packaged-reviewer"), undefined);
 
-			const all = discoverAgentsAll(tempDir).package.find((a) => a.name === "packaged-reviewer");
+			const all = discoverAgentsAll(tempDir, undefined, { projectTrusted: true }).package.find((a) => a.name === "packaged-reviewer");
 			assert.equal(all?.disabled, true);
 			assert.equal(all?.override?.scope, "user");
 		});
@@ -223,12 +223,12 @@ describe("agent eject/disable/enable/reset management actions", () => {
 		it("restores a previously disabled builtin to runtime discovery", () => {
 			const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 			handleManagementAction("disable", { agent: "reviewer" }, ctx);
-			assert.equal(discoverAgents(tempDir, "both").agents.find((a) => a.name === "reviewer"), undefined);
+			assert.equal(discoverAgents(tempDir, "both", undefined, { projectTrusted: true }).agents.find((a) => a.name === "reviewer"), undefined);
 
 			const enabled = handleManagementAction("enable", { agent: "reviewer" }, ctx);
 			assert.equal(enabled.isError, false);
 			assert.match(readText(enabled), /Enabled agent 'reviewer'/);
-			assert.ok(discoverAgents(tempDir, "both").agents.find((a) => a.name === "reviewer"));
+			assert.ok(discoverAgents(tempDir, "both", undefined, { projectTrusted: true }).agents.find((a) => a.name === "reviewer"));
 
 			const settings = readJson(userSettingsPath()) as { subagents?: { agentOverrides?: Record<string, unknown> } };
 			assert.equal(settings.subagents?.agentOverrides?.reviewer, undefined);
@@ -244,7 +244,7 @@ describe("agent eject/disable/enable/reset management actions", () => {
 
 			const settings = readJson(userSettingsPath()) as { subagents: { agentOverrides: { reviewer: { model: string; disabled?: boolean } } } };
 			assert.deepEqual(settings.subagents.agentOverrides.reviewer, { model: "openai/gpt-5.4" });
-			assert.ok(discoverAgents(tempDir, "both").agents.find((a) => a.name === "reviewer"));
+			assert.ok(discoverAgents(tempDir, "both", undefined, { projectTrusted: true }).agents.find((a) => a.name === "reviewer"));
 		});
 
 		it("reports already enabled and makes no changes when nothing is disabled", () => {
@@ -278,25 +278,25 @@ describe("agent eject/disable/enable/reset management actions", () => {
 		it("deletes a custom shadow file and restores the bundled builtin", () => {
 			const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 			handleManagementAction("eject", { agent: "reviewer" }, ctx);
-			assert.equal(discoverAgents(tempDir, "both").agents.find((a) => a.name === "reviewer")?.source, "user");
+			assert.equal(discoverAgents(tempDir, "both", undefined, { projectTrusted: true }).agents.find((a) => a.name === "reviewer")?.source, "user");
 
 			const reset = handleManagementAction("reset", { agent: "reviewer" }, ctx);
 			assert.equal(reset.isError, false);
 			assert.match(readText(reset), /Deleted custom user agent file/);
 			assert.match(readText(reset), /Reset agent 'reviewer' to its bundled builtin default/);
 			assert.equal(fs.existsSync(userAgentPath("reviewer")), false);
-			assert.equal(discoverAgents(tempDir, "both").agents.find((a) => a.name === "reviewer")?.source, "builtin");
+			assert.equal(discoverAgents(tempDir, "both", undefined, { projectTrusted: true }).agents.find((a) => a.name === "reviewer")?.source, "builtin");
 		});
 
 	it("removes a settings override and restores the pristine builtin", () => {
 			const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 			handleManagementAction("disable", { agent: "reviewer" }, ctx);
-			assert.equal(discoverAgents(tempDir, "both").agents.find((a) => a.name === "reviewer"), undefined);
+			assert.equal(discoverAgents(tempDir, "both", undefined, { projectTrusted: true }).agents.find((a) => a.name === "reviewer"), undefined);
 
 			const reset = handleManagementAction("reset", { agent: "reviewer" }, ctx);
 			assert.equal(reset.isError, false);
 			assert.match(readText(reset), /Removed user settings override/);
-			assert.ok(discoverAgents(tempDir, "both").agents.find((a) => a.name === "reviewer"));
+			assert.ok(discoverAgents(tempDir, "both", undefined, { projectTrusted: true }).agents.find((a) => a.name === "reviewer"));
 			assert.equal((readJson(userSettingsPath()) as { subagents?: unknown }).subagents, undefined);
 	});
 
@@ -311,7 +311,7 @@ describe("agent eject/disable/enable/reset management actions", () => {
 			assert.match(readText(reset), /Retained machine placement/);
 			const settings = readJson(userSettingsPath()) as { subagents: { agentOverrides: { reviewer: unknown } } };
 			assert.deepEqual(settings.subagents.agentOverrides.reviewer, { machine: "workmac" });
-			assert.equal(discoverAgentsAll(tempDir).builtin.find((agent) => agent.name === "reviewer")?.machine, "workmac");
+			assert.equal(discoverAgentsAll(tempDir, undefined, { projectTrusted: true }).builtin.find((agent) => agent.name === "reviewer")?.machine, "workmac");
 		});
 
 		it("retains a false machine clear so an inherited placement does not reactivate", () => {
@@ -327,7 +327,7 @@ describe("agent eject/disable/enable/reset management actions", () => {
 			assert.equal(reset.isError, false);
 			const settings = readJson(projectSettingsPath()) as { subagents: { agentOverrides: { "claude-code": unknown } } };
 			assert.deepEqual(settings.subagents.agentOverrides["claude-code"], { machine: false });
-			assert.equal(discoverAgentsAll(tempDir).builtin.find((agent) => agent.name === "claude-code")?.machine, undefined);
+			assert.equal(discoverAgentsAll(tempDir, undefined, { projectTrusted: true }).builtin.find((agent) => agent.name === "claude-code")?.machine, undefined);
 		});
 
 	it("removes both a custom file and a settings override in one reset", () => {
@@ -340,7 +340,7 @@ describe("agent eject/disable/enable/reset management actions", () => {
 			assert.match(readText(reset), /Deleted custom user agent file/);
 			assert.match(readText(reset), /Removed user settings override/);
 			assert.equal(fs.existsSync(userAgentPath("reviewer")), false);
-			assert.ok(discoverAgents(tempDir, "both").agents.find((a) => a.name === "reviewer"));
+			assert.ok(discoverAgents(tempDir, "both", undefined, { projectTrusted: true }).agents.find((a) => a.name === "reviewer"));
 		});
 
 		it("reports a no-op when there is nothing to reset in the target scope", () => {

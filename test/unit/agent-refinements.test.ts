@@ -72,6 +72,7 @@ describe("agent refinements", () => {
 		let launched = false;
 		const result = await handleRefinementAction("refine", { agent: "missing" }, {
 			cwd: tempDir,
+			projectTrusted: true,
 			state: state(),
 			signal: new AbortController().signal,
 			launchProposalChild: async () => {
@@ -86,11 +87,33 @@ describe("agent refinements", () => {
 		assert.equal(fs.existsSync(getAgentRefinementPath(tempDir, "missing")), false);
 	});
 
+	it("refuses every refinement action in an untrusted project without launching or writing", async () => {
+		writeEvidence("reviewer");
+		let launched = false;
+		for (const action of ["refine", "refine.show", "refine.rollback"] as const) {
+			const result = await handleRefinementAction(action, { agent: "reviewer" }, {
+				cwd: tempDir,
+				projectTrusted: false,
+				state: state(),
+				signal: new AbortController().signal,
+				launchProposalChild: async () => {
+					launched = true;
+					return { details: { results: [] } };
+				},
+			});
+			assert.equal(result.isError, true, firstText(result));
+			assert.match(firstText(result), /project is not trusted/i);
+		}
+		assert.equal(launched, false);
+		assert.equal(fs.existsSync(getAgentRefinementPath(tempDir, "reviewer")), false);
+	});
+
 	it("does not launch or write when no bounded evidence exists", async () => {
 		writeProjectAgent();
 		let launched = false;
 		const result = await handleRefinementAction("refine", { agent: "worker" }, {
 			cwd: tempDir,
+			projectTrusted: true,
 			state: state(),
 			signal: new AbortController().signal,
 			launchProposalChild: async () => {
@@ -142,6 +165,7 @@ describe("agent refinements", () => {
 		let call = 0;
 		const ctx = {
 			cwd: tempDir,
+			projectTrusted: true,
 			state: state(),
 			signal: new AbortController().signal,
 			launchProposalChild: async () => {
@@ -164,14 +188,15 @@ describe("agent refinements", () => {
 		const second = await handleRefinementAction("refine", { agent: "worker" }, ctx);
 		assert.equal(second.isError, undefined);
 
-		let prompt = appendAgentRefinementOverlay("Base", { cwd: tempDir, agentName: "worker" });
+		let prompt = appendAgentRefinementOverlay("Base", { cwd: tempDir, agentName: "worker", projectTrusted: true });
 		assert.match(prompt, /<pi-subagents-refinement agent="worker"/);
+		assert.equal(appendAgentRefinementOverlay("Base", { cwd: tempDir, agentName: "worker", projectTrusted: false }), "Base");
 		assert.match(prompt, /When acceptance is rejected/);
 		assert.doesNotMatch(prompt, /Snapshots/);
 
 		const rollback = await handleRefinementAction("refine.rollback", { agent: "worker" }, ctx);
 		assert.equal(rollback.isError, undefined);
-		prompt = appendAgentRefinementOverlay("Base", { cwd: tempDir, agentName: "worker" });
+		prompt = appendAgentRefinementOverlay("Base", { cwd: tempDir, agentName: "worker", projectTrusted: true });
 		assert.match(prompt, /confirm it before finishing/);
 		assert.doesNotMatch(prompt, /When acceptance is rejected/);
 	});

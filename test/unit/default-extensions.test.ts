@@ -56,7 +56,7 @@ describe("subagent extension defaults", () => {
 	});
 
 	it("preserves ambient discovery when omitted and disables it when empty", () => {
-		let scout = discoverAgentsAll(tempProject).builtin.find(
+		let scout = discoverAgentsAll(tempProject, undefined, { projectTrusted: true }).builtin.find(
 			(agent) => agent.name === "scout",
 		);
 		assert.equal(scout?.extensions, undefined);
@@ -65,7 +65,7 @@ describe("subagent extension defaults", () => {
 		writeJson(path.join(tempHome, ".pi", "agent", "settings.json"), {
 			subagents: { defaultExtensions: [] },
 		});
-		scout = discoverAgentsAll(tempProject).builtin.find(
+		scout = discoverAgentsAll(tempProject, undefined, { projectTrusted: true }).builtin.find(
 			(agent) => agent.name === "scout",
 		);
 		assert.deepEqual(scout?.extensions, []);
@@ -75,7 +75,7 @@ describe("subagent extension defaults", () => {
 		writeJson(path.join(tempHome, ".pi", "agent", "settings.json"), {
 			subagents: { defaultSubagentOnlyExtensions: ["  ./child.ts  "] },
 		});
-		const scout = discoverAgentsAll(tempProject).builtin.find((agent) => agent.name === "scout");
+		const scout = discoverAgentsAll(tempProject, undefined, { projectTrusted: true }).builtin.find((agent) => agent.name === "scout");
 		assert.ok(scout);
 		assert.equal(scout.extensions, undefined);
 		assert.deepEqual(scout.subagentOnlyExtensions, ["./child.ts"]);
@@ -90,7 +90,7 @@ describe("subagent extension defaults", () => {
 				defaultSubagentOnlyExtensions: ["./child.ts"],
 			},
 		});
-		const allowlisted = discoverAgentsAll(tempProject).builtin.find((agent) => agent.name === "scout");
+		const allowlisted = discoverAgentsAll(tempProject, undefined, { projectTrusted: true }).builtin.find((agent) => agent.name === "scout");
 		assert.ok(allowlisted);
 		const allowlistedPlan = resolvePiLaunchToolPlan(allowlisted);
 		assert.equal(allowlistedPlan.disableAmbientExtensions, true);
@@ -122,7 +122,7 @@ describe("subagent extension defaults", () => {
 		writeProjectAgent("replaced");
 		writeProjectAgent("cleared");
 
-		const agents = discoverAgents(tempProject, "both").agents;
+		const agents = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents;
 		assert.deepEqual(agents.find((agent) => agent.name === "empty")?.subagentOnlyExtensions, []);
 		assert.deepEqual(agents.find((agent) => agent.name === "explicit")?.subagentOnlyExtensions, [path.join(tempProject, ".pi", "agents", "explicit.ts")]);
 		assert.deepEqual(agents.find((agent) => agent.name === "replaced")?.subagentOnlyExtensions, ["./replacement.ts"]);
@@ -138,7 +138,7 @@ describe("subagent extension defaults", () => {
 		writeProjectAgent("explicit", "extensions: ./explicit.ts");
 		writeProjectAgent("disabled", "extensions:");
 
-		const agents = discoverAgents(tempProject, "both").agents;
+		const agents = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents;
 		assert.deepEqual(
 			agents.find((agent) => agent.name === "inherited")?.extensions,
 			["./shared.ts"],
@@ -167,7 +167,7 @@ describe("subagent extension defaults", () => {
 		writeProjectAgent("inherited");
 		writeProjectAgent("explicit", "extensions: ./frontmatter.ts");
 
-		const agents = discoverAgents(tempProject, "both").agents;
+		const agents = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents;
 		assert.deepEqual(
 			agents.find((agent) => agent.name === "scout")?.extensions,
 			["./scout.ts"],
@@ -195,13 +195,14 @@ describe("subagent extension defaults", () => {
 		writeProjectAgent("defaulted");
 		writeProjectAgent("overridden");
 		writeProjectAgent("declared", "subagentOnlyExtensions: ./declared.ts");
-		const discovered = new Map(discoverAgents(tempProject, "both").agents.map((agent) => [agent.name, agent]));
+		const discovered = new Map(discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.map((agent) => [agent.name, agent]));
 		for (const name of ["defaulted", "overridden"]) assert.deepEqual(discovered.get(name)?.subagentOnlyExtensions, ["./child-default.ts"]);
 		assert.deepEqual(discovered.get("declared")?.subagentOnlyExtensions, [path.join(tempProject, ".pi", "agents", "declared.ts")]);
 
 		const ctx = {
 			cwd: tempProject,
-			isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] },
+			isProjectTrusted: () => true,
+			modelRegistry: { getAvailable: () => [] },
 		} as unknown as Parameters<typeof handleUpdate>[1];
 		for (const agent of ["defaulted", "overridden", "declared"]) {
 			const updated = handleUpdate(
@@ -254,9 +255,9 @@ describe("subagent extension defaults", () => {
 			subagents: { defaultExtensions: [] },
 		});
 
-		const both = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "scout");
-		const user = discoverAgents(tempProject, "user").agents.find((agent) => agent.name === "scout");
-		const project = discoverAgents(tempProject, "project").agents.find((agent) => agent.name === "scout");
+		const both = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "scout");
+		const user = discoverAgents(tempProject, "user", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "scout");
+		const project = discoverAgents(tempProject, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "scout");
 		assert.deepEqual(both?.extensions, []);
 		assert.deepEqual(both?.subagentOnlyExtensions, ["./user-child.ts"]);
 		assert.deepEqual(user?.extensions, ["./user.ts"]);
@@ -268,7 +269,7 @@ describe("subagent extension defaults", () => {
 			subagents: { defaultExtensions: [], defaultSubagentOnlyExtensions: [] },
 		});
 		assert.deepEqual(
-			discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "scout")?.subagentOnlyExtensions,
+			discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "scout")?.subagentOnlyExtensions,
 			[],
 		);
 	});
@@ -279,7 +280,7 @@ describe("subagent extension defaults", () => {
 			for (const value of ["nope", ["   "], [42], ["valid", 42]]) {
 				writeJson(settingsPath, { subagents: { [settingName]: value } });
 				assert.throws(
-					() => discoverAgents(tempProject, "both"),
+					() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }),
 					(error: unknown) =>
 						error instanceof Error &&
 						error.message.includes(settingsPath) &&

@@ -97,7 +97,7 @@ export interface BuildInProcessChildLaunchInput {
 	extensionBindings?: ExtensionBindings;
 	cwd: string;
 	intercomSessionName?: string;
-	/** The launching session's project trust; undefined when the host has no trust concept. */
+	/** The launching session's project trust; only `true` reads Project-root resources. */
 	projectTrusted?: boolean;
 	sessionName?: string;
 	orchestratorIntercomTarget?: string;
@@ -230,7 +230,6 @@ export function buildInProcessChildLaunch(input: BuildInProcessChildLaunchInput)
 	// Foreground children load no ambient extensions, so only their required extensions' registerMcpServer() runs in them.
 	if (input.host === "parent" && input.runtimeSnapshotHost && toolPlan.builtinMcpTools?.length) {
 		const requiredExtensionIdentity = createRequiredChildExtensionIdentity(toolPlan.requiredExtensions.map(({ path }) => path));
-		// Pi treats a session without a trust decision as trusted.
 		const servers = extensionOnlyMcpServers(toolPlan.effectiveMcpSelections, input.runtimeSnapshotHost, input.cwd, input.projectTrusted === true, (extensionPath) => requiredExtensionIdentity(extensionPath) !== undefined);
 		if (servers.length) throw new Error(`Agent '${input.childAgentName}' selects MCP tools from servers that extensions registered (${servers.join(", ")}). Only background children (async: true) load those extensions; run the agent in the background or add the server to the global mcp.json or a trusted project's .pi/mcp.json.`);
 	}

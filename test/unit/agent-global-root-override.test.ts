@@ -60,31 +60,31 @@ after(() => {
 });
 
 it("explicit null skips global lookup while retaining local agents and does not poison later roots", () => {
-	const pending = discoverAgentSnapshot(project, "both", undefined, { includeChains: false, globalNpmRoot: null });
+	const pending = discoverAgentSnapshot(project, "both", undefined, { projectTrusted: true, includeChains: false, globalNpmRoot: null });
 	assert.equal(pending.effective.agents.some((agent) => agent.name === "local-only"), true);
 	assert.equal(pending.effective.agents.some((agent) => agent.name === "global-a"), false);
 	assert.equal(pending.all.package.some((agent) => agent.name === "global-a"), false);
 	assert.equal(fs.existsSync(invocationFile), false);
 
-	const completed = discoverAgentSnapshot(project, "both", undefined, { includeChains: false, globalNpmRoot: rootA });
+	const completed = discoverAgentSnapshot(project, "both", undefined, { projectTrusted: true, includeChains: false, globalNpmRoot: rootA });
 	assert.equal(completed.effective.agents.some((agent) => agent.name === "global-a"), true);
 	assert.equal(completed.all.package.some((agent) => agent.name === "global-a"), true);
 	assert.equal(fs.existsSync(invocationFile), false);
 });
 
 it("finds a custom prefix without an override only after the async lookup, never spawning npm itself", async () => {
-	assert.equal(discoverAgents(project, "both").agents.some((agent) => agent.name === "global-a"), false);
+	assert.equal(discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "global-a"), false);
 	assert.equal(fs.existsSync(invocationFile), false);
 	assert.equal(await resolveGlobalNpmRoot(), fs.realpathSync(rootA));
-	const result = discoverAgents(project, "both");
+	const result = discoverAgents(project, "both", undefined, { projectTrusted: true });
 	assert.equal(result.agents.some((agent) => agent.name === "global-a" && agent.source === "package"), true);
 	assert.equal(fs.readFileSync(invocationFile, "utf8").trim(), "x");
 });
 
 it("different explicit roots cannot reuse stale cached package sources", () => {
-	const changed = discoverAgents(project, "both", undefined, { globalNpmRoot: rootB });
+	const changed = discoverAgents(project, "both", undefined, { projectTrusted: true, globalNpmRoot: rootB });
 	assert.equal(changed.agents.some((agent) => agent.name === "global-b"), true);
 	assert.equal(changed.agents.some((agent) => agent.name === "global-a"), false);
-	assert.equal(discoverAgents(project, "user", undefined, { globalNpmRoot: rootB }).agents.some((agent) => agent.name === "global-b"), true);
+	assert.equal(discoverAgents(project, "user", undefined, { projectTrusted: true, globalNpmRoot: rootB }).agents.some((agent) => agent.name === "global-b"), true);
 	assert.equal(fs.readFileSync(invocationFile, "utf8").trim(), "x");
 });

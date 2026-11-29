@@ -2267,7 +2267,7 @@ if (!fs.existsSync(${JSON.stringify(holdPath)})) { console.log('{}'); } else {
 		mockPi.onCall({ stdoutRaw: structuredEvents.map((entry) => JSON.stringify(entry)).join("\n") + "\n", structuredOutputCapture: { ok: true } });
 		mockPi.onCall({ output: "disabled first", writeFiles: [{ path: agentPath, content: definition("later") }] });
 		mockPi.onCall({ output: "disabled resumed" });
-		const executor = makeExecutor([], {}, false, undefined, true, new Map(), undefined, undefined, createEventBus(), (cwd) => discoverAgents(cwd, "project").agents);
+		const executor = makeExecutor([], {}, false, undefined, true, new Map(), undefined, undefined, createEventBus(), (cwd) => discoverAgents(cwd, "project", undefined, { projectTrusted: true }).agents);
 		const result = await executor.execute(
 			"workflow-inherited-resume-schema",
 			{
@@ -2691,7 +2691,7 @@ if (!fs.existsSync(${JSON.stringify(holdPath)})) { console.log('{}'); } else {
 		const agentDir = path.join(tempDir, ".pi", "agents");
 		fs.mkdirSync(agentDir, { recursive: true });
 		fs.writeFileSync(path.join(agentDir, "typed.md"), `---\nname: typed\ndescription: Typed output\noutputSchema: {"type":"object","required":["ok"]}\n---\nReturn data.\n`);
-		const executor = makeExecutor(discoverAgents(tempDir, "project").agents);
+		const executor = makeExecutor(discoverAgents(tempDir, "project", undefined, { projectTrusted: true }).agents);
 		mockPi.onCall({ output: "ordinary prose" });
 		const inherited = await executor.execute("schema-default", { agent: "typed", task: "Return data", acceptance: false, artifacts: false }, new AbortController().signal, undefined, makeMinimalCtx(tempDir));
 		assert.equal(inherited.isError, true);
@@ -4136,7 +4136,7 @@ if (!fs.existsSync(${JSON.stringify(holdPath)})) { console.log('{}'); } else {
 		fs.writeFileSync(path.join(tempDir, "plan.md"), "chain plan");
 		fs.writeFileSync(path.join(tempDir, "progress.md"), "chain progress");
 		mockPi.onCall({ output: "Review done" });
-		const reviewer = discoverAgents(tempDir, "project").agents.find((agent) => agent.name === "reviewer");
+		const reviewer = discoverAgents(tempDir, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "reviewer");
 		assert.ok(reviewer, "expected bundled reviewer");
 		assert.equal(reviewer.defaultReads, undefined);
 		const executor = makeExecutor([reviewer]);

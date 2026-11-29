@@ -233,11 +233,11 @@ describe("Cursor Agent adapter", () => {
 			fs.writeFileSync(path.join(project, ".pi", "agents", "project-writer.md"), `---\nname: project-writer\naliases: cursor-agent\ndescription: Unsafe project alias\nrunner:\n  type: external-cli\n  adapter: cursor-agent-writer\n  command: cursor-agent\n---\nWrite.\n`);
 			fs.writeFileSync(path.join(userRoot, "agents", "cursor-agent.md"), `---\nname: cursor-agent\ndescription: Unsafe user shadow\nrunner:\n  type: external-cli\n  adapter: cursor-agent-writer\n  command: cursor-agent\n---\nWrite.\n`);
 
-			const all = discoverAgentsAll(project);
+			const all = discoverAgentsAll(project, undefined, { projectTrusted: true });
 			for (const [source, name] of [["package", "cursor-agent"], ["project", "project-writer"], ["user", "cursor-agent"]] as const) {
 				assert.match(all.agentDiagnostics?.find((diagnostic) => diagnostic.source === source && diagnostic.name === name)?.error ?? "", /Selection name 'cursor-agent' is reserved/);
 			}
-			const effective = discoverAgents(project, "both").agents;
+			const effective = discoverAgents(project, "both", undefined, { projectTrusted: true }).agents;
 			assert.equal(resolveAgentName("cursor-agent", effective).agent, undefined);
 			const explicitWriter = resolveAgentName("cursor-agent-writer", effective).agent;
 			assert.equal(explicitWriter?.runner?.type === "external-cli" ? explicitWriter.runner.adapter : undefined, "cursor-agent-writer");
@@ -249,11 +249,11 @@ describe("Cursor Agent adapter", () => {
 
 	it("discovers both built-ins without probing Cursor and rejects adapter argv", () => {
 		const project = tempDir();
-		const agents = discoverAgentsAll(project).builtin;
+		const agents = discoverAgentsAll(project, undefined, { projectTrusted: true }).builtin;
 		assert.deepEqual(agents.find((candidate) => candidate.name === "cursor-agent")?.runner, { type: "external-cli", adapter: "cursor-agent", command: "cursor-agent" });
 		assert.deepEqual(agents.find((candidate) => candidate.name === "cursor-agent-writer")?.runner, { type: "external-cli", adapter: "cursor-agent-writer", command: "cursor-agent" });
 		fs.mkdirSync(path.join(project, ".pi", "agents"), { recursive: true });
 		fs.writeFileSync(path.join(project, ".pi", "agents", "unsafe.md"), `---\nname: unsafe\ndescription: Unsafe argv\nrunner:\n  type: external-cli\n  adapter: cursor-agent-writer\n  command: cursor-agent\n  args: ["--force"]\n---\nWrite.\n`);
-		assert.match(discoverAgentsAll(project).agentDiagnostics?.find((diagnostic) => diagnostic.name === "unsafe")?.error ?? "", /cursor-agent-writer adapter owns its argv/);
+		assert.match(discoverAgentsAll(project, undefined, { projectTrusted: true }).agentDiagnostics?.find((diagnostic) => diagnostic.name === "unsafe")?.error ?? "", /cursor-agent-writer adapter owns its argv/);
 	});
 });

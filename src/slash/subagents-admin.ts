@@ -285,10 +285,10 @@ function persistSettingsField(
 	const shadowsLowerScope = scope === "project" && agent.override?.fieldScopes?.[field]?.includes("user") === true;
 	if (shadowsLowerScope && (value === undefined || value === base[field])) {
 		const filePath = field === "model"
-			? mergeBuiltinAgentOverride(ctx.cwd, agent.name, scope, { model: value ?? base.model ?? false })
+			? mergeBuiltinAgentOverride(ctx.cwd, agent.name, scope, sessionProjectTrusted(ctx), { model: value ?? base.model ?? false })
 			: field === "thinking"
-				? mergeBuiltinAgentOverride(ctx.cwd, agent.name, scope, { thinking: value ?? (base.thinking === false ? "off" : base.thinking) ?? false })
-				: mergeBuiltinAgentOverride(ctx.cwd, agent.name, scope, { systemPrompt: value ?? base.systemPrompt });
+				? mergeBuiltinAgentOverride(ctx.cwd, agent.name, scope, sessionProjectTrusted(ctx), { thinking: value ?? (base.thinking === false ? "off" : base.thinking) ?? false })
+				: mergeBuiltinAgentOverride(ctx.cwd, agent.name, scope, sessionProjectTrusted(ctx), { systemPrompt: value ?? base.systemPrompt });
 		return {
 			filePath,
 			overridden: true,
@@ -296,12 +296,12 @@ function persistSettingsField(
 	}
 	if (value === undefined || value === base[field]) {
 		return {
-			filePath: removeBuiltinAgentOverrideFields(ctx.cwd, agent.name, scope, [field]).path,
+			filePath: removeBuiltinAgentOverrideFields(ctx.cwd, agent.name, scope, sessionProjectTrusted(ctx), [field]).path,
 			overridden: false,
 		};
 	}
 	return {
-		filePath: mergeBuiltinAgentOverride(ctx.cwd, agent.name, scope, { [field]: value }),
+		filePath: mergeBuiltinAgentOverride(ctx.cwd, agent.name, scope, sessionProjectTrusted(ctx), { [field]: value }),
 		overridden: true,
 	};
 }

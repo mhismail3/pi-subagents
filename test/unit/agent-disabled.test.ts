@@ -50,10 +50,10 @@ describe("builtin agent disabling", () => {
 			},
 		});
 
-		const runtimeReviewer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "reviewer");
+		const runtimeReviewer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "reviewer");
 		assert.equal(runtimeReviewer, undefined);
 
-		const allReviewer = discoverAgentsAll(tempProject).builtin.find((agent) => agent.name === "reviewer");
+		const allReviewer = discoverAgentsAll(tempProject, undefined, { projectTrusted: true }).builtin.find((agent) => agent.name === "reviewer");
 		assert.ok(allReviewer);
 		assert.equal(allReviewer.disabled, true);
 		assert.equal(allReviewer.override?.scope, "user");
@@ -70,7 +70,7 @@ describe("builtin agent disabling", () => {
 		});
 
 		assert.throws(
-			() => discoverAgents(tempProject, "both"),
+			() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }),
 			(error: unknown) => error instanceof Error
 				&& error.message.includes(settingsPath)
 				&& error.message.includes("reviewer")
@@ -83,10 +83,10 @@ describe("builtin agent disabling", () => {
 			subagents: { disableBuiltins: true },
 		});
 
-		const runtimeBuiltinCount = discoverAgents(tempProject, "both").agents.filter((agent) => agent.source === "builtin").length;
+		const runtimeBuiltinCount = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.filter((agent) => agent.source === "builtin").length;
 		assert.equal(runtimeBuiltinCount, 0);
 
-		const allBuiltins = discoverAgentsAll(tempProject).builtin;
+		const allBuiltins = discoverAgentsAll(tempProject, undefined, { projectTrusted: true }).builtin;
 		assert.ok(allBuiltins.length > 0);
 		assert.ok(allBuiltins.every((agent) => agent.disabled === true));
 		assert.ok(allBuiltins.every((agent) => agent.override?.scope === "user"));
@@ -102,7 +102,7 @@ describe("builtin agent disabling", () => {
 			},
 		});
 
-		const reviewer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "reviewer");
+		const reviewer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "reviewer");
 		assert.ok(reviewer);
 		assert.equal(reviewer.disabled, undefined);
 		assert.equal(reviewer.model, "openai/gpt-5.4");
@@ -118,7 +118,7 @@ describe("builtin agent disabling", () => {
 			subagents: { disableBuiltins: false },
 		});
 
-		assert.ok(discoverAgents(tempProject, "both").agents.some((agent) => agent.source === "builtin"));
+		assert.ok(discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.some((agent) => agent.source === "builtin"));
 	});
 
 	it("project bulk disable beats user per-agent re-enable overrides", () => {
@@ -135,10 +135,10 @@ describe("builtin agent disabling", () => {
 			subagents: { disableBuiltins: true },
 		});
 
-		const reviewer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "reviewer");
+		const reviewer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "reviewer");
 		assert.equal(reviewer, undefined);
 
-		const allReviewer = discoverAgentsAll(tempProject).builtin.find((agent) => agent.name === "reviewer");
+		const allReviewer = discoverAgentsAll(tempProject, undefined, { projectTrusted: true }).builtin.find((agent) => agent.name === "reviewer");
 		assert.ok(allReviewer);
 		assert.equal(allReviewer.disabled, true);
 		assert.equal(allReviewer.override?.scope, "project");
@@ -151,7 +151,7 @@ describe("builtin agent disabling", () => {
 		});
 
 		assert.throws(
-			() => discoverAgents(tempProject, "both"),
+			() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }),
 			(error: unknown) => error instanceof Error
 				&& error.message.includes(settingsPath)
 				&& error.message.includes("disableBuiltins"),
@@ -169,7 +169,7 @@ describe("builtin agent disabling", () => {
 			"---\nname: helper\ndescription: Helper\n---\n\nHelp.\n",
 			"utf-8",
 		);
-		const disabledBuiltinNames = discoverAgentsAll(tempProject).builtin.map((agent) => agent.name);
+		const disabledBuiltinNames = discoverAgentsAll(tempProject, undefined, { projectTrusted: true }).builtin.map((agent) => agent.name);
 		assert.ok(disabledBuiltinNames.length > 0);
 
 		const text = readText(handleList(

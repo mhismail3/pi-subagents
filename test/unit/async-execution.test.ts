@@ -9,7 +9,6 @@ import type { AgentConfig } from "../../src/agents/agents.ts";
 import { SUBAGENT_PROCESS_TERMINAL_EVENT } from "../../src/shared/types.ts";
 import { registerRequiredChildExtensions } from "../../src/api/required-child-extensions.ts";
 import { runSync } from "../../src/runs/foreground/execution.ts";
-import { resolveParallelBehaviors } from "../../src/shared/settings.ts";
 import { createSubagentExecutor } from "../../src/runs/foreground/subagent-executor.ts";
 import { createChildSafeState } from "../../src/extension/fanout-child.ts";
 import { makeMinimalCtx } from "../support/helpers.ts";
@@ -409,11 +408,6 @@ describe("unknown-agent diagnostic fallbacks", () => {
 				return result.error;
 			};
 			const syncError = async (projectTrusted?: boolean) => (await runSync(project, [], "missing", "Do not launch", { ...(projectTrusted === undefined ? {} : { projectTrusted }) } as never)).error ?? "";
-			const parallelError = (projectTrusted?: boolean) => {
-				try { resolveParallelBehaviors([{ agent: "missing", task: "Review" }], [], 0, undefined, { cwd: project, ...(projectTrusted === undefined ? {} : { projectTrusted }) }); }
-				catch (error) { return (error as Error).message; }
-				return "";
-			};
 			const executorError = async (isProjectTrusted?: () => boolean) => {
 				const executor = createSubagentExecutor({
 					pi: { events: { emit() {}, on() { return () => {}; } }, getSessionName() { return "parent"; } } as never,
@@ -429,12 +423,12 @@ describe("unknown-agent diagnostic fallbacks", () => {
 				return result.content.map((part) => part.text ?? "").join("\n");
 			};
 			for (const projectTrusted of [undefined, false]) {
-				for (const error of [asyncError(projectTrusted), await syncError(projectTrusted), parallelError(projectTrusted), await executorError(projectTrusted === undefined ? undefined : () => false)]) {
+				for (const error of [asyncError(projectTrusted), await syncError(projectTrusted), await executorError(projectTrusted === undefined ? undefined : () => false)]) {
 					assert.match(error, /Unknown agent: missing/);
 					assert.doesNotMatch(error, /hidden-agent/);
 				}
 			}
-			for (const error of [asyncError(true), await syncError(true), parallelError(true), await executorError(() => true)]) assert.match(error, /hidden-agent \(project\)/);
+			for (const error of [asyncError(true), await syncError(true), await executorError(() => true)]) assert.match(error, /hidden-agent \(project\)/);
 		} finally {
 			fs.rmSync(project, { recursive: true, force: true });
 		}

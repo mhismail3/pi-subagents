@@ -19,7 +19,7 @@ export async function verifySharedRun(
 	// seam to exercise two real SDK sessions inside ONE configured runner.
 	const launch = executeAsyncChain(randomUUID(), {
 		chain: [{ parallel: ["LEFT", "RIGHT"].map((task) => ({ agent: "binary-smoke", task, output: false, acceptance: false })) }],
-		agents: discoverAgents(ctx.cwd, "project").agents,
+		agents: discoverAgents(ctx.cwd, "project", undefined, { projectTrusted: true }).agents,
 		ctx: { pi, cwd: ctx.cwd, currentSessionId: ctx.sessionManager.getSessionId(), parentSessionId: ctx.sessionManager.getSessionId(), currentModel: ctx.model },
 		artifactConfig: DEFAULT_ARTIFACT_CONFIG,
 		artifactsDir: "/stage/shared-artifacts",

@@ -1355,7 +1355,7 @@ function handleDisable(params: ManagementParams, ctx: ManagementContext): AgentT
 		return result(`Agent '${raw}' not found. Available: ${availableAgentNames(ctx).join(", ") || "none"}.`, true);
 	}
 	const runtimeName = effective.agent.name;
-	const settingsPath = mergeBuiltinAgentOverride(ctx.cwd, runtimeName, scope, { disabled: true });
+	const settingsPath = mergeBuiltinAgentOverride(ctx.cwd, runtimeName, scope, d.projectTrusted, { disabled: true });
 	const after = resolveEffectiveAgent(discoverCatalog(ctx), raw).agent;
 	if (after?.disabled === true) {
 		ctx.onAgentsChanged?.();
@@ -1380,7 +1380,7 @@ function handleEnable(params: ManagementParams, ctx: ManagementContext): AgentTo
 		return result(`Agent '${raw}' not found. Available: ${availableAgentNames(ctx).join(", ") || "none"}.`, true);
 	}
 	const runtimeName = effective.agent.name;
-	const { path: settingsPath, removed } = removeBuiltinAgentOverrideFields(ctx.cwd, runtimeName, scope, ["disabled"]);
+	const { path: settingsPath, removed } = removeBuiltinAgentOverrideFields(ctx.cwd, runtimeName, scope, d.projectTrusted, ["disabled"]);
 	const after = resolveEffectiveAgent(discoverCatalog(ctx), raw).agent;
 	if (after && after.disabled !== true) {
 		if (removed) ctx.onAgentsChanged?.();
@@ -1419,7 +1419,7 @@ function handleReset(params: ManagementParams, ctx: ManagementContext): AgentToo
 		fs.unlinkSync(custom.filePath);
 		lines.push(`Deleted custom ${scope} agent file at ${custom.filePath}.`);
 	}
-	const overrideRemoval = removeBuiltinAgentOverride(ctx.cwd, runtimeName, scope, { preserveMachine: true });
+	const overrideRemoval = removeBuiltinAgentOverride(ctx.cwd, runtimeName, scope, d.projectTrusted, { preserveMachine: true });
 	if (overrideRemoval.removed) lines.push(`${overrideRemoval.machinePreserved ? "Cleared customization in" : "Removed"} ${scope} settings override at ${overrideRemoval.path}.${overrideRemoval.machinePreserved ? " Retained machine placement." : ""}`);
 	if (lines.length === 0) {
 		const otherScope = scope === "user" ? "project" : "user";

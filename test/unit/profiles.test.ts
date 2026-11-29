@@ -137,7 +137,7 @@ describe("profiles helpers", () => {
 			assert.throws(() => applySubagentProfile(`invalid-machine-${index}`), /has invalid machine for 'worker'/u);
 			assert.equal(fs.readFileSync(settingsPath, "utf-8"), originalSettings);
 		}
-		const worker = discoverAgents(process.cwd(), "both").agents.find((agent) => agent.name === "worker");
+		const worker = discoverAgents(process.cwd(), "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "worker");
 		assert.equal(worker?.machine, "workmac");
 	});
 
@@ -154,7 +154,7 @@ describe("profiles helpers", () => {
 		applySubagentProfile("machine");
 		const settings = JSON.parse(fs.readFileSync(path.join(homeDir, ".pi", "agent", "settings.json"), "utf-8"));
 		assert.equal(settings.subagents.agentOverrides.worker.machine, "local-runner");
-		const worker = discoverAgents(process.cwd(), "both").agents.find((agent) => agent.name === "worker");
+		const worker = discoverAgents(process.cwd(), "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "worker");
 		assert.equal(worker?.machine, "local-runner");
 	});
 
@@ -176,7 +176,7 @@ describe("profiles helpers", () => {
 		applySubagentProfile("clear-machine");
 		const settings = JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
 		assert.equal(settings.subagents.agentOverrides.worker.machine, false);
-		const worker = discoverAgents(process.cwd(), "both").agents.find((agent) => agent.name === "worker");
+		const worker = discoverAgents(process.cwd(), "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "worker");
 		assert.equal(worker?.machine, undefined);
 	});
 
@@ -199,7 +199,7 @@ describe("profiles helpers", () => {
 		fs.writeFileSync(path.join(agentDir, "worker.md"), `---\nname: worker\ndescription: Profile-managed worker\n---\n\nDo work.\n`);
 
 		applySubagentProfile("azure-fallback");
-		const agents = discoverAgents(process.cwd(), "both").agents;
+		const agents = discoverAgents(process.cwd(), "both", undefined, { projectTrusted: true }).agents;
 		const worker = agents.find((agent) => agent.name === "worker");
 		assert.equal(worker?.source, "user");
 		assert.equal(worker?.model, "bluebox-azure-openai/gpt-5_6-luna");

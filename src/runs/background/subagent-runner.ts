@@ -203,7 +203,7 @@ export interface SubagentRunConfig {
 	childSessionFactoryModule?: string;
 	/** The launching executor's own child runtime when it was itself an in-process child. */
 	inheritedChildRuntime?: InheritedChildRuntime;
-	/** The launching session's project trust; undefined keeps Pi's default for hosts without trust. */
+	/** The launching session's project trust; only `true` reads Project-root resources. */
 	projectTrusted?: boolean;
 	worktreeSetupHook?: string;
 	worktreeSetupHookTimeoutMs?: number;

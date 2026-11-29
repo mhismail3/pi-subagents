@@ -696,12 +696,12 @@ function trustedSessionRoots(parentSessionFile: string | null, deps: ExecutorDep
 
 /** Agent and settings discovery follows the launching session's trust, like the child itself. */
 function withSessionProjectTrust(deps: ExecutorDeps, ctx: ExtensionContext): ExecutorDeps {
-	if (sessionProjectTrust(ctx) !== false) return deps;
+	if (sessionProjectTrust(ctx) === true) return deps;
 	return { ...deps, discoverAgents: (cwd, scope, preferredModelProvider) => deps.discoverAgents(cwd, scope, preferredModelProvider, { projectTrusted: false }) };
 }
 
 function projectScopeTrustError(params: SubagentParamsLike, ctx: ExtensionContext): AgentToolResult<Details> | undefined {
-	if (sessionProjectTrust(ctx) !== false || resolveExecutionAgentScope(params.agentScope) !== "project") return undefined;
+	if (sessionProjectTrust(ctx) === true || resolveExecutionAgentScope(params.agentScope) !== "project") return undefined;
 	const action = typeof params.action === "string" ? params.action.trim() : undefined;
 	// These actions resolve agents in the requested scope; management actions are left to their own handlers.
 	if (action !== undefined && action !== "resume" && action !== "validate" && action !== "append-step") return undefined;
@@ -1493,6 +1493,8 @@ function appendStepToAsyncChain(input: {
 		interactive: input.ctx.hasUI,
 		permissions: input.deps.config.permissions,
 		childRuntime: input.deps.childRuntime,
+
+		projectTrusted: sessionProjectTrusted(input.ctx),
 	});
 	// Appended steps run inside the already-running runner, so they must use its launcher (or none).
 	// Checked before building, which can write progress files. A mix is refused by the builder.

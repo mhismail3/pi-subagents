@@ -664,9 +664,10 @@ When the task asks for a structured result, keep field names exactly as requeste
 \`\`\`
 `, "utf-8");
 
-		const discovered = discoverAgents(tempDir).agents.find((agent) => agent.name === agentName);
+		const discovered = discoverAgents(tempDir, undefined, undefined, { projectTrusted: true }).agents.find((agent) => agent.name === agentName);
 		assert.ok(discovered, "expected temporary agent definition to be discovered");
-		const launchInput = { projectTrusted: true,
+		const launchInput = {
+			projectTrusted: true,
 			agent: agentName,
 			cwd: tempDir,
 			task,
@@ -692,6 +693,7 @@ When the task asks for a structured result, keep field names exactly as requeste
 		const structured = createStructuredOutputRuntime(outputSchema, tempDir);
 		mockPi.onCall({ structuredOutput: { ok: true, note: "captured" } });
 		const foreground = await runSync(tempDir, [discovered], agentName, task, {
+			projectTrusted: true,
 			runId: "digest-probe-foreground",
 			acceptance: false,
 			structuredOutput: structured,
@@ -731,10 +733,11 @@ defaultContext: fresh
 
 Answer only from the supplied synthetic text.
 `, "utf-8");
-			const discovered = discoverAgents(tempDir).agents.find((agent) => agent.name === agentName);
+			const discovered = discoverAgents(tempDir, undefined, undefined, { projectTrusted: true }).agents.find((agent) => agent.name === agentName);
 			assert.ok(discovered, "expected temporary agent definition to be discovered");
 
-			const preflight = await resolveSubagentLaunchContract({ projectTrusted: true,
+			const preflight = await resolveSubagentLaunchContract({
+				projectTrusted: true,
 				agent: agentName,
 				cwd: tempDir,
 				task,
@@ -789,7 +792,7 @@ Answer only from the supplied synthetic text.
 		const agentPath = path.join(tempDir, ".pi", "agents", `${agentName}.md`);
 		fs.mkdirSync(path.dirname(agentPath), { recursive: true });
 		fs.writeFileSync(agentPath, `---\nname: ${agentName}\ndescription: Bridge override probe\ntools:\n  - read\n---\nAnswer from the task only.\n`, "utf-8");
-		const discovered = discoverAgents(tempDir).agents.find((agent) => agent.name === agentName);
+		const discovered = discoverAgents(tempDir, undefined, undefined, { projectTrusted: true }).agents.find((agent) => agent.name === agentName);
 		assert.ok(discovered, "expected temporary agent definition to be discovered");
 		const intercomBridge = { mode: "off" as const };
 
@@ -829,7 +832,7 @@ Answer only from the supplied synthetic text.
 		const agentPath = path.join(tempDir, ".pi", "agents", `${agentName}.md`);
 		fs.mkdirSync(path.dirname(agentPath), { recursive: true });
 		fs.writeFileSync(agentPath, `---\nname: ${agentName}\ndescription: Bridge template probe\n---\nAnswer from the task only.\n`, "utf-8");
-		const discovered = discoverAgents(tempDir).agents.find((agent) => agent.name === agentName);
+		const discovered = discoverAgents(tempDir, undefined, undefined, { projectTrusted: true }).agents.find((agent) => agent.name === agentName);
 		assert.ok(discovered, "expected temporary agent definition to be discovered");
 		const instructionFile = path.join(tempDir, "custom-bridge.md");
 		fs.writeFileSync(instructionFile, "Custom bridge for {orchestratorTarget}\nUse ask then send.\n", "utf-8");

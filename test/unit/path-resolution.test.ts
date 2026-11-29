@@ -80,7 +80,7 @@ describe("Path resolution for .agents and ~/.agents", () => {
 			"---\nname: test-agent-1\ndescription: Test agent\n---\nAgent content"
 		);
 
-		const result = discoverAgents(cwdDir, "project");
+		const result = discoverAgents(cwdDir, "project", undefined, { projectTrusted: true });
 		const legacyAgent = result.agents.find((a) => a.name === "test-agent-legacy");
 		const agent = result.agents.find((a) => a.name === "test-agent-1");
 		assert.ok(legacyAgent);
@@ -95,7 +95,7 @@ describe("Path resolution for .agents and ~/.agents", () => {
 			"---\nname: test-agent-2\ndescription: Test agent\n---\nAgent content"
 		);
 
-		const result = discoverAgents(cwdDir, "user");
+		const result = discoverAgents(cwdDir, "user", undefined, { projectTrusted: true });
 		const agent = result.agents.find((a) => a.name === "test-agent-2");
 		assert.ok(agent);
 		assert.strictEqual(agent?.filePath, path.join(userAgentsDir, "test-agent-2.md"));

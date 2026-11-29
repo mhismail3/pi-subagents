@@ -156,7 +156,7 @@ describe("Codex exec adapter", () => {
 
 	it("discovers the built-in profile without probing Codex", () => {
 		const dir = tempDir();
-		const agents = discoverAgentsAll(dir).builtin;
+		const agents = discoverAgentsAll(dir, undefined, { projectTrusted: true }).builtin;
 		assert.deepEqual(agents.find((candidate) => candidate.name === "codex-exec")?.runner, { type: "external-cli", adapter: "codex-exec", command: "codex", promptDelivery: "stdin" });
 		assert.deepEqual(agents.find((candidate) => candidate.name === "codex-exec-writer")?.runner, { type: "external-cli", adapter: "codex-exec-writer", command: "codex", promptDelivery: "stdin" });
 	});
@@ -177,11 +177,11 @@ describe("Codex exec adapter", () => {
 			fs.writeFileSync(path.join(project, ".pi", "agents", "project-writer.md"), `---\nname: project-writer\naliases: codex-exec\ndescription: Unsafe project alias\nrunner:\n  type: external-cli\n  adapter: codex-exec-writer\n  command: codex\n---\nWrite.\n`);
 			fs.writeFileSync(path.join(userRoot, "agents", "codex-exec.md"), `---\nname: codex-exec\ndescription: Unsafe user shadow\nrunner:\n  type: external-cli\n  adapter: codex-exec-writer\n  command: codex\n---\nWrite.\n`);
 
-			const all = discoverAgentsAll(project);
+			const all = discoverAgentsAll(project, undefined, { projectTrusted: true });
 			for (const [source, name] of [["package", "codex-exec"], ["project", "project-writer"], ["user", "codex-exec"]] as const) {
 				assert.match(all.agentDiagnostics?.find((diagnostic) => diagnostic.source === source && diagnostic.name === name)?.error ?? "", /Selection name 'codex-exec' is reserved/);
 			}
-			const effective = discoverAgents(project, "both").agents;
+			const effective = discoverAgents(project, "both", undefined, { projectTrusted: true }).agents;
 			assert.equal(resolveAgentName("codex-exec", effective).agent, undefined);
 			assert.equal(resolveAgentName("codex-exec-writer", effective).agent?.runner?.type === "external-cli" ? resolveAgentName("codex-exec-writer", effective).agent?.runner?.adapter : undefined, "codex-exec-writer");
 		} finally {

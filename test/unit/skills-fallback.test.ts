@@ -403,14 +403,14 @@ describe("skills filesystem fallback", () => {
 			]);
 			await resolveGlobalNpmRoot();
 			discoverAvailableSkills(process.cwd(), true);
-			discoverAgents(process.cwd(), "both");
+			discoverAgents(process.cwd(), "both", undefined, { projectTrusted: true });
 			if (fs.existsSync(process.env.PI_DISCOVERY_MARKER)) {
 				throw new Error("npm was invoked while PI_OFFLINE was enabled");
 			}
 			delete process.env.PI_OFFLINE;
 			clearSkillCache();
 			discoverAvailableSkills(process.cwd(), true);
-			discoverAgents(process.cwd(), "both");
+			discoverAgents(process.cwd(), "both", undefined, { projectTrusted: true });
 			if (fs.existsSync(process.env.PI_DISCOVERY_MARKER)) {
 				throw new Error("synchronous discovery invoked npm");
 			}
@@ -446,7 +446,7 @@ describe("skills filesystem fallback", () => {
 				import("./src/agents/agents.ts"),
 			]);
 			discoverAvailableSkills(process.cwd(), true);
-			discoverAgents(process.cwd(), "both");
+			discoverAgents(process.cwd(), "both", undefined, { projectTrusted: true });
 		`;
 		const result = spawnSync(process.execPath, [
 			"--experimental-strip-types",

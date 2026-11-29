@@ -61,7 +61,7 @@ describe("builtin agent overrides", () => {
 	});
 
 	it("bundled builtin agents inherit the default model", () => {
-		const builtins = discoverAgentsAll(tempProject).builtin;
+		const builtins = discoverAgentsAll(tempProject, undefined, { projectTrusted: true }).builtin;
 		assert.ok(builtins.length > 0);
 		assert.deepEqual(
 			builtins
@@ -82,7 +82,7 @@ describe("builtin agent overrides", () => {
 			},
 		});
 
-		const builtins = discoverAgentsAll(tempProject).builtin;
+		const builtins = discoverAgentsAll(tempProject, undefined, { projectTrusted: true }).builtin;
 		const scout = builtins.find((agent) => agent.name === "scout");
 		assert.equal(scout?.model, "deepseek-v4-flash");
 		assert.equal(scout?.modelSource?.type, "subagents.defaultModel");
@@ -104,7 +104,7 @@ describe("builtin agent overrides", () => {
 			subagents: { agentOverrides: { "codex-exec": { machine: "gpu-box" }, "cursor-agent": { machine: false } } },
 		});
 
-		const builtins = discoverAgentsAll(tempProject).builtin;
+		const builtins = discoverAgentsAll(tempProject, undefined, { projectTrusted: true }).builtin;
 		assert.equal(builtins.find((agent) => agent.name === "claude-code")?.machine, "workmac");
 		assert.equal(builtins.find((agent) => agent.name === "codex-exec")?.machine, "gpu-box");
 		assert.equal(builtins.find((agent) => agent.name === "cursor-agent")?.machine, undefined);
@@ -118,7 +118,7 @@ describe("builtin agent overrides", () => {
 
 	it("rejects malformed machine overrides", () => {
 		writeJson(path.join(tempHome, ".pi", "agent", "settings.json"), { subagents: { agentOverrides: { "claude-code": { machine: 7 } } } });
-		assert.throws(() => discoverAgentsAll(tempProject), /field 'machine' must be a non-empty string or false/u);
+		assert.throws(() => discoverAgentsAll(tempProject, undefined, { projectTrusted: true }), /field 'machine' must be a non-empty string or false/u);
 	});
 
 	it("rejects launcher in builtin overrides instead of ignoring it", () => {
@@ -146,31 +146,31 @@ describe("builtin agent overrides", () => {
 		writeJson(path.join(tempHome, ".pi", "agent", "settings.json"), {
 			subagents: { agentOverrides: { coordinator: { allowedAgents: false } } },
 		});
-		assert.equal(discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "coordinator")?.allowedAgents, undefined);
+		assert.equal(discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "coordinator")?.allowedAgents, undefined);
 
 		writeJson(path.join(tempProject, ".pi", "settings.json"), {
 			subagents: { agentOverrides: { coordinator: { allowedAgents: [] } } },
 		});
-		assert.deepEqual(discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "coordinator")?.allowedAgents, []);
+		assert.deepEqual(discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "coordinator")?.allowedAgents, []);
 
 		writeJson(path.join(tempProject, ".pi", "settings.json"), {
 			subagents: { agentOverrides: { coordinator: { allowedAgents: ["worker", "reviewer"] } } },
 		});
-		assert.deepEqual(discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "coordinator")?.allowedAgents, ["reviewer", "worker"]);
+		assert.deepEqual(discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "coordinator")?.allowedAgents, ["reviewer", "worker"]);
 	});
 
 	it("rejects removed fallbackModels in user agent overrides", () => {
 		writeJson(path.join(tempHome, ".pi", "agent", "settings.json"), {
 			subagents: { agentOverrides: { worker: { fallbackModels: ["model/backup"] } } },
 		});
-		assert.throws(() => discoverAgentsAll(tempProject), /removed field 'fallbackModels'; configure one model instead/u);
+		assert.throws(() => discoverAgentsAll(tempProject, undefined, { projectTrusted: true }), /removed field 'fallbackModels'; configure one model instead/u);
 	});
 
 	it("rejects removed fallbackModels in project agent overrides", () => {
 		writeJson(path.join(tempProject, ".pi", "settings.json"), {
 			subagents: { agentOverrides: { worker: { fallbackModels: ["model/backup"] } } },
 		});
-		assert.throws(() => discoverAgentsAll(tempProject), /removed field 'fallbackModels'; configure one model instead/u);
+		assert.throws(() => discoverAgentsAll(tempProject, undefined, { projectTrusted: true }), /removed field 'fallbackModels'; configure one model instead/u);
 	});
 
 	it("lets a builtin agent inherit Pi's normal tools from an override", () => {
@@ -182,7 +182,7 @@ describe("builtin agent overrides", () => {
 			},
 		});
 
-		const researcher = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "researcher");
+		const researcher = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "researcher");
 		assert.equal(researcher?.tools, undefined);
 		assert.equal(researcher?.mcpDirectTools, undefined);
 	});
@@ -196,7 +196,7 @@ describe("builtin agent overrides", () => {
 			},
 		});
 
-		const builtins = discoverAgentsAll(tempProject).builtin;
+		const builtins = discoverAgentsAll(tempProject, undefined, { projectTrusted: true }).builtin;
 		assert.equal(builtins.find((agent) => agent.name === "researcher")?.tools, undefined);
 		assert.deepEqual(builtins.find((agent) => agent.name === "reviewer")?.tools, ["read", "grep", "find", "ls", "watchdog_diff", "contact_supervisor"]);
 		assert.deepEqual(builtins.find((agent) => agent.name === "worker")?.tools, ["read", "grep", "find", "ls", "bash", "edit", "write", "contact_supervisor"]);
@@ -212,7 +212,7 @@ describe("builtin agent overrides", () => {
 			},
 		});
 
-		const researcher = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "researcher");
+		const researcher = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "researcher");
 		assert.deepEqual(researcher?.tools, []);
 		assert.equal(researcher?.mcpDirectTools, undefined);
 	});
@@ -226,7 +226,7 @@ describe("builtin agent overrides", () => {
 			},
 		});
 
-		const researcher = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "researcher");
+		const researcher = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "researcher");
 		assert.deepEqual(researcher?.excludeTools, ["write", "unknown_tool"]);
 	});
 
@@ -241,7 +241,7 @@ describe("builtin agent overrides", () => {
 		});
 
 		assert.throws(
-			() => discoverAgents(tempProject, "both"),
+			() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }),
 			(error: unknown) => error instanceof Error
 				&& error.message.includes(settingsPath)
 				&& error.message.includes("researcher")
@@ -259,7 +259,7 @@ describe("builtin agent overrides", () => {
 			},
 		});
 
-		const worker = discoverAgentsAll(tempProject).builtin.find((agent) => agent.name === "worker");
+		const worker = discoverAgentsAll(tempProject, undefined, { projectTrusted: true }).builtin.find((agent) => agent.name === "worker");
 		assert.equal(worker?.model, "deepseek-v4-flash");
 		assert.equal(worker?.modelSource, undefined);
 	});
@@ -273,7 +273,7 @@ describe("builtin agent overrides", () => {
 			subagents: { defaultModel: "deepseek-v4-pro" },
 		});
 
-		const worker = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "worker");
+		const worker = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "worker");
 		assert.ok(worker);
 		assert.equal(worker.model, "deepseek-v4-pro");
 	});
@@ -294,7 +294,7 @@ describe("builtin agent overrides", () => {
 			subagents: { defaultProvider: "gpu-project" },
 		});
 
-		const builtins = discoverAgentsAll(tempProject).builtin;
+		const builtins = discoverAgentsAll(tempProject, undefined, { projectTrusted: true }).builtin;
 		const scout = builtins.find((agent) => agent.name === "scout");
 		assert.equal(scout?.model, "llama-3");
 		assert.equal(scout?.modelProvider, "gpu-project");
@@ -309,7 +309,7 @@ describe("builtin agent overrides", () => {
 		});
 		writeProjectAgent(tempProject, "worker", `---\nname: worker\ndescription: Project worker\nmodel: llama-3\n---\n\nWork.\n`);
 
-		const worker = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "worker");
+		const worker = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "worker");
 		assert.equal(worker?.model, "llama-3");
 		assert.equal(worker?.modelProvider, "gpu-a");
 	});
@@ -327,7 +327,7 @@ describe("builtin agent overrides", () => {
 		writeProjectAgent(tempProject, "project-default", `---\nname: project-default\ndescription: Project agent\n---\n\nUse the default.\n`);
 		writeProjectAgent(tempProject, "explicit-off", `---\nname: explicit-off\ndescription: Explicitly disabled\nthinking: false\n---\n\nStay off.\n`);
 
-		const discovered = discoverAgentsAll(tempProject);
+		const discovered = discoverAgentsAll(tempProject, undefined, { projectTrusted: true });
 		assert.equal(discovered.builtin.find((agent) => agent.name === "delegate")?.thinking, "xhigh");
 		assert.equal(discovered.builtin.find((agent) => agent.name === "reviewer")?.thinking, "high");
 		assert.equal(discovered.user.find((agent) => agent.name === "user-default")?.thinking, "low");
@@ -344,7 +344,7 @@ describe("builtin agent overrides", () => {
 			subagents: { defaultThinking: "high" },
 		});
 
-		const delegate = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "delegate");
+		const delegate = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "delegate");
 		assert.ok(delegate);
 		assert.equal(delegate.thinking, "high");
 	});
@@ -356,7 +356,7 @@ describe("builtin agent overrides", () => {
 		writeProjectAgent(tempProject, "custom-default", `---\nname: custom-default\ndescription: Custom default\n---\n\nUse the default.\n`);
 		writeProjectAgent(tempProject, "custom-explicit", `---\nname: custom-explicit\ndescription: Custom explicit\nthinking: high\n---\n\nUse the explicit level.\n`);
 
-		const discovered = discoverAgentsAll(tempProject);
+		const discovered = discoverAgentsAll(tempProject, undefined, { projectTrusted: true });
 		assert.equal(discovered.builtin.find((agent) => agent.name === "reviewer")?.thinking, undefined);
 		assert.equal(discovered.project.find((agent) => agent.name === "custom-default")?.thinking, "low");
 		assert.equal(discovered.project.find((agent) => agent.name === "custom-explicit")?.thinking, "high");
@@ -367,7 +367,7 @@ describe("builtin agent overrides", () => {
 		for (const defaultThinking of ["", 42]) {
 			writeJson(settingsPath, { subagents: { defaultThinking } });
 			assert.throws(
-				() => discoverAgents(tempProject, "both"),
+				() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }),
 				(error: unknown) => error instanceof Error
 					&& error.message.includes(settingsPath)
 					&& error.message.includes("defaultThinking"),
@@ -380,7 +380,7 @@ describe("builtin agent overrides", () => {
 		for (const defaultProvider of ["", 42]) {
 			writeJson(settingsPath, { subagents: { defaultProvider } });
 			assert.throws(
-				() => discoverAgents(tempProject, "both"),
+				() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }),
 				(error: unknown) => error instanceof Error
 					&& error.message.includes(settingsPath)
 					&& error.message.includes("defaultProvider"),
@@ -388,7 +388,7 @@ describe("builtin agent overrides", () => {
 		}
 		writeJson(settingsPath, { subagents: { agentOverrides: { worker: { defaultProvider: "" } } } });
 		assert.throws(
-			() => discoverAgents(tempProject, "both"),
+			() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }),
 			(error: unknown) => error instanceof Error
 				&& error.message.includes(settingsPath)
 				&& error.message.includes("worker")
@@ -409,7 +409,7 @@ describe("builtin agent overrides", () => {
 		writeProjectAgent(tempProject, "auditor", `---\nname: auditor\ndescription: Audit code\nmodel: google/gemini-3-pro\n---\n\nAudit the code.\n`);
 		writeProjectAgent(tempProject, "scout-copy", `---\nname: scout-copy\ndescription: Scout code\n---\n\nScout the code.\n`);
 
-		const agents = discoverAgents(tempProject, "both").agents;
+		const agents = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents;
 		assert.equal(agents.find((agent) => agent.name === "implementer")?.model, "deepseek-v4-pro");
 		assert.equal(agents.find((agent) => agent.name === "auditor")?.model, "google/gemini-3-pro");
 		assert.equal(agents.find((agent) => agent.name === "scout-copy")?.model, "deepseek-v4-flash");
@@ -426,7 +426,7 @@ describe("builtin agent overrides", () => {
 		});
 		writeProjectAgent(tempProject, "implementer", `---\nname: implementer\ndescription: Original implementer\n---\n\nImplement it.\n`);
 
-		const agents = discoverAgents(tempProject, "both").agents;
+		const agents = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents;
 		assert.equal(agents.find((agent) => agent.name === "reviewer")?.description, "Priced reviewer");
 		assert.equal(agents.find((agent) => agent.name === "implementer")?.description, "Priced implementer");
 	});
@@ -439,7 +439,7 @@ describe("builtin agent overrides", () => {
 			subagents: { agentOverrides: { oracle: { advertise: false } } },
 		});
 
-		const agents = discoverAgents(tempProject, "both").agents;
+		const agents = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents;
 		assert.equal(agents.find((agent) => agent.name === "oracle")?.advertise, false);
 		assert.equal(agents.find((agent) => agent.name === "reviewer")?.advertise, true);
 	});
@@ -448,7 +448,7 @@ describe("builtin agent overrides", () => {
 		writeJson(path.join(tempHome, ".pi", "agent", "settings.json"), {
 			subagents: { agentOverrides: { reviewer: { advertise: "yes" } } },
 		});
-		assert.throws(() => discoverAgentsAll(tempProject), /invalid 'advertise'; expected a boolean/u);
+		assert.throws(() => discoverAgentsAll(tempProject, undefined, { projectTrusted: true }), /invalid 'advertise'; expected a boolean/u);
 	});
 
 	it("applies user settings overrides to builtin agents", () => {
@@ -471,7 +471,7 @@ describe("builtin agent overrides", () => {
 			},
 		});
 
-		const reviewer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "reviewer");
+		const reviewer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "reviewer");
 		assert.ok(reviewer);
 		assert.equal(reviewer.source, "builtin");
 		assert.equal(reviewer.model, "openai/gpt-5.4");
@@ -495,7 +495,7 @@ describe("builtin agent overrides", () => {
 			},
 		});
 
-		const builtins = discoverAgentsAll(tempProject).builtin;
+		const builtins = discoverAgentsAll(tempProject, undefined, { projectTrusted: true }).builtin;
 		assert.ok(builtins.some((agent) => agent.name === "reviewer"));
 		assert.deepEqual(
 			builtins
@@ -521,7 +521,7 @@ describe("builtin agent overrides", () => {
 			},
 		});
 
-		const agents = discoverAgents(tempProject, "both").agents;
+		const agents = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents;
 		const reviewer = agents.find((agent) => agent.name === "reviewer");
 		const worker = agents.find((agent) => agent.name === "worker");
 		assert.ok(reviewer);
@@ -547,7 +547,7 @@ describe("builtin agent overrides", () => {
 			},
 		});
 
-		const reviewer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "reviewer");
+		const reviewer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "reviewer");
 		assert.ok(reviewer);
 		assert.equal(reviewer.thinking, undefined);
 	});
@@ -561,7 +561,7 @@ describe("builtin agent overrides", () => {
 		});
 
 		assert.throws(
-			() => discoverAgents(tempProject, "both"),
+			() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }),
 			(error: unknown) => error instanceof Error
 				&& error.message.includes(settingsPath)
 				&& error.message.includes("defaultModel"),
@@ -577,7 +577,7 @@ describe("builtin agent overrides", () => {
 		});
 
 		assert.throws(
-			() => discoverAgents(tempProject, "both"),
+			() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }),
 			(error: unknown) => error instanceof Error
 				&& error.message.includes(settingsPath)
 				&& error.message.includes("disableThinking"),
@@ -593,7 +593,7 @@ describe("builtin agent overrides", () => {
 			subagents: { agentOverrides: { reviewer: { model: "openai-codex/gpt-5.4-mini", thinking: "high" } } },
 		});
 
-		const reviewer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "reviewer");
+		const reviewer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "reviewer");
 		assert.ok(reviewer);
 		assert.equal(reviewer.model, "openai-codex/gpt-5.4-mini");
 		assert.equal(reviewer.thinking, "high");
@@ -638,9 +638,9 @@ describe("builtin agent overrides", () => {
 			},
 		});
 
-		const defaultWorker = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "worker");
-		const copilotWorker = discoverAgents(tempProject, "both", "github-copilot").agents.find((agent) => agent.name === "worker");
-		const openrouterWorker = discoverAgents(tempProject, "both", "openrouter").agents.find((agent) => agent.name === "worker");
+		const defaultWorker = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "worker");
+		const copilotWorker = discoverAgents(tempProject, "both", "github-copilot", { projectTrusted: true }).agents.find((agent) => agent.name === "worker");
+		const openrouterWorker = discoverAgents(tempProject, "both", "openrouter", { projectTrusted: true }).agents.find((agent) => agent.name === "worker");
 		assert.equal(defaultWorker?.model, "openai/gpt-5-mini");
 		assert.equal(defaultWorker?.thinking, "low");
 		assert.equal(copilotWorker?.model, "github-copilot/gpt-5-mini");
@@ -664,7 +664,7 @@ describe("builtin agent overrides", () => {
 			},
 		});
 
-		const worker = discoverAgents(tempProject, "both", "openrouter").agents.find((agent) => agent.name === "worker");
+		const worker = discoverAgents(tempProject, "both", "openrouter", { projectTrusted: true }).agents.find((agent) => agent.name === "worker");
 		assert.equal(worker?.model, "openrouter/project-model");
 		assert.equal(worker?.thinking, "high");
 		assert.equal(worker?.override?.scope, "project");
@@ -686,7 +686,7 @@ describe("builtin agent overrides", () => {
 			fs.writeFileSync(path.join(tempHome, ".pi", "agent", "agents", `${name}.md`), `---\nname: ${name}\ndescription: ${name}\n---\n`, "utf-8");
 		}
 
-		const agents = discoverAgents(tempProject, "both", "openrouter").agents;
+		const agents = discoverAgents(tempProject, "both", "openrouter", { projectTrusted: true }).agents;
 		assert.equal(agents.find((agent) => agent.name === "model")?.model, "openrouter/special-model");
 		assert.equal(agents.find((agent) => agent.name === "tools")?.thinking, "high");
 	});
@@ -719,7 +719,7 @@ describe("builtin agent overrides", () => {
 		});
 		writeUserAgent(tempHome, "persona-reviewer", `---\nname: persona-reviewer\ndescription: Shared review persona\n---\n\nReview the diff.\n`);
 
-		const reviewer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "persona-reviewer");
+		const reviewer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "persona-reviewer");
 		assert.ok(reviewer);
 		assert.equal(reviewer.model, "anthropic/claude-opus-4-8");
 		assert.equal(reviewer.thinking, "high");
@@ -753,7 +753,7 @@ describe("builtin agent overrides", () => {
 		// true (agents.ts: `.filter((agent) => agent.disabled !== true)`), so
 		// presence/absence in the returned list is the observable signal here,
 		// not a `.disabled` property on the result.
-		const agents = discoverAgents(tempProject, "both").agents;
+		const agents = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents;
 		const flipA = agents.find((agent) => agent.name === "disable-flip-a");
 		const flipB = agents.find((agent) => agent.name === "disable-flip-b");
 		assert.ok(flipA, "project override (disabled: false) must win over user override (disabled: true), so the agent stays enabled and listed");
@@ -782,7 +782,7 @@ describe("builtin agent overrides", () => {
 		});
 		writeProjectAgent(tempProject, "implementer", `---\nname: implementer\ndescription: TDD implementer\n---\n\nDrive the failing test first.\n`);
 
-		const agents = discoverAgents(tempProject, "both").agents;
+		const agents = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents;
 		assert.equal(agents.find((agent) => agent.name === "reviewer")?.acceptanceRole, "writer");
 		assert.equal(agents.find((agent) => agent.name === "scout")?.acceptanceRole, undefined);
 		assert.equal(agents.find((agent) => agent.name === "implementer")?.acceptanceRole, undefined);
@@ -798,7 +798,7 @@ describe("builtin agent overrides", () => {
 			subagents: { agentOverrides: { reviewer: { model: "openai-codex/gpt-5.4-mini" } } },
 		});
 
-		const reviewer = discoverAgents(tempProject, "user").agents.find((agent) => agent.name === "reviewer");
+		const reviewer = discoverAgents(tempProject, "user", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "reviewer");
 		assert.ok(reviewer);
 		assert.equal(reviewer.model, "openai/gpt-5.4");
 		assert.equal(reviewer.override?.scope, "user");
@@ -810,7 +810,7 @@ describe("builtin agent overrides", () => {
 			subagents: { agentOverrides: { reviewer: { model: "openai/gpt-5.4" } } },
 		});
 
-		const reviewer = discoverAgents(tempProject, "project").agents.find((agent) => agent.name === "reviewer");
+		const reviewer = discoverAgents(tempProject, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "reviewer");
 		assert.ok(reviewer);
 		assert.notEqual(reviewer.model, "openai/gpt-5.4");
 		assert.equal(reviewer.override, undefined);
@@ -824,7 +824,7 @@ describe("builtin agent overrides", () => {
 			subagents: { agentOverrides: { reviewer: { model: "openai-codex/gpt-5.4-mini" } } },
 		});
 
-		const reviewer = discoverAgents(tempProject, "project").agents.find((agent) => agent.name === "reviewer");
+		const reviewer = discoverAgents(tempProject, "project", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "reviewer");
 		assert.ok(reviewer);
 		assert.equal(reviewer.model, "openai-codex/gpt-5.4-mini");
 		assert.equal(reviewer.override?.scope, "project");
@@ -837,7 +837,7 @@ describe("builtin agent overrides", () => {
 		});
 		writeProjectAgent(tempProject, "reviewer", `---\nname: reviewer\ndescription: Project reviewer\nmodel: google/gemini-3-pro\n---\n\nUse the project reviewer.\n`);
 
-		const reviewer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "reviewer");
+		const reviewer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "reviewer");
 		assert.ok(reviewer);
 		assert.equal(reviewer.source, "project");
 		assert.equal(reviewer.model, "openai/gpt-5.4");
@@ -870,7 +870,7 @@ describe("builtin agent overrides", () => {
 		});
 		writeProjectAgent(tempProject, "implementer", `---\nname: implementer\ndescription: TDD implementer\n---\n\nDrive the failing test first.\n`);
 
-		const implementer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "implementer");
+		const implementer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "implementer");
 		assert.ok(implementer);
 		assert.equal(implementer.source, "project");
 		assert.equal(implementer.output, "artifacts/implementer.md");
@@ -898,7 +898,7 @@ describe("builtin agent overrides", () => {
 		});
 		writeUserAgent(tempHome, "implementer", `---\nname: implementer\ndescription: TDD implementer\n---\n\nDrive the failing test first.\n`);
 
-		const implementer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "implementer");
+		const implementer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "implementer");
 		assert.ok(implementer);
 		assert.equal(implementer.source, "user");
 		assert.equal(implementer.model, "anthropic/claude-sonnet-4-6");
@@ -911,7 +911,7 @@ describe("builtin agent overrides", () => {
 		});
 		writeProjectAgent(tempProject, "implementer", `---\nname: implementer\ndescription: TDD implementer\n---\n\nDrive the failing test first.\n`);
 
-		const implementer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "implementer");
+		const implementer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "implementer");
 		assert.ok(implementer);
 		assert.equal(implementer.source, "project");
 		assert.equal(implementer.model, "anthropic/claude-sonnet-4-6");
@@ -928,7 +928,7 @@ describe("builtin agent overrides", () => {
 		});
 		writeProjectAgent(tempProject, "implementer", `---\nname: implementer\ndescription: TDD implementer\n---\n\nDrive the failing test first.\n`);
 
-		const implementer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "implementer");
+		const implementer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "implementer");
 		assert.ok(implementer);
 		assert.equal(implementer.model, "openai/gpt-5.4");
 		assert.equal(implementer.output, "project.md");
@@ -960,7 +960,7 @@ describe("builtin agent overrides", () => {
 		});
 		writeProjectAgent(tempProject, "implementer", `---\nname: implementer\ndescription: TDD implementer\noutput: artifacts/explicit.md\noutputMode: inline\ndefaultReads: explicit.md\nmodel: google/gemini-3-pro\nfast: false\nthinking: medium\ntools: read, mcp:local_tool\nskills: agent-skill\ninheritProjectContext: false\ndefaultContext: fresh\nacceptanceRole: read-only\n---\n\nDrive the failing test first.\n`);
 
-		const implementer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "implementer");
+		const implementer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "implementer");
 		assert.ok(implementer);
 		assert.equal(implementer.output, "artifacts/override.md");
 		assert.equal(implementer.outputMode, "file-only");
@@ -985,7 +985,7 @@ describe("builtin agent overrides", () => {
 		});
 		writeProjectAgent(tempProject, "implementer", `---\nname: implementer\ndescription: TDD implementer\noutput: explicit.md\ndefaultReads: explicit.md\n---\n\nDrive the failing test first.\n`);
 
-		const implementer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "implementer");
+		const implementer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "implementer");
 		assert.equal(implementer?.output, undefined);
 		assert.deepEqual(implementer?.defaultReads, undefined);
 	});
@@ -996,7 +996,7 @@ describe("builtin agent overrides", () => {
 		});
 		writeProjectAgent(tempProject, "implementer", `---\nname: implementer\ndescription: TDD implementer\n---\n\nDrive the failing test first.\n`);
 
-		const implementer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "implementer");
+		const implementer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "implementer");
 		assert.deepEqual(implementer?.defaultReads, []);
 	});
 
@@ -1006,7 +1006,7 @@ describe("builtin agent overrides", () => {
 		});
 		writeProjectAgent(tempProject, "implementer", `---\nname: implementer\ndescription: TDD implementer\n---\n\nDrive the failing test first.\n`);
 
-		const implementer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "implementer");
+		const implementer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "implementer");
 		assert.ok(implementer);
 		assert.equal(implementer.model, undefined);
 		assert.equal(implementer.override, undefined);
@@ -1018,7 +1018,7 @@ describe("builtin agent overrides", () => {
 		});
 		writeProjectAgent(tempProject, "implementer", `---\nname: implementer\ndescription: TDD implementer\n---\n\nDrive the failing test first.\n`);
 
-		const implementer = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "implementer");
+		const implementer = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "implementer");
 		assert.ok(implementer);
 		assert.notEqual(implementer.disabled, true);
 	});
@@ -1026,7 +1026,7 @@ describe("builtin agent overrides", () => {
 	it("does not create a settings file when removing a non-existent override", () => {
 		const settingsPath = path.join(tempHome, ".pi", "agent", "settings.json");
 		assert.equal(fs.existsSync(settingsPath), false);
-		removeBuiltinAgentOverride(tempProject, "reviewer", "user");
+		removeBuiltinAgentOverride(tempProject, "reviewer", "user", true);
 		assert.equal(fs.existsSync(settingsPath), false);
 	});
 
@@ -1034,7 +1034,7 @@ describe("builtin agent overrides", () => {
 		const settingsPath = path.join(tempHome, ".pi", "agent", "settings.json");
 		for (const machine of ["", " \t "]) {
 			writeJson(settingsPath, { subagents: { agentOverrides: { reviewer: { machine, model: "openai/gpt-5.4" } } } });
-			removeBuiltinAgentOverride(tempProject, "reviewer", "user", { preserveMachine: true });
+			removeBuiltinAgentOverride(tempProject, "reviewer", "user", true, { preserveMachine: true });
 			assert.equal((JSON.parse(fs.readFileSync(settingsPath, "utf-8")) as { subagents?: unknown }).subagents, undefined);
 		}
 	});
@@ -1045,7 +1045,7 @@ describe("builtin agent overrides", () => {
 		fs.writeFileSync(settingsPath, '{"subagents":', "utf-8");
 
 		assert.throws(
-			() => discoverAgents(tempProject, "both"),
+			() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }),
 			(error: unknown) => error instanceof Error
 				&& error.message.includes(settingsPath)
 				&& error.message.includes("Failed to parse settings file"),
@@ -1057,7 +1057,7 @@ describe("builtin agent overrides", () => {
 		fs.mkdirSync(settingsPath, { recursive: true });
 
 		assert.throws(
-			() => discoverAgents(tempProject, "both"),
+			() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }),
 			(error: unknown) => error instanceof Error
 				&& error.message.includes(settingsPath)
 				&& error.message.includes("Failed to read settings file"),
@@ -1077,7 +1077,7 @@ describe("builtin agent overrides", () => {
 		});
 
 		assert.throws(
-			() => discoverAgents(tempProject, "both"),
+			() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }),
 			(error: unknown) => error instanceof Error
 				&& error.message.includes(settingsPath)
 				&& error.message.includes("reviewer")
@@ -1098,7 +1098,7 @@ describe("builtin agent overrides", () => {
 		});
 
 		assert.throws(
-			() => discoverAgents(tempProject, "both"),
+			() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }),
 			(error: unknown) => error instanceof Error
 				&& error.message.includes(settingsPath)
 				&& error.message.includes("reviewer")
@@ -1113,7 +1113,7 @@ describe("builtin agent overrides", () => {
 				subagents: { agentOverrides: { reviewer: { description } } },
 			});
 			assert.throws(
-				() => discoverAgents(tempProject, "both"),
+				() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }),
 				(error: unknown) => error instanceof Error
 					&& error.message.includes(settingsPath)
 					&& error.message.includes("reviewer")
@@ -1134,7 +1134,7 @@ describe("builtin agent overrides", () => {
 			});
 
 			assert.throws(
-				() => discoverAgents(tempProject, "both"),
+				() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }),
 				(error: unknown) => error instanceof Error
 					&& error.message.includes(settingsPath)
 					&& error.message.includes("reviewer")
@@ -1161,7 +1161,7 @@ describe("builtin agent overrides", () => {
 			},
 		});
 
-		const agents = discoverAgents(tempProject, "both").agents;
+		const agents = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents;
 		assert.equal(agents.find((agent) => agent.name === "scout")?.output, "research-scout-results.md");
 		assert.deepEqual(agents.find((agent) => agent.name === "scout")?.defaultReads, ["AGENTS.md"]);
 		assert.equal(agents.find((agent) => agent.name === "reviewer")?.output, undefined);
@@ -1175,7 +1175,7 @@ describe("builtin agent overrides", () => {
 		for (const [field, value] of [["output", 42], ["output", ""], ["output", "  "], ["defaultReads", ["ok", 42]]] as const) {
 			writeJson(settingsPath, { subagents: { agentOverrides: { reviewer: { [field]: value } } } });
 			assert.throws(
-				() => discoverAgents(tempProject, "both"),
+				() => discoverAgents(tempProject, "both", undefined, { projectTrusted: true }),
 				(error: unknown) => error instanceof Error && error.message.includes(settingsPath) && error.message.includes("reviewer") && error.message.includes(field),
 			);
 		}
@@ -1238,14 +1238,14 @@ describe("builtin agent overrides", () => {
 		});
 		assert.ok(override);
 		fs.mkdirSync(path.join(tempProject, ".pi"), { recursive: true });
-		saveBuiltinAgentOverride(tempProject, "reviewer", "project", override);
+		saveBuiltinAgentOverride(tempProject, "reviewer", "project", true, override);
 		const savedOverride = JSON.parse(fs.readFileSync(path.join(tempProject, ".pi", "settings.json"), "utf-8"));
 		assert.equal(savedOverride.subagents.agentOverrides.reviewer.output, false);
 		assert.equal(savedOverride.subagents.agentOverrides.reviewer.defaultReads, false);
-		assert.equal(discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "reviewer")?.description, "Override description");
+		assert.equal(discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "reviewer")?.description, "Override description");
 
-		saveBuiltinAgentOverride(tempProject, "scout", "project", { output: "research.md", defaultReads: ["CONTEXT.md"] });
-		const scout = discoverAgents(tempProject, "both").agents.find((agent) => agent.name === "scout");
+		saveBuiltinAgentOverride(tempProject, "scout", "project", true, { output: "research.md", defaultReads: ["CONTEXT.md"] });
+		const scout = discoverAgents(tempProject, "both", undefined, { projectTrusted: true }).agents.find((agent) => agent.name === "scout");
 		assert.equal(scout?.output, "research.md");
 		assert.deepEqual(scout?.defaultReads, ["CONTEXT.md"]);
 

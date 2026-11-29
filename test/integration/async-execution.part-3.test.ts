@@ -926,7 +926,7 @@ export default function() {
 		const agentDir = path.join(tempDir, ".pi", "agents");
 		fs.mkdirSync(agentDir, { recursive: true });
 		fs.writeFileSync(path.join(agentDir, "typed.md"), `---\nname: typed\ndescription: Typed output\noutputSchema: {"type":"object","required":["ok"]}\n---\nReturn data.\n`);
-		const agents = discoverAgents(tempDir, "project").agents;
+		const agents = discoverAgents(tempDir, "project", undefined, { projectTrusted: true }).agents;
 		const executor = makeAsyncExecutor(agents);
 		const id = `async-schema-default-${Date.now().toString(36)}`;
 		mockPi.onCall({ output: "ordinary prose" });
@@ -941,7 +941,7 @@ export default function() {
 		const agentDir = path.join(tempDir, ".pi", "agents");
 		fs.mkdirSync(agentDir, { recursive: true });
 		fs.writeFileSync(path.join(agentDir, "typed.md"), `---\nname: typed\ndescription: Typed output\noutputSchema: {"type":"object","required":["ok"]}\n---\nReturn data.\n`);
-		const executor = makeAsyncExecutor(discoverAgents(tempDir, "project").agents);
+		const executor = makeAsyncExecutor(discoverAgents(tempDir, "project", undefined, { projectTrusted: true }).agents);
 		mockPi.onCall({ output: "ordinary prose" });
 		const inherited = await executor.execute("workflow-schema-default", {
 			async: false,
@@ -2027,7 +2027,7 @@ syncBuiltinESMExports();
 				steps: [{ agent: "typed", status: "running" }],
 			}, null, 2));
 			writeRunFanoutBudgetDescriptor(asyncDir, budget);
-			const executor = makeAsyncExecutor(discoverAgents(tempDir, "project").agents);
+			const executor = makeAsyncExecutor(discoverAgents(tempDir, "project", undefined, { projectTrusted: true }).agents);
 			const ctx = makeMinimalCtx(tempDir);
 
 			const admitted = await executor.execute(
@@ -2061,6 +2061,39 @@ syncBuiltinESMExports();
 		} finally {
 			fs.rmSync(asyncDir, { recursive: true, force: true });
 			fs.rmSync(budget.directory, { recursive: true, force: true });
+		}
+	});
+
+	it("append-step resolves project skills with the session's project trust", { skip: !createSubagentExecutor ? "executor not available" : undefined }, async () => {
+		const runId = `append-skill-trust-${Date.now().toString(36)}`;
+		const asyncDir = path.join(ASYNC_DIR, runId);
+		const budget = createRunFanoutBudget(runId, 8);
+		const skillDir = path.join(tempDir, ".pi", "skills", "append-project-skill");
+		try {
+			fs.mkdirSync(asyncDir, { recursive: true });
+			fs.mkdirSync(skillDir, { recursive: true });
+			fs.writeFileSync(path.join(skillDir, "SKILL.md"), "---\ndescription: Append project skill\n---\nUse it.\n");
+			fs.writeFileSync(path.join(asyncDir, "status.json"), JSON.stringify({
+				runId, sessionId: "session-123", mode: "chain", state: "running", startedAt: 100, lastUpdate: 200, cwd: tempDir, chainStepCount: 1,
+				steps: [{ agent: "worker", status: "running" }],
+			}, null, 2));
+			writeRunFanoutBudgetDescriptor(asyncDir, budget);
+			const executor = makeAsyncExecutor([makeAgent("worker", { skills: ["append-project-skill"] })]);
+			for (const projectTrusted of [true, false]) {
+				const appended = await executor.execute(
+					`append-skill-${projectTrusted}`,
+					{ action: "append-step", id: runId, step: { agent: "worker", task: "Review" } },
+					new AbortController().signal,
+					undefined,
+					{ ...makeMinimalCtx(tempDir), isProjectTrusted: () => projectTrusted },
+				) as AsyncExecutionResult;
+				assert.equal(appended.isError, undefined, appended.content[0]?.text ?? "append failed");
+			}
+			assert.deepEqual(readPendingChainAppendRequests(asyncDir).map((request) => request.steps[0]?.skills ?? []), [["append-project-skill"], []]);
+		} finally {
+			fs.rmSync(asyncDir, { recursive: true, force: true });
+			fs.rmSync(budget.directory, { recursive: true, force: true });
+			fs.rmSync(path.join(tempDir, ".pi", "skills"), { recursive: true, force: true });
 		}
 	});
 
