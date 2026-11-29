@@ -84,8 +84,6 @@ function warn(options: ToolDescriptionOptions | undefined, message: string): voi
 
 export interface ToolDescriptionOptions {
 	cwd?: string;
-	/** Only `true` reads the project's custom description; registration has no session, so it passes none. */
-	projectTrusted?: boolean;
 	agentDir?: string;
 	warn?: (message: string) => void;
 	/** Removes lines for disabled features from the default and full descriptions, including the ones custom templates insert with placeholders. */
@@ -105,13 +103,8 @@ export function resolveToolDescriptionMode(config: Pick<ExtensionConfig, "toolDe
 	return "full";
 }
 
-function customDescriptionPaths(options?: ToolDescriptionOptions): string[] {
-	const cwd = options?.cwd ?? process.cwd();
-	const agentDir = options?.agentDir ?? getAgentDir();
-	return [
-		...(options?.projectTrusted === true ? [path.join(getProjectConfigDir(cwd), CUSTOM_TOOL_DESCRIPTION_FILE)] : []),
-		path.join(agentDir, CUSTOM_TOOL_DESCRIPTION_FILE),
-	];
+function customDescriptionPath(options?: ToolDescriptionOptions): string {
+	return path.join(options?.agentDir ?? getAgentDir(), CUSTOM_TOOL_DESCRIPTION_FILE);
 }
 
 function renderCustomTemplate(template: string, on: FeatureText, options?: ToolDescriptionOptions): string {
@@ -137,7 +130,7 @@ function renderCustomTemplate(template: string, on: FeatureText, options?: ToolD
 }
 
 function loadCustomToolDescription(on: FeatureText, options?: ToolDescriptionOptions): string | undefined {
-	for (const filePath of customDescriptionPaths(options)) {
+	for (const filePath of [customDescriptionPath(options)]) {
 		let stat: fs.Stats;
 		try {
 			stat = fs.statSync(filePath);

@@ -181,7 +181,9 @@ describe("MCP direct-tool resolution config sources", () => {
 
 		assert.deepEqual(resolution.selections.map((selection) => selection.name), SELECTED_NAMES);
 		assert.deepEqual(resolution.unresolvedSelectors, []);
-		it("reads no project MCP config, package list or plugin path while the project is untrusted", () => {
+	});
+
+	it("reads no project MCP config, package list or plugin path while the project is untrusted", () => {
 		const projectConfigDir = getProjectConfigDir(projectDir);
 		const projectOnly = (name: string) => ({ ...CURRENT_DEFINITION, args: [name] });
 		writeServerConfig(path.join(projectConfigDir, "mcp-adapter.json"), projectOnly("adapter"));
@@ -197,8 +199,7 @@ describe("MCP direct-tool resolution config sources", () => {
 		fs.writeFileSync(path.join(agentDir, "mcp-adapter.json"), JSON.stringify({ settings: { agentPluginPaths: ["plugins/project-plugin"] }, mcpServers: {} }), "utf-8");
 		const cachePath = path.join(getAgentDir(), "mcp-cache.json");
 		const tools = SELECTED_NAMES.map((name) => ({ name }));
-		const servers = Object.fromEntries(["adapter", "vscode"].map((name) => ["codegraph", { configHash: computeMcpServerHash(projectOnly(name)), tools, cachedAt: Date.now() }]));
-		fs.writeFileSync(cachePath, JSON.stringify({ version: 1, servers }), "utf-8");
+		fs.writeFileSync(cachePath, JSON.stringify({ version: 1, servers: { codegraph: { configHash: computeMcpServerHash(projectOnly("adapter")), tools, cachedAt: Date.now() } } }), "utf-8");
 		try {
 			const { result, touched } = recordFsAccessUnder(projectDir, () => resolveMcpDirectToolResolution(SELECTORS, projectDir, false));
 			assert.deepEqual(result.selections, []);
@@ -211,5 +212,4 @@ describe("MCP direct-tool resolution config sources", () => {
 			fs.rmSync(path.join(agentDir, "mcp-adapter.json"), { force: true });
 		}
 	});
-});
 });

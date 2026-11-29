@@ -122,7 +122,8 @@ describe("watchdog settings", () => {
 			},
 		});
 
-		const result = resolveWatchdogConfig(tempProject, { projectTrusted: true,
+		const result = resolveWatchdogConfig(tempProject, {
+			projectTrusted: true,
 			session: {
 				children: {
 					overrides: {
@@ -353,7 +354,9 @@ describe("watchdog settings", () => {
 		assert.equal(settings.subagents.watchdog.main.enabled, false);
 		assert.equal(settings.subagents.watchdog.main.model, "openai/watchdog");
 		assert.equal(resolveWatchdogConfig(tempProject, { projectTrusted: true }).config.main.enabled, false);
-		it("reads project watchdog settings only while the project is trusted", () => {
+	});
+
+	it("reads project watchdog settings only while the project is trusted", () => {
 		writeJson(projectSettingsPath(), { subagents: { watchdog: { enabled: true, rules: { action: "block", roleModels: { scout: { deny: ["*"] } } } } } });
 		for (const projectTrusted of [false, undefined as unknown as boolean]) {
 			const result = resolveWatchdogConfig(tempProject, { projectTrusted });
@@ -371,5 +374,4 @@ describe("watchdog settings", () => {
 		assert.equal(resolveWatchdogConfigStrict(tempProject, { projectTrusted: true }).enabled, true);
 		assert.match(applyWatchdogLaunchRules({ cwd: tempProject, projectTrusted: true, agent: "scout", model: "openai/gpt" }) ?? "", /Launch blocked/);
 	});
-});
 });
