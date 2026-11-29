@@ -128,6 +128,20 @@ describe("watchdog tool actions", () => {
 		assert.equal(fs.existsSync(path.join(tempProject, ".pi", "settings.json")), false);
 	});
 
+	it("refuses project-scope configure unless the session trusts the project, writing nothing", () => {
+		const runtime = new MainWatchdogRuntime({ cwd: tempProject });
+		const settingsPath = path.join(tempProject, ".pi", "settings.json");
+		for (const trust of [{}, { isProjectTrusted: () => false }]) {
+			const result = handleWatchdogToolAction("watchdog.configure", { scope: "project", model: "recommended" }, { ...(createCtx({ provider: "anthropic", id: "claude-opus-4-8" }) as object), ...trust } as never, runtime);
+			assert.equal(result.isError, true, text(result));
+			assert.match(text(result), /project is not trusted/);
+			assert.equal(fs.existsSync(settingsPath), false);
+		}
+		const trusted = handleWatchdogToolAction("watchdog.configure", { scope: "project", model: "recommended" }, { ...(createCtx({ provider: "anthropic", id: "claude-opus-4-8" }) as object), isProjectTrusted: () => true } as never, runtime);
+		assert.equal(trusted.isError, undefined, text(trusted));
+		assert.equal(fs.existsSync(settingsPath), true);
+	});
+
 	it("persists the recommended model when user scope is explicit", () => {
 		const runtime = new MainWatchdogRuntime({ cwd: tempProject });
 		const result = handleWatchdogToolAction("watchdog.configure", { scope: "user", model: "recommended" }, createCtx({ provider: "anthropic", id: "claude-opus-4-8" }), runtime);

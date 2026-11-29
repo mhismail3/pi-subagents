@@ -146,8 +146,8 @@ describe("Herdr machine placement", () => {
 
 		it("reads project machine roots only while the project is trusted", () => {
 			writeJson(path.join(tempProject, ".pi", "settings.json"), { subagents: { machines: { workmac: { cwd: "/project/root" } } } });
-			assert.throws(() => resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: true, stepCwd: "packages/api", catalogJson: catalog, projectTrusted: false }), /No root for workmac/u);
-			assert.equal(resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: true, catalogJson: catalog, projectTrusted: true }).machine.cwd, "/project/root");
+			assert.throws(() => resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: false, stepCwd: "packages/api", catalogJson: catalog }), /No root for workmac/u);
+			assert.equal(resolveHerdrMachinePlacement({ machine: "workmac", cwd: tempProject, projectTrusted: true, catalogJson: catalog }).machine.cwd, "/project/root");
 		});
 
 		it("rejects malformed machine settings instead of ignoring them", () => {
