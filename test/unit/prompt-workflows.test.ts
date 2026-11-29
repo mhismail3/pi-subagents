@@ -186,7 +186,9 @@ Fix from {previous}: $@
 			{ key: "prompt-2-native-fix", task: "Fix from analysis output: bug report" },
 		]);
 		assert.equal(executed.value, "fixed output");
-		it("discovers project prompt workflows only while the project is trusted", async () => {
+	});
+
+	it("discovers project prompt workflows only while the project is trusted", async () => {
 		writePrompt(path.join(cwd, ".pi", "prompts"), "project-only", "---\ndescription: Project only\n---\nBody\n");
 		assert.equal(discoverPromptWorkflows(cwd, false).some((entry) => entry.name === "project-only"), false);
 		assert.equal(discoverPromptWorkflows(cwd, true).some((entry) => entry.name === "project-only"), true);
@@ -203,5 +205,4 @@ Fix from {previous}: $@
 		}
 		assert.equal(runs.length, 0);
 	});
-});
 });

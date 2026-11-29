@@ -322,7 +322,7 @@ function getRuntimeMcpServerSnapshot(
 
 function loadMcpConfig(cwd: string, projectTrusted: boolean): McpConfig {
 	const resolvedCwd = path.resolve(cwd);
-	const projectRoot = projectTrusted ? findConfiguredProjectRoot(resolvedCwd) ?? resolvedCwd : undefined;
+	const projectRoot = projectTrusted === true ? findConfiguredProjectRoot(resolvedCwd) ?? resolvedCwd : undefined;
 	let config: McpConfig = { mcpServers: {} };
 	for (const sourcePath of getConfigPaths(projectRoot)) {
 		const loaded = readConfig(sourcePath);

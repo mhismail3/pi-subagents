@@ -3,8 +3,6 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-
-const require = createRequire(import.meta.url);
 import { createMockPi as _createMockPi } from "./mock-pi.ts";
 import type { MockPi } from "./mock-pi.ts";
 
@@ -250,18 +248,21 @@ export const events = {
 };
 
 export function recordFsAccessUnder<T>(root: string, run: () => T): { result: T; touched: string[] } {
-	const fsModule = require("node:fs") as typeof import("node:fs");
+	const fsModule = createRequire(import.meta.url)("node:fs") as typeof import("node:fs");
 	const names = ["existsSync", "statSync", "lstatSync", "readdirSync", "readFileSync", "realpathSync", "accessSync", "opendirSync"] as const;
 	const originals = new Map<string, unknown>(names.map((name) => [name, fsModule[name]]));
 	const resolvedRoot = path.resolve(root);
 	const touched: string[] = [];
+	const record = (name: string, original: (...args: unknown[]) => unknown) => (...args: unknown[]) => {
+		const target = args[0];
+		if (typeof target === "string" && (path.resolve(target) === resolvedRoot || path.resolve(target).startsWith(`${resolvedRoot}${path.sep}`))) touched.push(`${name}:${target}`);
+		return original.apply(fsModule, args);
+	};
 	for (const name of names) {
-		const original = fsModule[name] as (...args: unknown[]) => unknown;
-		(fsModule as unknown as Record<string, unknown>)[name] = (...args: unknown[]) => {
-			const target = args[0];
-			if (typeof target === "string" && (path.resolve(target) === resolvedRoot || path.resolve(target).startsWith(`${resolvedRoot}${path.sep}`))) touched.push(`${name}:${target}`);
-			return original.apply(fsModule, args);
-		};
+		const original = fsModule[name] as unknown as ((...args: unknown[]) => unknown) & { native?: (...args: unknown[]) => unknown };
+		const wrapper = Object.assign(record(name, original), original);
+		if (original.native) wrapper.native = record(`${name}.native`, original.native);
+		(fsModule as unknown as Record<string, unknown>)[name] = wrapper;
 	}
 	syncBuiltinESMExports();
 	try {
