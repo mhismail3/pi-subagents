@@ -265,7 +265,7 @@ function formatLiveForegroundTranscript(control: ForegroundRunControl, state: Su
 	}
 	const child = options.index === undefined ? children[0]! : children.find((child) => child.index === options.index);
 	if (!child) throw new Error(`Transcript index ${options.index} is not an active foreground child of '${control.runId}'.`);
-	const root = getArtifactsDir(state.parentSessionFile ?? null, control.cwd ?? state.baseCwd, state.artifactDirPreference);
+	const root = getArtifactsDir(state.parentSessionFile ?? null, control.cwd ?? state.baseCwd, state.artifactDirPreference, state.projectTrusted === true);
 	const transcriptPath = getArtifactPaths(root, control.runId, child.agent, child.index).transcriptPath;
 	const transcript = readFleetTranscript(transcriptPath, { trustedRoots: [root] });
 	const lineLimit = Number.isFinite(options.lines) ? Math.max(1, Math.min(500, Math.trunc(options.lines!))) : 80;

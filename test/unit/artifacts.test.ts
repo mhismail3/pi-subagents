@@ -58,7 +58,7 @@ describe("project-local artifact paths", () => {
 		assert.equal(getProjectSubagentsDir(cwd), path.join(cwd, ".pi/subagents"));
 		assert.equal(getProjectArtifactsDir(cwd), path.join(cwd, ".pi/subagents", "artifacts"));
 		assert.equal(getProjectChainRunsDir(cwd), path.join(cwd, ".pi/subagents", "chain-runs"));
-		assert.equal(getArtifactsDir(null, cwd, "project"), path.join(cwd, ".pi/subagents", "artifacts"));
+		assert.equal(getArtifactsDir(null, cwd, "project", true), path.join(cwd, ".pi/subagents", "artifacts"));
 	});
 
 	it("routes chain scratch files according to the artifact preference", () => {

@@ -881,6 +881,7 @@ describe("native subagent fleet", () => {
 
 			const state = stateForTest();
 			state.artifactDirPreference = "project";
+			state.projectTrusted = true;
 			state.foregroundRuns!.set("restored", {
 				runId: "restored",
 				mode: "single",
@@ -904,6 +905,7 @@ describe("native subagent fleet", () => {
 			const restored = stateForTest();
 			restored.baseCwd = cwd;
 			restored.artifactDirPreference = "project";
+			restored.projectTrusted = true;
 			assert.equal(restoreForegroundRunHistory(restored, { resultsDir }), 1);
 			assert.deepEqual(restored.foregroundRuns?.get("restored")?.children[0]?.resumeContract, { outputSchema: { type: "object" }, agentContract: { version: 1 }, acceptance: false, output: false, outputMode: "inline" });
 			assert.deepEqual(restored.foregroundRuns?.get("restored")?.children[0]?.extensionBindings, { "shepherd.dispatch/1": { role: "coder" } });
@@ -1026,6 +1028,7 @@ describe("native subagent fleet", () => {
 			const artifactsRoot = getProjectArtifactsDir(cwd);
 			const state = stateForTest();
 			state.artifactDirPreference = "project";
+			state.projectTrusted = true;
 			for (let index = 0; index < 3; index++) {
 				const outputPath = path.join(artifactsRoot, "outputs", `run-${index}`, "output.md");
 				fs.mkdirSync(path.dirname(outputPath), { recursive: true });
@@ -1045,6 +1048,7 @@ describe("native subagent fleet", () => {
 			const restored = stateForTest();
 			restored.baseCwd = cwd;
 			restored.artifactDirPreference = "project";
+			restored.projectTrusted = true;
 			assert.equal(restoreForegroundRunHistory(restored, { resultsDir, limit: 2 }), 2);
 			assert.deepEqual([...restored.foregroundRuns!.keys()], ["run-2", "run-1"]);
 
@@ -1259,6 +1263,7 @@ describe("native subagent fleet", () => {
 			const state = stateForTest();
 			state.baseCwd = path.join(root, "parent-cwd");
 			state.artifactDirPreference = "project";
+			state.projectTrusted = true;
 			state.asyncJobs.set("async-custom-cwd", {
 				asyncId: "async-custom-cwd",
 				asyncDir,
@@ -1341,6 +1346,7 @@ describe("native subagent fleet", () => {
 			const state = stateForTest();
 			state.baseCwd = path.join(root, "parent-cwd");
 			state.artifactDirPreference = "project";
+			state.projectTrusted = true;
 			const effectiveCwd = path.join(root, "effective-cwd");
 			const now = Date.now();
 			state.foregroundControls.set("foreground-live", {
@@ -1412,6 +1418,7 @@ describe("native subagent fleet", () => {
 				const state = stateForTest();
 				state.baseCwd = baseCwd;
 				state.artifactDirPreference = preference;
+				state.projectTrusted = true;
 				state.parentSessionFile = sessionFile;
 				state.foregroundControls.set(activeId, {
 					runId: activeId,

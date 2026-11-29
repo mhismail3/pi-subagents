@@ -4,7 +4,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { getArtifactPaths, getArtifactsDir } from "../shared/artifacts.ts";
 import { formatTokens } from "../shared/formatters.ts";
 import { DIRS, SLASH_RESULT_TYPE, type Details, type SubagentState, type Usage } from "../shared/types.ts";
-import { readStatus } from "../shared/utils.ts";
+import { readStatus, sessionProjectTrusted } from "../shared/utils.ts";
 import { readWorkflowReceipt } from "../workflows/workflow-receipt.ts";
 import { resolveSlashMessageDetails } from "./slash-live-state.ts";
 
@@ -210,7 +210,7 @@ export function collectSubagentCost(
 	const artifactsDirs = new Set<string>();
 	const addArtifactsDir = (cwd: string | undefined): void => {
 		try {
-			artifactsDirs.add(getArtifactsDir(sessionFile, cwd, state.artifactDirPreference));
+			artifactsDirs.add(getArtifactsDir(sessionFile, cwd, state.artifactDirPreference, sessionProjectTrusted(ctx)));
 		} catch { /* invalid or unavailable project roots are ignored */ }
 	};
 	addArtifactsDir(ctx.cwd);

@@ -168,14 +168,14 @@ describe("async run status inspection", () => {
 	it("inspects live foreground artifacts on demand with child selection, ownership and bounded tails", () => {
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-live-foreground-transcript-"));
 		try {
-			const artifactRoot = getArtifactsDir(null, root, "project");
+			const artifactRoot = getArtifactsDir(null, root, "project", true);
 			fs.mkdirSync(artifactRoot, { recursive: true });
 			const control = {
 				runId: "live-foreground", sessionId: "current", mode: "parallel" as const, cwd: root, startedAt: 1, updatedAt: 1,
 				activeChildren: new Map([2, 5].map((index) => [index, { index, agent: "worker", startedAt: 1, updatedAt: 1 }])),
 			};
 			const state = {
-				baseCwd: root, currentSessionId: "current", artifactDirPreference: "project", asyncJobs: new Map(),
+				baseCwd: root, currentSessionId: "current", artifactDirPreference: "project", projectTrusted: true, asyncJobs: new Map(),
 				foregroundControls: new Map([[control.runId, control]]), lastForegroundControlId: control.runId,
 			} as unknown as SubagentState;
 			const deps = { state, asyncDirRoot: path.join(root, "runs"), resultsDir: path.join(root, "results") };

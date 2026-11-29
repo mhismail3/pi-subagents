@@ -624,7 +624,7 @@ Each fixed action resolves to `"auto"`, `"confirm"`, or `"forbid"`. This is inte
 
 Controls where subagent artifact files (inputs, outputs, transcripts, metadata) are stored:
 
-- `"project"`: writes to `<cwd>/.pi/subagents/artifacts/`.
+- `"project"`: writes to `<cwd>/.pi/subagents/artifacts/` only while the session's project is trusted; otherwise it behaves like `"session"`.
 - `"session"` (default): stores artifacts under pi's session directory (`~/.pi/agent/sessions/<session>/subagent-artifacts/`), keeping the working directory clean. It falls back to the OS temp directory when no session file exists.
 - `"temp"`: uses the OS temp directory.
 
