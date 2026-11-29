@@ -190,9 +190,9 @@ function machineSettingsFrom(settings: Record<string, unknown>, keys: readonly s
 /** Project settings beat user settings, field by field; the entry may be keyed by label, id, or the typed selector. */
 function readMachineSettings(cwd: string, keys: readonly string[], projectTrusted: boolean): MachineSettingsEntry | undefined {
 	const userPath = path.join(getAgentDir(), "settings.json");
-	const projectPath = path.join(getProjectConfigDir(findProjectRootForSettings(cwd)), "settings.json");
+	const projectPath = projectTrusted ? path.join(getProjectConfigDir(findProjectRootForSettings(cwd)), "settings.json") : undefined;
 	const user = machineSettingsFrom(readJsonObject(userPath), keys, userPath);
-	const project = !projectTrusted || projectPath === userPath ? undefined : machineSettingsFrom(readJsonObject(projectPath), keys, projectPath);
+	const project = !projectPath || projectPath === userPath ? undefined : machineSettingsFrom(readJsonObject(projectPath), keys, projectPath);
 	if (!user && !project) return undefined;
 	return { ...user, ...project };
 }

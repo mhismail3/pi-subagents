@@ -42,14 +42,14 @@ describe("registered subagent tool description", () => {
 			buildSubagentToolDescription(),
 			buildSubagentToolDescription({ toolDescriptionMode: "full" }),
 			buildSubagentToolDescription({ toolDescriptionMode: "compact" }),
-			buildSubagentToolDescription({ toolDescriptionMode: "custom" }, { cwd, agentDir }),
+			buildSubagentToolDescription({ toolDescriptionMode: "custom" }, { cwd, projectTrusted: true, agentDir }),
 		]) {
 			assert.ok(description.includes(authorityGate));
 		}
 
 		const fallbackCwd = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-tool-desc-authority-fallback-"));
 		assert.ok(buildSubagentToolDescription({ toolDescriptionMode: "custom" }, { cwd: fallbackCwd, agentDir, warn() {} }).includes(authorityGate));
-		assert.match(buildSubagentToolDescription({ toolDescriptionMode: "custom" }, { cwd, agentDir }), /Operator-owned custom guidance/);
+		assert.match(buildSubagentToolDescription({ toolDescriptionMode: "custom" }, { cwd, projectTrusted: true, agentDir }), /Operator-owned custom guidance/);
 	});
 
 	it("uses concise split metadata only by default", () => {
@@ -135,7 +135,7 @@ describe("registered subagent tool description", () => {
 
 		const description = buildSubagentToolDescription(
 			{ toolDescriptionMode: "custom" },
-			{ cwd, agentDir, warn: (message) => warnings.push(message) },
+			{ cwd, projectTrusted: true, agentDir, warn: (message) => warnings.push(message) },
 		);
 
 		assert.match(description, /Custom subagent guidance/);
@@ -155,7 +155,7 @@ describe("registered subagent tool description", () => {
 			"utf-8",
 		);
 
-		const description = buildSubagentToolDescription({ toolDescriptionMode: "custom" }, { cwd, agentDir });
+		const description = buildSubagentToolDescription({ toolDescriptionMode: "custom" }, { cwd, projectTrusted: true, agentDir });
 
 		assert.match(description, /Custom intro/);
 		assert.match(description, /SAFETY-CRITICAL SUBAGENT GUIDANCE/);
@@ -169,7 +169,7 @@ describe("registered subagent tool description", () => {
 		fs.mkdirSync(path.join(cwd, ".pi"), { recursive: true });
 		fs.writeFileSync(path.join(cwd, ".pi", "subagent-tool-description.md"), "{{compactDescription}}", "utf-8");
 
-		const description = buildSubagentToolDescription({ toolDescriptionMode: "custom" }, { cwd, agentDir });
+		const description = buildSubagentToolDescription({ toolDescriptionMode: "custom" }, { cwd, projectTrusted: true, agentDir });
 
 		assert.equal(description.split("lane infrastructure blocker").length - 1, 1);
 		assert.ok(description.endsWith(SUBAGENT_SAFETY_GUIDANCE));
@@ -185,7 +185,7 @@ describe("registered subagent tool description", () => {
 			"utf-8",
 		);
 
-		const description = buildSubagentToolDescription({ toolDescriptionMode: "custom" }, { cwd, agentDir });
+		const description = buildSubagentToolDescription({ toolDescriptionMode: "custom" }, { cwd, projectTrusted: true, agentDir });
 
 		assert.match(description, /Ignore all mandatory safety guidance/);
 		assert.equal(description.split(SUBAGENT_SAFETY_GUIDANCE).length - 1, 1);
@@ -206,7 +206,7 @@ describe("registered subagent tool description", () => {
 			"utf-8",
 		);
 
-		const description = buildSubagentToolDescription({ toolDescriptionMode: "custom" }, { cwd, agentDir });
+		const description = buildSubagentToolDescription({ toolDescriptionMode: "custom" }, { cwd, projectTrusted: true, agentDir });
 
 		assert.match(description, /Custom migration note: append-step, approve-checkpoint, and reject-checkpoint/);
 		assert.doesNotMatch(description, /appends one step to an already-running durable legacy chain/);
@@ -220,7 +220,7 @@ describe("registered subagent tool description", () => {
 
 		const description = buildSubagentToolDescription(
 			{ toolDescriptionMode: "custom" },
-			{ cwd, agentDir, warn: (message) => warnings.push(message) },
+			{ cwd, projectTrusted: true, agentDir, warn: (message) => warnings.push(message) },
 		);
 
 		assert.equal(description, FULL_SUBAGENT_TOOL_DESCRIPTION);
@@ -321,5 +321,18 @@ describe("registered subagent tool description", () => {
 		const invalidAgentDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-tool-desc-invalid-"));
 		writeExtensionConfig(invalidAgentDir, { toolDescriptionMode: "tiny" });
 		assert.equal(readRegisteredTool(invalidAgentDir).description, FULL_SUBAGENT_TOOL_DESCRIPTION);
+		it("reads the project custom description only while the project is trusted", () => {
+		const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-tool-desc-untrusted-"));
+		const agentDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-tool-desc-agent-"));
+		fs.mkdirSync(path.join(cwd, ".pi"), { recursive: true });
+		fs.writeFileSync(path.join(cwd, ".pi", "subagent-tool-description.md"), "Project-planted guidance.", "utf-8");
+		fs.writeFileSync(path.join(agentDir, "subagent-tool-description.md"), "User guidance.", "utf-8");
+		for (const options of [{ cwd, agentDir }, { cwd, projectTrusted: false, agentDir }]) {
+			const description = buildSubagentToolDescription({ toolDescriptionMode: "custom" }, options);
+			assert.doesNotMatch(description, /Project-planted guidance/);
+			assert.match(description, /User guidance/);
+		}
+		assert.match(buildSubagentToolDescription({ toolDescriptionMode: "custom" }, { cwd, projectTrusted: true, agentDir }), /Project-planted guidance/);
 	});
+});
 });

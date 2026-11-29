@@ -8,6 +8,7 @@ import { opencodeSessionHeaders } from "../shared/opencode-session-headers.ts";
 import { resolveEffectiveThinking, splitKnownThinkingSuffix, THINKING_LEVELS, toModelInfo } from "../shared/model-info.ts";
 import { createWatchdogDiffTool, WATCHDOG_DIFF_TOOL_NAME, type WatchdogDiffBaseline } from "./diff-tool.ts";
 import { loadWatchdogGuidance } from "./guidance.ts";
+import { sessionProjectTrusted } from "../shared/utils.ts";
 import { boundWatchdogReviewText, type WatchdogReviewFunction, type WatchdogReviewRequest } from "./runtime.ts";
 import {
 	WATCHDOG_WARNING_CATEGORIES,
@@ -322,7 +323,7 @@ async function runWatchdogAttempt(ctx: ExtensionContext, request: WatchdogReview
 	});
 	const systemPrompt = buildWatchdogSystemPrompt(ctx, {
 		hasScope: request.hasScope,
-		guidance: loadWatchdogGuidance(ctx.cwd, request.config.guidance.watchdogMd),
+		guidance: loadWatchdogGuidance(ctx.cwd, request.config.guidance.watchdogMd, sessionProjectTrusted(ctx)),
 		hasDiff: diffBaseline !== undefined,
 	});
 	const agent = new Agent({

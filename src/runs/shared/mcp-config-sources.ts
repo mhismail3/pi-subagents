@@ -1,8 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { findConfiguredProjectRoot } from "../../agents/agents.ts";
-import { getAgentDir, getConfigDirName, getProjectConfigDir } from "../../shared/utils.ts";
+import { getAgentDir, getProjectConfigDir } from "../../shared/utils.ts";
 import type { McpToolPrefix } from "./mcp-direct-tool-grant.ts";
 
 const PACKAGE_CONFIG_ROOT = "npm";
@@ -81,11 +80,12 @@ function isRequestHeadersCommand(value: unknown): value is NonNullable<McpServer
 	return value.timeoutMs === undefined || (typeof value.timeoutMs === "number" && Number.isFinite(value.timeoutMs));
 }
 
-export function loadPackageMcpServers(cwd: string): Record<string, McpServerDefinition> {
+/** Without a trusted `projectRoot`, only the user settings' packages are read. */
+export function loadPackageMcpServers(projectRoot: string | undefined): Record<string, McpServerDefinition> {
 	const servers: Record<string, McpServerDefinition> = {};
 	const seen = new Set<string>();
 
-	for (const packageRoot of getConfiguredPackageRoots(cwd)) {
+	for (const packageRoot of getConfiguredPackageRoots(projectRoot)) {
 		const manifest = readJson(path.join(packageRoot, "package.json"));
 		if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) continue;
 		const packageName = (manifest as { name?: unknown }).name;
@@ -118,13 +118,15 @@ export function loadPackageMcpServers(cwd: string): Record<string, McpServerDefi
 	return servers;
 }
 
-export function loadAgentPluginMcpServers(paths: unknown, cwd: string): Record<string, McpServerDefinition> {
+/** Without a trusted `projectRoot`, relative plugin paths, which name project files, are skipped. */
+export function loadAgentPluginMcpServers(paths: unknown, projectRoot: string | undefined): Record<string, McpServerDefinition> {
 	const servers: Record<string, McpServerDefinition> = {};
 	if (!Array.isArray(paths)) return servers;
 
 	for (const configuredPath of paths) {
 		if (typeof configuredPath !== "string") continue;
-		const pluginRoot = resolvePluginPath(configuredPath, cwd);
+		const pluginRoot = resolvePluginPath(configuredPath, projectRoot);
+		if (!pluginRoot) continue;
 		const manifest = readJson(path.join(pluginRoot, "plugin.json"));
 		if (!isValidPluginManifest(manifest)) continue;
 		const config = readJson(path.join(pluginRoot, "mcp.json"));
@@ -143,11 +145,11 @@ export function loadAgentPluginMcpServers(paths: unknown, cwd: string): Record<s
 	return servers;
 }
 
-function getConfiguredPackageRoots(cwd: string): string[] {
+function getConfiguredPackageRoots(projectRoot: string | undefined): string[] {
 	const roots: string[] = [];
-	const projectConfigDir = findProjectConfigDir(cwd);
+	const projectConfigDir = projectRoot ? getProjectConfigDir(projectRoot) : undefined;
 	const sources = [
-		{ path: path.join(projectConfigDir, "settings.json"), baseDir: projectConfigDir },
+		...(projectConfigDir ? [{ path: path.join(projectConfigDir, "settings.json"), baseDir: projectConfigDir }] : []),
 		{ path: path.join(getAgentDir(), "settings.json"), baseDir: getAgentDir() },
 	];
 	for (const source of sources) {
@@ -167,11 +169,6 @@ function getConfiguredPackageRoots(cwd: string): string[] {
 		}
 	}
 	return roots;
-}
-
-function findProjectConfigDir(cwd: string): string {
-	const projectRoot = findConfiguredProjectRoot(path.resolve(cwd));
-	return projectRoot ? getProjectConfigDir(projectRoot) : path.join(path.resolve(cwd), getConfigDirName());
 }
 
 function resolvePackageRoot(source: string, baseDir: string): string | undefined {
@@ -267,10 +264,11 @@ function resolveContainedPath(root: string, value: string): string | undefined {
 		: undefined;
 }
 
-function resolvePluginPath(configuredPath: string, cwd: string): string {
+function resolvePluginPath(configuredPath: string, projectRoot: string | undefined): string | undefined {
 	if (configuredPath === "~") return path.resolve(process.env.HOME ?? "", ".");
 	if (configuredPath.startsWith("~/")) return path.resolve(process.env.HOME ?? "", configuredPath.slice(2));
-	return path.isAbsolute(configuredPath) ? path.resolve(configuredPath) : path.resolve(cwd, configuredPath);
+	if (path.isAbsolute(configuredPath)) return path.resolve(configuredPath);
+	return projectRoot ? path.resolve(projectRoot, configuredPath) : undefined;
 }
 
 function isValidPluginManifest(value: unknown): value is { name: string } {

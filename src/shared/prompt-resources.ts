@@ -2,10 +2,10 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getAgentDir, getProjectConfigDir } from "./utils.ts";
 
-export function getPromptDirectories(cwd: string) {
-	return {
-		package: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "prompts"),
-		user: path.join(getAgentDir(), "prompts"),
-		project: path.join(getProjectConfigDir(cwd), "prompts"),
-	};
+export function getPromptDirectories(cwd: string, projectTrusted: boolean): string[] {
+	return [
+		path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "prompts"),
+		path.join(getAgentDir(), "prompts"),
+		...(projectTrusted ? [path.join(getProjectConfigDir(cwd), "prompts")] : []),
+	];
 }

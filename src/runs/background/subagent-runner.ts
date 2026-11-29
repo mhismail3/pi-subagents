@@ -833,6 +833,7 @@ export async function runSingleStepInner(
 			mcpDirectTools: step.mcpDirectTools,
 			builtinMcpTools: step.builtinMcpTools,
 			cwd: step.cwd ?? ctx.cwd,
+			projectTrusted: ctx.projectTrusted === true,
 			requireReadTool: Boolean(step.skills?.length),
 			structuredOutput: Boolean(effectiveStructuredOutput),
 			capabilityCeiling: step.capabilityCeiling ?? ctx.capabilityCeiling,
@@ -1124,7 +1125,7 @@ export async function runSingleStepInner(
 				return omitUndefinedProperties({ agent: step.agent, output: cleanupError, error: cleanupError, exitCode: 1, context: step.context });
 			}
 		}
-		const watchdogConfig = resolveWatchdogConfig(step.cwd ?? ctx.cwd);
+		const watchdogConfig = resolveWatchdogConfig(step.cwd ?? ctx.cwd, { projectTrusted: ctx.projectTrusted === true });
 		const extensionBindings = normalizeExtensionBindings(step.extensionBindings)?.value;
 		const childWatchdog = watchdogConfig.ok
 			? resolveChildWatchdogConfig({
@@ -1168,6 +1169,7 @@ export async function runSingleStepInner(
 				mcpDirectTools: step.mcpDirectTools,
 				builtinMcpTools: step.builtinMcpTools,
 				cwd: step.cwd ?? ctx.cwd,
+				projectTrusted: ctx.projectTrusted === true,
 				requireReadTool: Boolean(step.skills?.length),
 				structuredOutput: Boolean(effectiveStructuredOutput),
 				capabilityCeiling: step.capabilityCeiling ?? ctx.capabilityCeiling,

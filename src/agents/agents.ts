@@ -588,7 +588,7 @@ function collectPackageSubagentPaths(cwd: string, options: { includeUser: boolea
 	const packageRoots: Array<{ root: string; scope: PackageScope }> = projectTrusted ? [
 		{ root: projectRoot, scope: "root" },
 	] : [];
-	const watchPaths: string[] = [path.join(projectRoot, "package.json")];
+	const watchPaths: string[] = projectTrusted ? [path.join(projectRoot, "package.json")] : [];
 	const settingsErrors: Partial<Record<PackageSettingsScope, Error>> = {};
 	const collectScopedSettingsRoots = (scope: PackageSettingsScope, settingsFile: string, baseDir: string): string[] => {
 		try {
@@ -2697,8 +2697,10 @@ function buildAgentDiscoverySources(cwd: string, preferredModelProvider: string 
 	const watchPaths = new Set<string>([
 		userSettingsPath,
 		...(projectSettingsPath ? [projectSettingsPath] : []),
-		...projectDiscoveryWatchPaths(effectiveCwd),
-		...findProjectRootCandidates(effectiveCwd).map((root) => path.join(getProjectConfigDir(root), "settings.json")),
+		...(projectTrusted ? [
+			...projectDiscoveryWatchPaths(effectiveCwd),
+			...findProjectRootCandidates(effectiveCwd).map((root) => path.join(getProjectConfigDir(root), "settings.json")),
+		] : []),
 		...userScanDirs.watchPaths,
 		...projectScanDirs.watchPaths,
 		...packageSubagentPaths.watchPaths,

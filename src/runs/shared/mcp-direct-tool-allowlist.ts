@@ -113,9 +113,9 @@ export interface McpDirectToolResolution {
 
 export function resolveMcpDirectToolResolution(
 	mcpDirectTools: string[] | undefined,
-	cwd = process.cwd(),
+	cwd: string,
+	projectTrusted: boolean,
 	runtimeSnapshotHost?: McpRuntimeSnapshotHost,
-	configOverride?: McpConfig,
 ): McpDirectToolResolution {
 	const selectors = normalizeMcpDirectToolSelectors(mcpDirectTools);
 	if (selectors.length === 0) return { selections: [], unresolvedSelectors: [] };
@@ -123,7 +123,7 @@ export function resolveMcpDirectToolResolution(
 		return resolveBuiltinMcpSelections(selectors, runtimeSnapshotHost.getAllTools?.() ?? []);
 	}
 
-	const config = configOverride ?? loadMcpConfig(cwd);
+	const config = loadMcpConfig(cwd, projectTrusted);
 	const { servers: selectedServers, tools: selectedTools } = parseMcpDirectToolSelectors(selectors);
 	const runtimeSelectionServers = new Set([...selectedServers, ...selectedTools.keys()]);
 	const runtimeServers = resolveRuntimeMcpServers(config, runtimeSelectionServers, runtimeSnapshotHost);
@@ -152,14 +152,6 @@ export function resolveMcpDirectToolResolution(
 		unresolvedSelectors: grant.unresolvedSelectors,
 		...runtime,
 	};
-}
-
-export function resolveMcpDirectToolSelections(
-	mcpDirectTools: string[] | undefined,
-	cwd = process.cwd(),
-	runtimeSnapshotHost?: McpRuntimeSnapshotHost,
-): ResolvedMcpDirectToolSelection[] {
-	return resolveMcpDirectToolResolution(mcpDirectTools, cwd, runtimeSnapshotHost).selections;
 }
 
 /**
@@ -328,9 +320,9 @@ function getRuntimeMcpServerSnapshot(
 	return snapshot;
 }
 
-function loadMcpConfig(cwd: string): McpConfig {
+function loadMcpConfig(cwd: string, projectTrusted: boolean): McpConfig {
 	const resolvedCwd = path.resolve(cwd);
-	const projectRoot = findConfiguredProjectRoot(resolvedCwd) ?? resolvedCwd;
+	const projectRoot = projectTrusted ? findConfiguredProjectRoot(resolvedCwd) ?? resolvedCwd : undefined;
 	let config: McpConfig = { mcpServers: {} };
 	for (const sourcePath of getConfigPaths(projectRoot)) {
 		const loaded = readConfig(sourcePath);
@@ -349,16 +341,13 @@ function loadMcpConfig(cwd: string): McpConfig {
 	);
 }
 
-function getConfigPaths(projectRoot: string): string[] {
-	const agentDir = getAgentDir();
-	const projectDir = getProjectConfigDir(projectRoot);
+function getConfigPaths(projectRoot: string | undefined): string[] {
 	// pi-mcp-adapter 3.x reads mcp-adapter.json. Pi's own mcp.json files belong to
 	// Pi's built-in MCP support, so servers there are never adapter-registered.
 	const candidates = [
 		GENERIC_GLOBAL_CONFIG_PATH,
-		path.join(agentDir, "mcp-adapter.json"),
-		path.resolve(projectRoot, ".mcp.json"),
-		path.join(projectDir, "mcp-adapter.json"),
+		path.join(getAgentDir(), "mcp-adapter.json"),
+		...(projectRoot ? [path.resolve(projectRoot, ".mcp.json"), path.join(getProjectConfigDir(projectRoot), "mcp-adapter.json")] : []),
 	];
 	return [...new Set(candidates)];
 }
@@ -410,12 +399,12 @@ function mergeConfigs(base: McpConfig, next: McpConfig): McpConfig {
 	};
 }
 
-function expandImports(config: McpConfig, cwd: string): McpConfig {
+function expandImports(config: McpConfig, projectRoot: string | undefined): McpConfig {
 	if (!config.imports?.length) return config;
 
 	const importedServers: Record<string, ServerEntry> = {};
 	for (const importKind of config.imports) {
-		const importPath = resolveImportPath(importKind, cwd);
+		const importPath = resolveImportPath(importKind, projectRoot);
 		if (!importPath) continue;
 		let imported: unknown;
 		try {
@@ -435,9 +424,10 @@ function expandImports(config: McpConfig, cwd: string): McpConfig {
 	};
 }
 
-function resolveImportPath(importKind: ImportKind, cwd: string): string | null {
+function resolveImportPath(importKind: ImportKind, projectRoot: string | undefined): string | null {
 	for (const candidate of IMPORT_PATHS[importKind]) {
-		const fullPath = candidate.startsWith(".") ? path.resolve(cwd, candidate) : candidate;
+		if (candidate.startsWith(".") && !projectRoot) continue;
+		const fullPath = candidate.startsWith(".") ? path.resolve(projectRoot!, candidate) : candidate;
 		if (fs.existsSync(fullPath)) return fullPath;
 	}
 	return null;
@@ -450,10 +440,6 @@ function extractServers(config: unknown, kind: ImportKind): Record<string, Serve
 		? obj.mcpServers ?? obj["mcp-servers"]
 		: obj.mcpServers;
 	return parseServerEntries(servers);
-}
-
-export function resolveMcpDirectToolNames(mcpDirectTools: string[] | undefined, cwd = process.cwd()): string[] {
-	return resolveMcpDirectToolSelections(mcpDirectTools, cwd).map((selection) => selection.name);
 }
 
 function validateSelectedServerDefinitions(config: McpConfig, selectors: string[]): void {

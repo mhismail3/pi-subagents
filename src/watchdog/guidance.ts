@@ -13,8 +13,8 @@ function readOptional(filePath: string): string {
 }
 
 /** Read fresh on every review; project file first, then user file. */
-export function loadWatchdogGuidance(cwd: string, enabled: boolean): string {
+export function loadWatchdogGuidance(cwd: string, enabled: boolean, projectTrusted: boolean): string {
 	if (!enabled) return "";
-	const sections = [getProjectConfigDir(cwd), getAgentDir()].map((dir) => readOptional(path.join(dir, "WATCHDOG.md"))).filter(Boolean);
+	const sections = [...(projectTrusted ? [getProjectConfigDir(cwd)] : []), getAgentDir()].map((dir) => readOptional(path.join(dir, "WATCHDOG.md"))).filter(Boolean);
 	return sections.join("\n\n").slice(0, WATCHDOG_GUIDANCE_MAX_CHARS);
 }

@@ -4388,7 +4388,7 @@ if (!fs.existsSync(${JSON.stringify(holdPath)})) { console.log('{}'); } else {
 			const agents = makeAgentConfigs(["echo"]);
 
 			const start = Date.now();
-			const result = await runSync(tempDir, agents, "echo", "Task", { runId: "watchdog-child-run" });
+			const result = await runSync(tempDir, agents, "echo", "Task", { projectTrusted: true, runId: "watchdog-child-run" });
 			const elapsed = Date.now() - start;
 
 			assert.ok(elapsed >= 1200, `watchdog settlement should delay final drain, took ${elapsed}ms`);
@@ -4409,7 +4409,7 @@ if (!fs.existsSync(${JSON.stringify(holdPath)})) { console.log('{}'); } else {
 			});
 			const structuredOutput = createStructuredOutputRuntime({ type: "object", required: ["ok"], properties: { ok: { type: "boolean" } } }, tempDir);
 
-			const result = await runSync(tempDir, makeAgentConfigs(["echo"]), "echo", "Return data", { runId: "watchdog-structured-terminal", structuredOutput });
+			const result = await runSync(tempDir, makeAgentConfigs(["echo"]), "echo", "Return data", { projectTrusted: true, runId: "watchdog-structured-terminal", structuredOutput });
 
 			assert.equal(result.exitCode, 0, result.error);
 			assert.deepEqual(result.structuredOutput, { ok: true });
@@ -4427,7 +4427,7 @@ if (!fs.existsSync(${JSON.stringify(holdPath)})) { console.log('{}'); } else {
 			const agents = makeAgentConfigs(["echo"]);
 
 			const start = Date.now();
-			const result = await runSync(tempDir, agents, "echo", "Task", { runId: "watchdog-child-run" });
+			const result = await runSync(tempDir, agents, "echo", "Task", { projectTrusted: true, runId: "watchdog-child-run" });
 			const elapsed = Date.now() - start;
 
 			assert.ok(elapsed < 5000, `watchdog tail fallback should not hang, took ${elapsed}ms`);
@@ -4463,7 +4463,7 @@ if (!fs.existsSync(${JSON.stringify(holdPath)})) { console.log('{}'); } else {
 			const callsBefore = mockPi.callCount();
 
 			writeRules("block");
-			const blocked = await executor.execute("rules-block", { async: false, agent: "echo", task: "Do work", model: "mock/test-model" }, new AbortController().signal, undefined, makeMinimalCtx(tempDir));
+			const blocked = await executor.execute("rules-block", { async: false, agent: "echo", task: "Do work", model: "mock/test-model" }, new AbortController().signal, undefined, { ...makeMinimalCtx(tempDir), isProjectTrusted: () => true } as never);
 			assert.equal(blocked.isError, true);
 			assert.match(blocked.content[0]?.text ?? "", /Launch blocked by subagents\.watchdog\.rules: Agent 'echo' was launched with denied model 'mock\/test-model'/);
 			assert.equal(mockPi.callCount(), callsBefore, "a blocked launch never starts the child");
@@ -4473,12 +4473,12 @@ if (!fs.existsSync(${JSON.stringify(holdPath)})) { console.log('{}'); } else {
 			fs.mkdirSync(path.dirname(nestedSettings), { recursive: true });
 			fs.writeFileSync(nestedSettings, JSON.stringify({ subagents: { watchdog: { rules: { action: "block", roleModels: { echo: { deny: ["mock/*"] } } } } } }, null, 2), "utf-8");
 			writeRules("warn");
-			const nestedBlocked = await executor.execute("rules-workflow-cwd", { async: false, cwd: "packages/app", workflowScript: `return runs.run("one", { agent: "echo", task: "Do work", model: "mock/test-model" });` }, new AbortController().signal, undefined, makeMinimalCtx(tempDir));
+			const nestedBlocked = await executor.execute("rules-workflow-cwd", { async: false, cwd: "packages/app", workflowScript: `return runs.run("one", { agent: "echo", task: "Do work", model: "mock/test-model" });` }, new AbortController().signal, undefined, { ...makeMinimalCtx(tempDir), isProjectTrusted: () => true } as never);
 			assert.equal(nestedBlocked.isError, true, "rules load from the resolved workflow cwd");
 			assert.equal(mockPi.callCount(), callsBefore);
 
 			mockPi.onCall({ output: "warned but ran" });
-			const warned = await executor.execute("rules-warn", { async: false, agent: "echo", task: "Do work", model: "mock/test-model" }, new AbortController().signal, undefined, makeMinimalCtx(tempDir));
+			const warned = await executor.execute("rules-warn", { async: false, agent: "echo", task: "Do work", model: "mock/test-model" }, new AbortController().signal, undefined, { ...makeMinimalCtx(tempDir), isProjectTrusted: () => true } as never);
 			assert.equal(warned.isError, undefined, warned.content[0]?.text);
 			assert.equal(mockPi.callCount(), callsBefore + 1);
 			assert.equal(sent.length, 1);
@@ -4496,7 +4496,7 @@ if (!fs.existsSync(${JSON.stringify(holdPath)})) { console.log('{}'); } else {
 
 			mockPi.onCall({ jsonl: [events.watchdogStatusWarning("concern", "Minor naming concern", { runId: "watchdog-child-run", agent: "echo", childIndex: 0 }), events.acceptanceReport(), events.watchdogStatusWarning("blocker", "Claims tests passed without running them", { importance: "low", seq: 2, runId: "watchdog-child-run", agent: "echo", childIndex: 0 })], structuredOutput: { ok: true } });
 			const structuredOutput = createStructuredOutputRuntime({ type: "object", required: ["ok"], properties: { ok: { type: "boolean" } } }, tempDir);
-			const unaddressed = await runSync(tempDir, agents, "echo", "Task", { runId: "watchdog-child-run", acceptance, structuredOutput });
+			const unaddressed = await runSync(tempDir, agents, "echo", "Task", { projectTrusted: true, runId: "watchdog-child-run", acceptance, structuredOutput });
 			assert.deepEqual(unaddressed.watchdog?.warnings?.map((warning) => [warning.severity, warning.addressed]), [["concern", true], ["blocker", false]]);
 			assert.equal(blockerCheck(unaddressed)?.status, "failed");
 			assert.equal(blockerCheck(unaddressed)?.message, "Unresolved watchdog blocker (details are available in child watchdog status).");
@@ -4507,7 +4507,7 @@ if (!fs.existsSync(${JSON.stringify(holdPath)})) { console.log('{}'); } else {
 			assert.doesNotMatch(unaddressed.error ?? "", /Claims tests passed without running them/);
 
 			mockPi.onCall({ jsonl: [events.assistantMessage("first pass"), events.watchdogStatusWarning("blocker", "Claims tests passed without running them", { runId: "watchdog-child-run-2", agent: "echo", childIndex: 0 }), events.acceptanceReport()] });
-			const addressed = await runSync(tempDir, agents, "echo", "Task", { runId: "watchdog-child-run-2", acceptance });
+			const addressed = await runSync(tempDir, agents, "echo", "Task", { projectTrusted: true, runId: "watchdog-child-run-2", acceptance });
 			assert.equal(addressed.watchdog?.warnings?.[0]?.addressed, true);
 			assert.equal(blockerCheck(addressed)?.status, "passed");
 			assert.equal(addressed.exitCode, 0, addressed.error);

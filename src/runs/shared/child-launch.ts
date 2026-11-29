@@ -212,6 +212,7 @@ export function buildInProcessChildLaunch(input: BuildInProcessChildLaunchInput)
 		mcpDirectTools: input.mcpDirectTools,
 		builtinMcpTools: input.builtinMcpTools,
 		cwd: input.cwd,
+		projectTrusted: input.projectTrusted === true,
 		requireReadTool: input.requireReadTool,
 		structuredOutput: Boolean(input.structuredOutput),
 		fast: input.fast,

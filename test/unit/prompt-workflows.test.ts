@@ -17,6 +17,7 @@ function writePrompt(dir: string, name: string, content: string): void {
 function makeCtx(cwd: string) {
 	return {
 		cwd,
+		isProjectTrusted: () => true,
 		hasUI: true,
 		ui: {
 			notifications: [] as Array<{ message: string; level: string }>,
@@ -61,7 +62,7 @@ model: openai/gpt-5-mini
 Project body $1
 `);
 
-		const workflow = discoverPromptWorkflows(cwd).find((entry) => entry.name === "native-test");
+		const workflow = discoverPromptWorkflows(cwd, true).find((entry) => entry.name === "native-test");
 
 		assert.equal(workflow?.description, "Project version");
 		assert.equal(workflow?.agent, "worker");
@@ -79,14 +80,14 @@ Say hi
 		fs.symlinkSync(path.join(tempDir, "dotfiles", "linked.md"), path.join(promptsDir, "linked.md"));
 		fs.symlinkSync(path.join(tempDir, "dotfiles", "missing.md"), path.join(promptsDir, "dangling.md"));
 
-		const names = discoverPromptWorkflows(cwd).map((entry) => entry.name);
+		const names = discoverPromptWorkflows(cwd, true).map((entry) => entry.name);
 
 		assert.ok(names.includes("linked"), names.join(", "));
 		assert.equal(names.includes("dangling"), false);
 
 		if (process.platform !== "win32") {
 			fs.symlinkSync(path.join(promptsDir, "loop.md"), path.join(promptsDir, "loop.md"));
-			assert.throws(() => discoverPromptWorkflows(cwd), { code: "ELOOP" });
+			assert.throws(() => discoverPromptWorkflows(cwd, true), { code: "ELOOP" });
 		}
 	});
 
@@ -185,5 +186,22 @@ Fix from {previous}: $@
 			{ key: "prompt-2-native-fix", task: "Fix from analysis output: bug report" },
 		]);
 		assert.equal(executed.value, "fixed output");
+		it("discovers project prompt workflows only while the project is trusted", async () => {
+		writePrompt(path.join(cwd, ".pi", "prompts"), "project-only", "---\ndescription: Project only\n---\nBody\n");
+		assert.equal(discoverPromptWorkflows(cwd, false).some((entry) => entry.name === "project-only"), false);
+		assert.equal(discoverPromptWorkflows(cwd, true).some((entry) => entry.name === "project-only"), true);
+		const commands = new Map<string, { handler: (args: string, ctx: never) => Promise<void> }>();
+		const runs: SubagentParamsLike[] = [];
+		registerPromptWorkflowCommands({
+			pi: { registerCommand: (name: string, command: { handler: (args: string, ctx: never) => Promise<void> }) => commands.set(name, command), sendMessage() {} } as never,
+			run: async (params) => { runs.push(params); },
+		});
+		for (const isProjectTrusted of [undefined, () => false]) {
+			const ctx = { ...(makeCtx(cwd) as object), isProjectTrusted } as { ui: { notifications: Array<{ message: string }> } };
+			await commands.get("prompt-workflow")!.handler("project-only", ctx as never);
+			assert.match(ctx.ui.notifications.at(-1)?.message ?? "", /Unknown prompt workflow: project-only/);
+		}
+		assert.equal(runs.length, 0);
 	});
+});
 });

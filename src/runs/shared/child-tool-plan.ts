@@ -136,6 +136,8 @@ export interface ResolvePiLaunchToolPlanInput {
 	requiredExtensions?: RequiredChildExtensionSnapshot;
 	mcpDirectTools?: string[];
 	cwd?: string;
+	/** The session's project trust; only `true` reads project MCP config for `mcpDirectTools`. */
+	projectTrusted: boolean;
 	requireReadTool?: boolean;
 	structuredOutput?:
 		| boolean
@@ -358,7 +360,7 @@ export function resolvePiLaunchToolPlan(
 		: input.builtinMcpTools
 			// The runner applies the same ceilings again; filtering is idempotent.
 			? { selections: input.builtinMcpTools, unresolvedSelectors: [], builtin: true as const }
-			: resolveMcpDirectToolResolution(input.mcpDirectTools, input.cwd, input.runtimeSnapshotHost);
+			: resolveMcpDirectToolResolution(input.mcpDirectTools, input.cwd ?? process.cwd(), input.projectTrusted === true, input.runtimeSnapshotHost);
 	if (mcpResolution.runtimeServerNames?.length) {
 		throw new Error(formatRuntimeSnapshotMcpServersError(input.agentName, mcpResolution.runtimeServerNames));
 	}

@@ -11,7 +11,8 @@ import {
 } from "./lsp-diagnostics.ts";
 import { ruleViolationWarning, type WatchdogRuleViolation } from "./rules.ts";
 import { WatchdogScopeArtifact } from "./scope.ts";
-import { resolveWatchdogConfig } from "./settings.ts";
+import { resolveWatchdogConfig, type WatchdogConfigOptions } from "./settings.ts";
+import { sessionProjectTrusted } from "../shared/utils.ts";
 import { formatWatchdogOrchestrationActivity, formatWatchdogTurnDelta } from "./turn-delta.ts";
 import {
 	WATCHDOG_WARNING_IMPORTANCES,
@@ -82,7 +83,7 @@ interface Waiter {
 
 interface MainWatchdogRuntimeOptions {
 	cwd?: string;
-	resolveConfig?: (cwd: string, options?: { session?: Record<string, unknown> }) => WatchdogSettingsResult;
+	resolveConfig?: (cwd: string, options: WatchdogConfigOptions) => WatchdogSettingsResult;
 	review?: WatchdogReviewFunction;
 	reviewDescription?: string;
 	displayWarning?: (warning: WatchdogWarningDetails, options?: WatchdogWarningSendOptions) => void;
@@ -128,7 +129,8 @@ function reviewInputSignature(input: string): string {
 
 export class MainWatchdogRuntime {
 	private cwd: string;
-	private readonly resolveConfig: (cwd: string, options?: { session?: Record<string, unknown> }) => WatchdogSettingsResult;
+	private projectTrusted = false;
+	private readonly resolveConfig: (cwd: string, options: WatchdogConfigOptions) => WatchdogSettingsResult;
 	private readonly review: WatchdogReviewFunction;
 	private readonly reviewConnected: boolean;
 	private readonly reviewDescription: string;
@@ -196,7 +198,7 @@ export class MainWatchdogRuntime {
 		this.reviewChangesOnly = options.reviewChangesOnly === true;
 		this.lspDiagnostics = options.lspDiagnostics ?? collectWatchdogLspDiagnostics;
 		this.repoChangeSignature = options.repoChangeSignature ?? computeWatchdogRepoChangeSignature;
-		this.configResult = this.resolveConfig(this.cwd);
+		this.configResult = this.resolveConfig(this.cwd, { projectTrusted: false });
 		this.guardMaxWarnings = this.configResult.config.maxWarnings;
 		this.guard = new WatchdogEmissionGuard({ maxWarnings: this.guardMaxWarnings });
 		this.turnStartChangeSignature = this.currentRepoChangeSignature();
@@ -205,6 +207,7 @@ export class MainWatchdogRuntime {
 
 	bindSession(ctx: ContextLike): void {
 		this.cwd = ctx.cwd;
+		this.projectTrusted = sessionProjectTrusted(ctx);
 		this.sessionOverrideEnabled = undefined;
 		this.sessionModelOverride = undefined;
 		this.refreshConfig(ctx.cwd);
@@ -226,7 +229,7 @@ export class MainWatchdogRuntime {
 					...(this.sessionModelOverride ?? {}),
 				},
 			};
-		this.configResult = this.resolveConfig(this.cwd, session === undefined ? undefined : { session });
+		this.configResult = this.resolveConfig(this.cwd, { projectTrusted: this.projectTrusted, ...(session === undefined ? {} : { session }) });
 		if (this.configResult.config.maxWarnings !== this.guardMaxWarnings) {
 			this.guardMaxWarnings = this.configResult.config.maxWarnings;
 			this.guard = new WatchdogEmissionGuard({ maxWarnings: this.guardMaxWarnings });

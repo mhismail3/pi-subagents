@@ -8,6 +8,7 @@ import { clearAgentDiscoveryCache, discoverAgentSnapshot, discoverAgents, discov
 import { projectDiscoveryCwd } from "../../src/shared/utils.ts";
 import { mergeRuntimeAgents, clearRuntimeAgentsForPi } from "../../src/agents/runtime-agent-registry.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { recordFsAccessUnder } from "../support/helpers.ts";
 
 let tempRoot = "";
 let home = "";
@@ -54,6 +55,22 @@ describe("agent discovery snapshots", () => {
 			else process.env[name] = value;
 		}
 		fs.rmSync(tempRoot, { recursive: true, force: true });
+	});
+
+	it("does not inspect project files for discovery or its cache fingerprint while untrusted", () => {
+		writeAgent(path.join(project, ".pi", "agents", "hidden.md"), "hidden", "Project only");
+		writeJson(path.join(project, ".pi", "settings.json"), { subagents: { agents: [] } });
+		fs.writeFileSync(path.join(project, "package.json"), JSON.stringify({ name: "project", pi: { subagents: ["./agents"] } }), "utf-8");
+		for (const projectTrusted of [false, undefined]) {
+			clearAgentDiscoveryCache();
+			const first = recordFsAccessUnder(project, () => discoverAgents(project, "both", undefined, { globalNpmRoot: null, ...(projectTrusted === undefined ? {} : { projectTrusted }) }));
+			const cached = recordFsAccessUnder(project, () => discoverAgents(project, "both", undefined, { globalNpmRoot: null, ...(projectTrusted === undefined ? {} : { projectTrusted }) }));
+			assert.equal(first.result.agents.some((agent) => agent.name === "hidden"), false);
+			assert.deepEqual(first.touched, []);
+			assert.deepEqual(cached.touched, []);
+		}
+		clearAgentDiscoveryCache();
+		assert.equal(discoverAgents(project, "both", undefined, { globalNpmRoot: null, projectTrusted: true }).agents.some((agent) => agent.name === "hidden"), true);
 	});
 
 	it("keeps effective and all-source projections distinct in one snapshot", () => {
