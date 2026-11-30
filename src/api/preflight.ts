@@ -476,7 +476,7 @@ export async function resolveSubagentLaunchContract(input: SubagentLaunchContrac
 	const artifactsEnabled = input.artifacts !== false;
 	const artifactsDir = artifactsEnabled ? getArtifactsDir(input.parentSessionFile ?? null, effectiveCwd, input.artifactDir, projectTrusted) : undefined;
 	const artifactPaths = artifactsDir ? getArtifactPaths(artifactsDir, runId, agent.name, 0) : undefined;
-	const outputPath = resolveSingleOutputPath(behavior.output, effectiveCwd, effectiveCwd, artifactsDir ? path.join(artifactsDir, "outputs", runId) : undefined);
+	const outputPath = resolveSingleOutputPath(behavior.output, { projectTrusted, ...(artifactsDir ? { artifactsDir } : {}) }, effectiveCwd, effectiveCwd, artifactsDir ? path.join(artifactsDir, "outputs", runId) : undefined);
 	// An explicit sessionDir is a root keyed by the child run id, matching the
 	// sibling sessionRoot derivation; hosts omitting runId get the documented
 	// deterministic "preflight" placeholder.

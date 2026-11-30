@@ -2,6 +2,7 @@ import * as path from "node:path";
 import type { AgentConfig } from "../../agents/agents.ts";
 import { resolveChildCwd } from "../../shared/utils.ts";
 import type { JsonSchemaObject, OutputMode } from "../../shared/types.ts";
+import type { RunWriteScope } from "../../shared/artifacts.ts";
 import { resolveSingleOutputPath } from "./single-output.ts";
 
 export interface ResolvedStepBehavior {
@@ -40,6 +41,7 @@ export interface ChildLaunchPlanInput {
 	machineCwd?: string;
 	chainSkills?: string[];
 	outputBaseDir?: string;
+	writeScope: RunWriteScope;
 	parallelOutputNamespace?: { stepIndex: number; taskIndex?: number };
 	resolvedBehavior?: ResolvedStepBehavior;
 }
@@ -157,7 +159,7 @@ export function planChildLaunch(input: ChildLaunchPlanInput): ChildLaunchPlan {
 
 	const namespaceOutputPath = inheritedRelativeParallelOutput && input.parallelOutputNamespace?.taskIndex === undefined;
 	const skillNames = behavior.skills === false ? [] : behavior.skills;
-	const outputPath = resolveSingleOutputPath(behavior.output, input.runtimeCwd, instructionCwd, input.outputBaseDir);
+	const outputPath = resolveSingleOutputPath(behavior.output, input.writeScope, input.runtimeCwd, instructionCwd, input.outputBaseDir);
 
 	return { stepCwd, instructionCwd, readExistenceCwd, behavior, inheritedRelativeParallelOutput, namespaceOutputPath, outputPath, skillNames };
 }

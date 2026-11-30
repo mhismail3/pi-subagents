@@ -61,7 +61,6 @@ describe("buildDoctorReport", () => {
 				tempRootDir: path.join(root, "temp-root"),
 				asyncDir: path.join(root, "async"),
 				resultsDir: path.join(root, "results"),
-				chainRunsDir: path.join(root, "chains"),
 			};
 			for (const dir of Object.values(paths)) fs.mkdirSync(dir, { recursive: true });
 
@@ -208,7 +207,6 @@ describe("buildDoctorReport", () => {
 					tempRootDir: root,
 					asyncDir: asyncPath,
 					resultsDir: path.join(root, "missing-results"),
-					chainRunsDir: path.join(root, "missing-chains"),
 				},
 				deps: {
 					isAsyncAvailable: () => false,

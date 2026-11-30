@@ -630,6 +630,8 @@ Controls where subagent artifact files (inputs, outputs, transcripts, metadata) 
 
 Scripted workflows use the same directory: their child outputs go under `outputs/<workflowRunId>/` in it.
 
+Every run write path (launch, resume, worktree and workflow children) passes one check when the run starts: a path inside a project `.pi` directory is written only while the session's project is trusted now. Otherwise, including a run resumed after trust is revoked, that file is saved under the run's session or temp artifacts in `untrusted-project-writes/`.
+
 The `"session"` option uses the same directory that `cleanupAllArtifactDirs` already scans for age-based cleanup, so artifacts are still cleaned up automatically.
 
 When a project-scoped launch runs from an npm package directory, pi-subagents warns if package settings can include `.pi/subagents/` in the published package. Add `.pi/subagents/` to `.npmignore` (or `.gitignore` when no `.npmignore` exists), use a `files` allowlist that does not include `.pi/subagents/`, or select `"session"` or `"temp"`.

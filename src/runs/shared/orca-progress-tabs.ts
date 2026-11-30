@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import type { Message } from "@earendil-works/pi-ai";
 import { resolveNodeExecutable } from "../../shared/node-executable.ts";
-import { getProjectSubagentsDir } from "../../shared/artifacts.ts";
+import { getProjectSubagentsDir, projectWriteAdmitted } from "../../shared/artifacts.ts";
 import { TEMP_ROOT_DIR, type OrcaProgressTabsConfig } from "../../shared/types.ts";
 import { extractTextFromContent, extractToolArgsPreview, getAgentDir } from "../../shared/utils.ts";
 
@@ -167,9 +167,10 @@ interface OrcaObserverManifest {
 	orcaRaw?: string;
 }
 
-function observerManifestPath(cwd: string, stem: string): string | undefined {
+function observerManifestPath(cwd: string, stem: string, projectTrusted: boolean): string | undefined {
 	try {
 		const dir = path.join(getProjectSubagentsDir(resolveSequenceScope(cwd)), "views", "orca");
+		if (!projectWriteAdmitted(dir, projectTrusted)) return undefined;
 		fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 		return path.join(dir, `${stem}.json`);
 	} catch {
@@ -320,6 +321,8 @@ function loadOrcaProgressTabsConfig(): OrcaProgressTabsConfig | undefined {
 
 export function createOrcaProgressTab(input: {
 	cwd: string;
+	/** The session's current trust; the observer manifest is Pi project state. */
+	projectTrusted: boolean;
 	runId: string;
 	agent: string;
 	index: number;
@@ -356,7 +359,7 @@ export function createOrcaProgressTab(input: {
 	const markCreateReady = () => {
 		try { fs.writeFileSync(reservation.createDone.replace(/\.pending$/, ".ready"), ""); } catch { /* unblock later tabs */ }
 	};
-	const manifestPath = observerManifestPath(cwd, stem);
+	const manifestPath = observerManifestPath(cwd, stem, input.projectTrusted);
 	writeObserverManifest(manifestPath, {
 		schemaVersion: 1,
 		kind: "orca-observer-view",

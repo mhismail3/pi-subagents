@@ -47,37 +47,39 @@ describe("normalizeSingleOutputOverride", () => {
 	});
 });
 
+const TRUSTED = { projectTrusted: true };
+
 describe("resolveSingleOutputPath", () => {
 	it("does not resolve disabled or boolean-like output values", () => {
-		assert.equal(resolveSingleOutputPath(false, "/repo"), undefined);
-		assert.equal(resolveSingleOutputPath("false", "/repo"), undefined);
-		assert.equal(resolveSingleOutputPath(true, "/repo"), undefined);
-		assert.equal(resolveSingleOutputPath("true", "/repo"), undefined);
+		assert.equal(resolveSingleOutputPath(false, TRUSTED, "/repo"), undefined);
+		assert.equal(resolveSingleOutputPath("false", TRUSTED, "/repo"), undefined);
+		assert.equal(resolveSingleOutputPath(true, TRUSTED, "/repo"), undefined);
+		assert.equal(resolveSingleOutputPath("true", TRUSTED, "/repo"), undefined);
 	});
 
 	it("keeps absolute paths unchanged", () => {
 		const absolutePath = path.join(os.tmpdir(), "pi-subagents-abs", "report.md");
-		const resolved = resolveSingleOutputPath(absolutePath, "/repo", "/override");
+		const resolved = resolveSingleOutputPath(absolutePath, TRUSTED, "/repo", "/override");
 		assert.equal(resolved, absolutePath);
 	});
 
 	it("resolves relative paths against requested cwd", () => {
-		const resolved = resolveSingleOutputPath("reviews/report.md", "/runtime", "/requested");
+		const resolved = resolveSingleOutputPath("reviews/report.md", TRUSTED, "/runtime", "/requested");
 		assert.equal(resolved, path.resolve("/requested", "reviews/report.md"));
 	});
 
 	it("resolves relative paths against runtime cwd when requested cwd is absent", () => {
-		const resolved = resolveSingleOutputPath("reviews/report.md", "/runtime");
+		const resolved = resolveSingleOutputPath("reviews/report.md", TRUSTED, "/runtime");
 		assert.equal(resolved, path.resolve("/runtime", "reviews/report.md"));
 	});
 
 	it("resolves relative requested cwd from runtime cwd before resolving output", () => {
-		const resolved = resolveSingleOutputPath("reviews/report.md", "/runtime", "nested/work");
+		const resolved = resolveSingleOutputPath("reviews/report.md", TRUSTED, "/runtime", "nested/work");
 		assert.equal(resolved, path.resolve("/runtime", "nested/work", "reviews/report.md"));
 	});
 
 	it("resolves relative output paths against an explicit artifact base", () => {
-		const resolved = resolveSingleOutputPath("reviews/report.md", "/runtime", "/requested", "/repo/.pi/subagents/artifacts/outputs/run-1");
+		const resolved = resolveSingleOutputPath("reviews/report.md", TRUSTED, "/runtime", "/requested", "/repo/.pi/subagents/artifacts/outputs/run-1");
 		assert.equal(resolved, path.resolve("/repo/.pi/subagents/artifacts/outputs/run-1", "reviews/report.md"));
 	});
 });

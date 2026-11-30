@@ -2048,6 +2048,7 @@ export async function runSubagent(
 			: `chain:${initialStatusSteps.map((step) => step.agent).join("->")}`;
 	const orcaProgressTab = flatSteps.every((step) => step.importAsyncRoot) ? undefined : createOrcaProgressTab({
 		cwd,
+		projectTrusted: config.projectTrusted === true,
 		runId: id,
 		agent: initialAgentLabel,
 		index: 0,

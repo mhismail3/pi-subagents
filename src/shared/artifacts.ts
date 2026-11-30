@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { TEMP_ARTIFACTS_DIR, type ArtifactPaths, type ArtifactDirPreference } from "./types.ts";
-import { getAgentDir } from "./utils.ts";
+import { getAgentDir, getConfigDirName } from "./utils.ts";
 const CLEANUP_MARKER_FILE = ".last-cleanup";
 export const PROJECT_SUBAGENTS_RELATIVE_DIR = ".pi/subagents";
 
@@ -133,6 +134,51 @@ export function getProjectArtifactsDir(cwd: string): string {
 	return path.join(getProjectSubagentsDir(cwd), "artifacts");
 }
 
+function existingRealPath(target: string): string {
+	let existing = path.resolve(target);
+	const missing: string[] = [];
+	while (!fs.existsSync(existing)) {
+		const parent = path.dirname(existing);
+		if (parent === existing) break;
+		missing.unshift(path.basename(existing));
+		existing = parent;
+	}
+	try { return path.join(fs.realpathSync(existing), ...missing); } catch { return path.resolve(target); }
+}
+
+/** Pi project state is any path inside a project config directory (`.pi`), except the user's own agent directory. */
+function isPiProjectState(target: string): boolean {
+	const agentDirs = [path.resolve(getAgentDir()), existingRealPath(getAgentDir())];
+	const configDirs = new Set([".pi", getConfigDirName()]);
+	return [path.resolve(target), existingRealPath(target)].some((candidate) =>
+		candidate.split(path.sep).some((segment) => configDirs.has(segment))
+		&& !agentDirs.some((dir) => candidate === dir || candidate.startsWith(`${dir}${path.sep}`)));
+}
+
+/**
+ * The one trust gate for subagent run writes: Pi project state is written only
+ * while the session's project is trusted now. It reads the path itself, never a
+ * recorded project root, so worktree, machine, subfolder and resumed runs agree.
+ */
+export function projectWriteAdmitted(target: string, projectTrusted: boolean): boolean {
+	return projectTrusted || !isPiProjectState(target);
+}
+
+export interface RunWriteScope {
+	projectTrusted: boolean;
+	/** The run's artifacts root; a refused path moves here (or to temp artifacts). */
+	artifactsDir?: string;
+}
+
+/** Returns the admitted path, or a stable session-side path for a refused project write. */
+export function admitRunWritePath(target: string, scope: RunWriteScope): string {
+	if (projectWriteAdmitted(target, scope.projectTrusted)) return target;
+	const root = scope.artifactsDir && projectWriteAdmitted(scope.artifactsDir, false) ? scope.artifactsDir : TEMP_ARTIFACTS_DIR;
+	const resolved = path.resolve(target);
+	const digest = createHash("sha256").update(path.dirname(resolved)).digest("hex").slice(0, 16);
+	return path.join(root, "untrusted-project-writes", digest, path.basename(resolved));
+}
+
 export function getArtifactsDir(
 	sessionFile: string | null,
 	projectCwd?: string,
@@ -149,7 +195,7 @@ export function getArtifactsDir(
 		case "temp":
 			return TEMP_ARTIFACTS_DIR;
 		case "project":
-			if (projectCwd && projectTrusted) return getProjectArtifactsDir(projectCwd);
+			if (projectCwd && projectWriteAdmitted(getProjectArtifactsDir(projectCwd), projectTrusted)) return getProjectArtifactsDir(projectCwd);
 			if (sessionFile) {
 				const sessionDir = path.dirname(sessionFile);
 				return path.join(sessionDir, "subagent-artifacts");
