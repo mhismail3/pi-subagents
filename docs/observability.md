@@ -284,7 +284,7 @@ Without `NODE_DEBUG`, tracing only checks the debug-enabled flag: no identity sa
 
 ## Workflow and debug artifacts
 
-Scripted workflow children write their outputs under the debug artifact directory below, in `outputs/{workflowRunId}/`. A workflow run directory may contain files such as `context.md`, `plan.md`, `progress.md` (written into the run cwd only for a trusted project; otherwise under the async run directory), and `parallel-{stepIndex}/.../output.md`. Session and temp artifact files older than `cleanupDays` are removed on extension startup; project-local roots are not age-scanned.
+Scripted workflow children write their outputs under the debug artifact directory below, in `outputs/{workflowRunId}/`. A workflow run directory may contain files such as `context.md`, `plan.md`, `progress.md` (written into the run cwd only for a trusted project; otherwise under the async run directory), and `parallel-{stepIndex}/.../output.md`. On extension startup, top-level session and temp artifact files older than `cleanupDays` are removed; subdirectories such as `outputs/{runId}/` are never swept, and project-local roots are not age-scanned.
 
 Debug artifacts live under `{sessionDir}/subagent-artifacts/`, `.pi/subagents/artifacts/` for project-scoped runs in a trusted project, or a user-scoped temp artifact directory. Single-run relative `output` files are saved under `{artifactsDir}/outputs/{runId}/` unless `singleRunOutputBaseDir` is configured. For lane, review, council, and gate reports, prefer these managed artifacts or the aggregate workflow result instead of repo-root `reports/` files. Copy only final durable evidence to session memory, a mission artifact, a PR/comment, or an approved docs path. Per task you may see:
 
