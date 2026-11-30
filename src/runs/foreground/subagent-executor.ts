@@ -5,7 +5,7 @@ import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { discoverAgents, discoverAgentsAll, findBlockingAgentDiagnostic, formatUnknownAgentError, resolveAgentName, unknownAgentDiagnosticContext, type AgentConfig, type AgentDiscoveryDiagnostic, type AgentScope, type UnknownAgentDiagnosticContext } from "../../agents/agents.ts";
-import { getArtifactsDir, getProjectArtifactPackagingWarning, getProjectSubagentsDir } from "../../shared/artifacts.ts";
+import { getArtifactsDir, getProjectArtifactPackagingWarning, getProjectArtifactsDir, getProjectSubagentsDir } from "../../shared/artifacts.ts";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
 import { statusWithLifecycleProjection } from "../shared/async-status-persistence.ts";
 import { createCapacityResilientJsonWriter } from "../../shared/capacity-resilient-json.ts";
@@ -2235,10 +2235,17 @@ async function resumeAsyncRun(input: {
 	const agentContract = input.params.agentContract ?? foregroundContract?.agentContract ?? recoveryDescriptor?.agentContract;
 	const artifactConfig: ArtifactConfig = recoveryDescriptor?.artifactConfig ?? omitUndefinedProperties({ ...DEFAULT_ARTIFACT_CONFIG, enabled: input.params.artifacts !== false, dir: input.deps.config.artifactDir ?? DEFAULT_ARTIFACT_CONFIG.dir });
 	const projectTrusted = sessionProjectTrusted(input.ctx);
-	// A launch-time project path is reused only while the project is still trusted.
-	const artifactsDir = recoveryDescriptor?.artifactsDir && (projectTrusted || artifactConfig.dir !== "project")
+	// Launch-time paths under the project's artifacts are reused only while the project is still trusted.
+	const projectArtifactsDir = getProjectArtifactsDir(effectiveCwd);
+	const inUntrustedProject = (candidate: unknown): candidate is string => {
+		if (projectTrusted || typeof candidate !== "string" || !path.isAbsolute(candidate)) return false;
+		const relative = path.relative(projectArtifactsDir, candidate);
+		return !relative.startsWith("..") && !path.isAbsolute(relative);
+	};
+	const artifactsDir = recoveryDescriptor?.artifactsDir && !inUntrustedProject(recoveryDescriptor.artifactsDir)
 		? recoveryDescriptor.artifactsDir
 		: getArtifactsDir(parentSessionFile, effectiveCwd, artifactConfig.dir, projectTrusted);
+	const inheritedOutput = foregroundContract?.output ?? recoveryDescriptor?.outputPath;
 	const availableModels = input.ctx.modelRegistry.getAvailable().map(toModelInfo);
 	const parentModel = input.parentModel;
 	const revivalAsyncDir = path.join(DIRS.async, runId);
@@ -2309,7 +2316,7 @@ async function resumeAsyncRun(input: {
 		controlIntercomTarget: intercomBridge.active ? intercomBridge.orchestratorTarget : undefined,
 		childIntercomTarget: intercomBridge.active ? (agent, index) => resolveSubagentIntercomTarget(runId, agent, index) : undefined,
 		availableModels,
-		output: input.params.output !== undefined ? input.params.output : foregroundContract?.output ?? recoveryDescriptor?.outputPath,
+		output: input.params.output !== undefined ? input.params.output : inUntrustedProject(inheritedOutput) ? path.join(artifactsDir, path.relative(projectArtifactsDir, inheritedOutput)) : inheritedOutput,
 		outputMode: input.params.outputMode ?? foregroundContract?.outputMode ?? recoveryDescriptor?.outputMode,
 		outputClaimPath: input.params.workflowOutputClaimPath,
 		...(agentContract ? { agentContract } : {}),

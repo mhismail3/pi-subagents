@@ -1088,7 +1088,7 @@ describe("async execution utilities", { skip: !available ? "pi packages not avai
 		};
 		const executor = makeAsyncExecutor([makeAgent("worker")], { artifactDir: "project" });
 		mockPi.onCall({ output: "trusted work" });
-		const launch = await executor.execute("revoked-launch", { agent: "worker", task: "Inspect", async: true, context: "fork", acceptance: false }, new AbortController().signal, undefined, ctx) as AsyncExecutionResult;
+		const launch = await executor.execute("revoked-launch", { agent: "worker", task: "Inspect", async: true, context: "fork", output: "report.md", acceptance: false }, new AbortController().signal, undefined, ctx) as AsyncExecutionResult;
 		assert.equal(launch.isError, undefined, launch.content[0]?.text);
 		await readAsyncPayload(launch.details.asyncId!);
 		const projectArtifacts = path.join(project, ".pi", "subagents", "artifacts");
