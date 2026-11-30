@@ -7,7 +7,6 @@ import { diagnoseIntercomBridge, type IntercomBridgeDiagnostic } from "../interc
 import { discoverAvailableSkills, type SkillSource } from "../agents/skills.ts";
 import {
 	DIRS,
-	CHAIN_RUNS_DIR,
 	TEMP_ROOT_DIR,
 	type ActiveAsyncCapacitySnapshot,
 	type ExtensionConfig,
@@ -21,7 +20,6 @@ interface DoctorPaths {
 	tempRootDir: string;
 	asyncDir: string;
 	resultsDir: string;
-	chainRunsDir: string;
 }
 
 interface DoctorDeps {
@@ -54,7 +52,6 @@ function defaultPaths(): DoctorPaths {
 		tempRootDir: TEMP_ROOT_DIR,
 		asyncDir: DIRS.async,
 		resultsDir: DIRS.results,
-		chainRunsDir: CHAIN_RUNS_DIR,
 	};
 }
 
@@ -242,7 +239,6 @@ export function buildDoctorReport(input: DoctorReportInput): string {
 		formatExistingDirectory("temp root", paths.tempRootDir),
 		formatExistingDirectory("async runs", paths.asyncDir),
 		formatExistingDirectory("results", paths.resultsDir),
-		formatExistingDirectory("chain runs", paths.chainRunsDir),
 		"",
 		"Discovery",
 		...formatDiscovery(input, deps),

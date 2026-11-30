@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { Message } from "@earendil-works/pi-ai";
+import { admitRunWritePath, type RunWriteScope } from "../../shared/artifacts.ts";
 import type { OutputMode, PlacementMachineReference, SavedOutputReference } from "../../shared/types.ts";
 import { editsLocalDisk } from "./rex-machine.ts";
 
@@ -82,19 +83,21 @@ export function normalizeSingleOutputOverride(
 	return undefined;
 }
 
+/** Every run output path resolves here, so every one passes the project write gate. */
 export function resolveSingleOutputPath(
 	output: string | boolean | undefined,
+	scope: RunWriteScope,
 	runtimeCwd: string,
 	requestedCwd?: string,
 	relativeBaseDir?: string,
 ): string | undefined {
 	if (typeof output !== "string" || !output || output === "false" || output === "true") return undefined;
-	if (path.isAbsolute(output)) return output;
-	if (relativeBaseDir) return path.resolve(relativeBaseDir, output);
+	if (path.isAbsolute(output)) return admitRunWritePath(output, scope);
+	if (relativeBaseDir) return admitRunWritePath(path.resolve(relativeBaseDir, output), scope);
 	const baseCwd = requestedCwd
 		? (path.isAbsolute(requestedCwd) ? requestedCwd : path.resolve(runtimeCwd, requestedCwd))
 		: runtimeCwd;
-	return path.resolve(baseCwd, output);
+	return admitRunWritePath(path.resolve(baseCwd, output), scope);
 }
 
 interface OutputInstructionCapabilities {

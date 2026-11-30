@@ -35,7 +35,7 @@ import {
 	type SubagentDelegationResponse,
 	type SubagentDelegationStarted,
 } from "../../src/api/delegation.ts";
-import { CHAIN_RUNS_DIR, DIRS, INTERCOM_DETACH_REQUEST_EVENT, INTERCOM_DETACH_RESPONSE_EVENT, SUBAGENT_CONTROL_EVENT, SUBAGENT_PROCESS_TERMINAL_EVENT, TEMP_ARTIFACTS_DIR, type AsyncStatus, type ChildWatchdogProgress, type ControlEvent, type SubagentLifecycleEvent, type SubagentState } from "../../src/shared/types.ts";
+import { DIRS, INTERCOM_DETACH_REQUEST_EVENT, INTERCOM_DETACH_RESPONSE_EVENT, SUBAGENT_CONTROL_EVENT, SUBAGENT_PROCESS_TERMINAL_EVENT, TEMP_ARTIFACTS_DIR, type AsyncStatus, type ChildWatchdogProgress, type ControlEvent, type SubagentLifecycleEvent, type SubagentState } from "../../src/shared/types.ts";
 import { ACTIVE_RUN_INDEX_DIR, updateActiveRunIndex } from "../../src/runs/background/active-run-index.ts";
 import { encodeIndexSegment } from "../../src/runs/background/index-segment.ts";
 import { removeResultIndex, writeAsyncResultFile, writePendingAsyncResultFile } from "../../src/runs/background/result-files.ts";
@@ -4203,6 +4203,29 @@ Answer only from the supplied synthetic text.
 		assert.deepEqual(written.map((entry) => entry.name), []);
 	});
 
+	it("resumes a trusted subfolder workflow child outside the repo's project artifacts once trust is revoked", { skip: !createSubagentExecutor ? "executor not importable" : undefined }, async () => {
+		fs.mkdirSync(path.join(tempDir, "packages", "app"), { recursive: true });
+		let trusted = true;
+		const ctx = { ...makeMinimalCtx(tempDir), isProjectTrusted: () => trusted } as never;
+		const executor = makeExecutor([makeAgent("worker")], { artifactDir: "project" });
+		mockPi.onCall({ output: "trusted work" });
+		const launch = await executor.execute("revoked-subfolder-workflow", { async: false, workflowScript: `return runs.run("app", { agent: "worker", task: "Work in the app", cwd: "packages/app", output: "report.md" });` }, new AbortController().signal, undefined, ctx);
+		assert.equal(launch.isError, undefined, launch.content[0]?.text);
+		const child = launch.details.results.find((entry) => entry.workflowKey === "app");
+		assert.ok(child?.runId);
+		const projectArtifacts = path.join(fs.realpathSync(tempDir), ".pi", "subagents", "artifacts");
+		assert.ok(child.savedOutputPath && fs.realpathSync(child.savedOutputPath).startsWith(`${projectArtifacts}${path.sep}`), child.savedOutputPath);
+
+		trusted = false;
+		mockPi.onCall({ output: "untrusted work" });
+		const resumed = await executor.execute("revoked-subfolder-resume", { action: "resume", id: child.runId, message: "Continue", acceptance: false }, new AbortController().signal, undefined, ctx) as { isError?: boolean; content: Array<{ text?: string }>; details: { asyncId?: string } };
+		assert.equal(resumed.isError, undefined, resumed.content[0]?.text);
+		await waitForAsyncResultFile(resumed.details.asyncId!, 30_000);
+		const written = fs.readdirSync(path.join(fs.realpathSync(tempDir), ".pi"), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+			.filter((entry) => fs.readFileSync(path.join(entry.parentPath, entry.name), "utf-8").includes("untrusted work"));
+		assert.deepEqual(written.map((entry) => entry.name), []);
+	});
+
 	it("resumes a trusted remote-machine workflow child outside the local project artifacts once trust is revoked", { skip: !createSubagentExecutor ? "executor not importable" : process.platform === "win32" ? "Herdr placement is POSIX-only" : undefined }, async () => {
 		const remoteRoot = path.join(path.dirname(tempDir), `${path.basename(tempDir)}-remote`);
 		fs.mkdirSync(remoteRoot, { recursive: true });
@@ -4239,25 +4262,44 @@ Answer only from the supplied synthetic text.
 		}
 	});
 
-	it("refuses to resume a foreground record with an absolute output and no recorded project root", { skip: !createSubagentExecutor ? "executor not importable" : undefined }, async () => {
-		const sessionFile = path.join(tempDir, "legacy-child.jsonl");
-		fs.writeFileSync(sessionFile, `${JSON.stringify({ type: "session", version: 3, id: "legacy", cwd: tempDir })}\n`, "utf-8");
-		const output = path.join(tempDir, ".pi", "subagents", "artifacts", "outputs", "legacy", "report.md");
-		const state: SubagentState = { baseCwd: tempDir, currentSessionId: null, asyncJobs: new Map(), foregroundControls: new Map(), lastForegroundControlId: null, foregroundRuns: new Map([["legacy-run", {
-			runId: "legacy-run", mode: "single", cwd: tempDir, sessionId: "session-123", updatedAt: 1,
+	it("resumes a legacy foreground record with a project output after trust is revoked without writing the project", { skip: !createSubagentExecutor ? "executor not importable" : undefined }, async () => {
+		const project = path.join(fs.realpathSync(tempDir), "project");
+		const sessions = path.join(fs.realpathSync(tempDir), "sessions");
+		fs.mkdirSync(path.join(project, ".pi", "subagents", "artifacts", "outputs", "legacy"), { recursive: true });
+		fs.mkdirSync(sessions, { recursive: true });
+		fs.writeFileSync(path.join(project, "README.md"), "project\n", "utf-8");
+		const output = path.join(project, ".pi", "subagents", "artifacts", "outputs", "legacy", "report.md");
+		fs.writeFileSync(output, "trusted report\n", "utf-8");
+		const sessionFile = path.join(sessions, "legacy-child.jsonl");
+		fs.writeFileSync(sessionFile, `${JSON.stringify({ type: "session", version: 3, id: "legacy", cwd: project })}\n`, "utf-8");
+		// A record written before this change: an absolute project output and no recorded root.
+		const state: SubagentState = { baseCwd: project, currentSessionId: null, asyncJobs: new Map(), foregroundControls: new Map(), lastForegroundControlId: null, foregroundRuns: new Map([["legacy-run", {
+			runId: "legacy-run", mode: "single", cwd: project, sessionId: "session-123", updatedAt: 1,
 			children: [{ agent: "worker", index: 0, status: "completed", sessionFile, resumeContract: { output, outputMode: "inline" } }],
 		}]]) };
 		const executor = createSubagentExecutor!({
 			pi: { events: createEventBus(), getSessionName: () => undefined },
-			state, config: {}, asyncByDefault: false, tempArtifactsDir: tempDir,
-			getSubagentSessionRoot: () => path.join(tempDir, ".pi/subagents", "sessions"),
+			state, config: { artifactDir: "project" }, asyncByDefault: false, tempArtifactsDir: sessions,
+			getSubagentSessionRoot: () => path.join(sessions, "children"),
 			expandTilde: (value: string) => value,
 			discoverAgents: () => ({ agents: [makeAgent("worker")] }),
 		});
-		const resumed = await executor.execute("legacy-resume", { action: "resume", id: "legacy-run", message: "Continue", acceptance: false }, new AbortController().signal, undefined, { ...makeMinimalCtx(tempDir), isProjectTrusted: () => false } as never);
-		assert.equal(resumed.isError, true);
-		assert.match(resumed.content[0]?.text ?? "", /no recorded project root/);
-		assert.equal(mockPi.callCount(), 0);
+		const snapshot = () => fs.readdirSync(project, { recursive: true, withFileTypes: true }).map((entry) => {
+			const file = path.join(entry.parentPath, entry.name);
+			const stat = fs.lstatSync(file);
+			return `${path.relative(project, file)}|${stat.isFile() ? "f" : "d"}|${stat.mtimeMs}|${stat.isFile() ? createHash("sha256").update(fs.readFileSync(file)).digest("hex") : ""}`;
+		}).sort();
+		const before = snapshot();
+		mockPi.onCall({ output: "untrusted work" });
+		const resumed = await executor.execute("legacy-resume", { action: "resume", id: "legacy-run", message: "Continue", acceptance: false }, new AbortController().signal, undefined, { ...makeMinimalCtx(project), isProjectTrusted: () => false } as never) as { isError?: boolean; content: Array<{ text?: string }>; details: { asyncId?: string } };
+		assert.equal(resumed.isError, undefined, resumed.content[0]?.text);
+		const result = JSON.parse(fs.readFileSync(await waitForAsyncResultFile(resumed.details.asyncId!, 30_000), "utf-8")) as { results?: Array<{ savedOutputPath?: string }> };
+		assert.equal(mockPi.callCount(), 1);
+		assert.deepEqual(snapshot(), before);
+		const saved = result.results?.[0]?.savedOutputPath;
+		assert.ok(saved && fs.readFileSync(saved, "utf-8").includes("untrusted work"), saved);
+		assert.ok(saved.startsWith(`${TEMP_ARTIFACTS_DIR}${path.sep}`), saved);
+		assert.ok(!fs.realpathSync(saved).startsWith(`${project}${path.sep}`), saved);
 	});
 
 	it("stringifies workflow child results without object placeholders", { skip: !createSubagentExecutor ? "executor not importable" : undefined }, async () => {

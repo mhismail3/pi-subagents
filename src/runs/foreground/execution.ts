@@ -1930,6 +1930,7 @@ async function runSyncCompletionInner(
 
 	const orcaProgressTab = createOrcaProgressTab({
 		cwd: options.cwd ?? runtimeCwd,
+		projectTrusted: options.projectTrusted === true,
 		runId: options.runId,
 		agent: agentName,
 		index: options.index ?? 0,

@@ -2287,8 +2287,6 @@ export interface ForegroundResumeChild {
 		acceptance?: AcceptanceInput;
 		output?: string | boolean;
 		outputMode?: OutputMode;
-		/** Launch project root; resume treats paths under its artifacts as project writes. */
-		cwd?: string;
 	};
 	launchContractDigest?: string;
 	/** Private retained launch authority. Never project into status or result output. */
@@ -3023,13 +3021,11 @@ export const TEMP_ROOT_DIR = configuredTempRoot
 	: path.join(os.tmpdir(), `pi-subagents-${resolveTempScopeId()}`);
 export const RESULTS_DIR = path.join(TEMP_ROOT_DIR, "async-subagent-results");
 export const ASYNC_DIR = path.join(TEMP_ROOT_DIR, "async-subagent-runs");
-export const CHAIN_RUNS_DIR = path.join(TEMP_ROOT_DIR, "chain-runs");
 export const TEMP_ARTIFACTS_DIR = path.join(TEMP_ROOT_DIR, "artifacts");
 
 export const DIRS = {
 	results: RESULTS_DIR,
 	async: ASYNC_DIR,
-	chain: CHAIN_RUNS_DIR,
 	artifacts: TEMP_ARTIFACTS_DIR,
 };
 export const WIDGET_KEY = "subagent-async";

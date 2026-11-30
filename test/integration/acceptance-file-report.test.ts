@@ -753,7 +753,7 @@ export default function() {
 					agent: "worker",
 					task: "Write the findings report.",
 					agentConfig: makeAgent("worker"),
-					ctx: { pi: { events: { emit: diagnostic.emit } }, cwd: tempDir, currentSessionId: "session-file-report" },
+					ctx: { pi: { events: { emit: diagnostic.emit } }, cwd: tempDir, currentSessionId: "session-file-report", projectTrusted: true },
 					artifactConfig,
 					artifactsDir: path.join(tempDir, ".pi/subagents", "artifacts"),
 					shareEnabled: false,

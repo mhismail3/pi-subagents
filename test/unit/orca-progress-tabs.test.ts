@@ -82,7 +82,7 @@ function shellQuote(value: string): string {
 
 test("Orca progress tabs are disabled on Windows", { skip: process.platform === "win32" ? undefined : "Windows-only platform boundary" }, () => {
 	const dir = tempDir();
-	assert.equal(createOrcaProgressTab({
+	assert.equal(createOrcaProgressTab({ projectTrusted: true,
 		cwd: dir,
 		runId: "windows-disabled",
 		agent: "worker",
@@ -101,7 +101,7 @@ test("resolveOrcaCommand only returns executable commands", () => {
 
 test("an unavailable Orca command leaves native execution untouched", () => {
 	const dir = tempDir();
-	assert.equal(createOrcaProgressTab({
+	assert.equal(createOrcaProgressTab({ projectTrusted: true,
 		cwd: dir,
 		runId: "missing-orca",
 		agent: "worker",
@@ -119,7 +119,7 @@ test("standalone Pi executables use PATH Node for the watchdog and viewer", { sk
 	const originalExecPath = process.execPath;
 	try {
 		process.execPath = fakePi;
-		const tab = createOrcaProgressTab({
+		const tab = createOrcaProgressTab({ projectTrusted: true,
 			cwd: dir,
 			runId: "standalone-pi",
 			agent: "worker",
@@ -146,7 +146,7 @@ test("hung Orca terminal creation does not delay the owning process", { skip: pr
 	const fakeOrca = writeNodeCommand(dir, "orca", "require('fs').writeFileSync(process.env.ORCA_TEST_PID, String(process.pid));setInterval(()=>{},1000)");
 	const pidFile = path.join(dir, "orca.pid");
 	const moduleUrl = new URL("../../src/runs/shared/orca-progress-tabs.ts", import.meta.url).href;
-	const ownerScript = `import {createOrcaProgressTab} from ${JSON.stringify(moduleUrl)};const tab=createOrcaProgressTab({cwd:${JSON.stringify(dir)},runId:'progress-hung-owner',agent:'worker',index:0,config:{enabled:true},command:${JSON.stringify(fakeOrca)},env:{...process.env,ORCA_TEST_PID:${JSON.stringify(pidFile)}}});if(!tab)throw new Error('tab unavailable');`;
+	const ownerScript = `import {createOrcaProgressTab} from ${JSON.stringify(moduleUrl)};const tab=createOrcaProgressTab({ projectTrusted: true,cwd:${JSON.stringify(dir)},runId:'progress-hung-owner',agent:'worker',index:0,config:{enabled:true},command:${JSON.stringify(fakeOrca)},env:{...process.env,ORCA_TEST_PID:${JSON.stringify(pidFile)}}});if(!tab)throw new Error('tab unavailable');`;
 	const startedAt = Date.now();
 	const owner = spawn(process.execPath, ["--experimental-strip-types", "--input-type=module", "--eval", ownerScript], { cwd: dir, stdio: "ignore" });
 	const ownerClosed = new Promise<number | null>((resolve, reject) => {
@@ -172,7 +172,7 @@ test("malformed optional observer metadata cannot break child execution", { skip
 	const dir = tempDir();
 	const capture = path.join(dir, "capture.json");
 	const fakeOrca = writeCaptureOrca(dir);
-	const tab = createOrcaProgressTab({
+	const tab = createOrcaProgressTab({ projectTrusted: true,
 		cwd: dir,
 		runId: undefined,
 		agent: undefined,
@@ -201,7 +201,7 @@ test("disabled Orca progress tabs do not invoke Orca", async () => {
 	const dir = tempDir();
 	const capture = path.join(dir, "capture.json");
 	const fakeOrca = writeCaptureOrca(dir);
-	const tab = createOrcaProgressTab({
+	const tab = createOrcaProgressTab({ projectTrusted: true,
 		cwd: dir,
 		runId: "disabled-run",
 		agent: "worker",
@@ -224,7 +224,7 @@ test("creationSettled publishes the final manifest after capture and finish", { 
 		"fs.writeFileSync(process.env.ORCA_TEST_CAPTURE, JSON.stringify(process.argv.slice(2)));",
 		"const gate=setInterval(()=>{if(fs.existsSync(process.env.ORCA_TEST_RELEASE))clearInterval(gate)},20);",
 	].join(""));
-	const tab = createOrcaProgressTab({
+	const tab = createOrcaProgressTab({ projectTrusted: true,
 		cwd: dir,
 		runId: "progress-settlement",
 		agent: "worker",
@@ -260,7 +260,7 @@ test("enabled tabs use a worktree sequence and successful Pi sessions get cleanu
 	const fakeOrca = writeCaptureOrca(dir);
 	fs.mkdirSync(path.join(dir, ".git"));
 	const runId = `progress-${Date.now()}`;
-	const tab = createOrcaProgressTab({
+	const tab = createOrcaProgressTab({ projectTrusted: true,
 		cwd: dir,
 		runId,
 		agent: "worker",
@@ -311,7 +311,7 @@ test("enabled tabs use a worktree sequence and successful Pi sessions get cleanu
 
 	const nestedCwd = path.join(dir, "packages", "app");
 	fs.mkdirSync(nestedCwd, { recursive: true });
-	const secondTab = createOrcaProgressTab({
+	const secondTab = createOrcaProgressTab({ projectTrusted: true,
 		cwd: nestedCwd,
 		runId: `${runId}-second`,
 		agent: "worker",
@@ -337,7 +337,7 @@ test("viewer strips split terminal control sequences across poll ticks", { skip:
 	const capture = path.join(dir, "capture.json");
 	const fakeOrca = writeCaptureOrca(dir);
 	const runId = `progress-sanitize-${Date.now()}`;
-	const tab = createOrcaProgressTab({
+	const tab = createOrcaProgressTab({ projectTrusted: true,
 		cwd: dir,
 		runId,
 		agent: "worker",
@@ -367,7 +367,7 @@ test("viewer one-liner survives shells that collapse backslashes inside single q
 	const dir = tempDir();
 	const capture = path.join(dir, "capture.json");
 	const fakeOrca = writeCaptureOrca(dir);
-	const tab = createOrcaProgressTab({
+	const tab = createOrcaProgressTab({ projectTrusted: true,
 		cwd: dir,
 		runId: "progress-fish-quoting",
 		agent: "worker",
@@ -393,7 +393,7 @@ test("mirror output keeps small writes that hit stream backpressure before the b
 	const capture = path.join(dir, "capture.json");
 	const fakeOrca = writeCaptureOrca(dir);
 	const runId = `progress-backpressure-${Date.now()}`;
-	const tab = createOrcaProgressTab({
+	const tab = createOrcaProgressTab({ projectTrusted: true,
 		cwd: dir,
 		runId,
 		agent: "worker",
@@ -426,7 +426,7 @@ test("same-worktree Orca creates wait for the previous numbered tab", { skip: pr
 		"else fs.writeFileSync(process.env.ORCA_TEST_SECOND,JSON.stringify(args));",
 		"fs.appendFileSync(process.env.ORCA_TEST_ORDER,title+'\\n');",
 	].join(""));
-	const first = createOrcaProgressTab({
+	const first = createOrcaProgressTab({ projectTrusted: true,
 		cwd: dir,
 		runId: "ordered-first",
 		agent: "worker",
@@ -435,7 +435,7 @@ test("same-worktree Orca creates wait for the previous numbered tab", { skip: pr
 		command: fakeOrca,
 		env: { ...process.env, ORCA_TEST_FIRST: firstCapture, ORCA_TEST_SECOND: secondCapture, ORCA_TEST_ORDER: order },
 	});
-	const second = createOrcaProgressTab({
+	const second = createOrcaProgressTab({ projectTrusted: true,
 		cwd: dir,
 		runId: "ordered-second",
 		agent: "reviewer",
@@ -465,7 +465,7 @@ test("a missing predecessor marker does not delay the next tab", { skip: process
 	const capture = path.join(dir, "capture.json");
 	const fakeOrca = writeCaptureOrca(dir);
 	const startedAt = Date.now();
-	const tab = createOrcaProgressTab({
+	const tab = createOrcaProgressTab({ projectTrusted: true,
 		cwd: dir,
 		runId: "stale-predecessor",
 		agent: "worker",
@@ -506,9 +506,9 @@ test("queued same-worktree creates start their timeout when the predecessor beco
 		"},delay);",
 	].join(""));
 	const env = { ...process.env, ORCA_TEST_FIRST: firstCapture, ORCA_TEST_SECOND: secondCapture, ORCA_TEST_THIRD: thirdCapture, ORCA_TEST_ORDER: order, ORCA_TEST_ACTIVE: active, ORCA_TEST_OVERLAP: overlap };
-	const first = createOrcaProgressTab({ cwd: dir, runId: "queued-first", agent: "worker", index: 0, config: { enabled: true }, command: fakeOrca, env });
-	const second = createOrcaProgressTab({ cwd: dir, runId: "queued-second", agent: "reviewer", index: 0, config: { enabled: true }, command: fakeOrca, env });
-	const third = createOrcaProgressTab({ cwd: dir, runId: "queued-third", agent: "scout", index: 0, config: { enabled: true }, command: fakeOrca, env });
+	const first = createOrcaProgressTab({ projectTrusted: true, cwd: dir, runId: "queued-first", agent: "worker", index: 0, config: { enabled: true }, command: fakeOrca, env });
+	const second = createOrcaProgressTab({ projectTrusted: true, cwd: dir, runId: "queued-second", agent: "reviewer", index: 0, config: { enabled: true }, command: fakeOrca, env });
+	const third = createOrcaProgressTab({ projectTrusted: true, cwd: dir, runId: "queued-third", agent: "scout", index: 0, config: { enabled: true }, command: fakeOrca, env });
 	assert.ok(first);
 	assert.ok(second);
 	assert.ok(third);
@@ -561,8 +561,8 @@ test("queued tabs defer cleanup until their terminal create settles", { skip: pr
 		process.env.PATH = `${dir}${path.delimiter}${originalPath ?? ""}`;
 		process.env.ORCA_TEST_CLEANUP_LOG = cleanupLog;
 		const env = { ...process.env, ORCA_TEST_FIRST: firstCapture, ORCA_TEST_SECOND: secondCapture, ORCA_TEST_CLEANUP_LOG: cleanupLog };
-		const first = createOrcaProgressTab({ cwd: dir, runId: "cleanup-first", agent: "worker", index: 0, config: { enabled: true }, command: fakeOrca, env });
-		const second = createOrcaProgressTab({ cwd: dir, runId: "cleanup-second", agent: "reviewer", index: 0, config: { enabled: true }, command: fakeOrca, env });
+		const first = createOrcaProgressTab({ projectTrusted: true, cwd: dir, runId: "cleanup-first", agent: "worker", index: 0, config: { enabled: true }, command: fakeOrca, env });
+		const second = createOrcaProgressTab({ projectTrusted: true, cwd: dir, runId: "cleanup-second", agent: "reviewer", index: 0, config: { enabled: true }, command: fakeOrca, env });
 		assert.ok(first);
 		assert.ok(second);
 		second.finish("completed");
@@ -583,7 +583,7 @@ test("create stdout preserves pretty-printed JSON in the observer manifest", { s
 	const dir = tempDir();
 	const fakeOrca = writeNodeCommand(dir, "orca", "process.stdout.write(JSON.stringify({terminal:{handle:'term-pretty'}},null,2)+'\\n');");
 	const runId = `progress-pretty-json-${Date.now()}`;
-	const tab = createOrcaProgressTab({ cwd: dir, runId, agent: "worker", index: 0, config: { enabled: true }, command: fakeOrca });
+	const tab = createOrcaProgressTab({ projectTrusted: true, cwd: dir, runId, agent: "worker", index: 0, config: { enabled: true }, command: fakeOrca });
 	assert.ok(tab);
 	await tab.creationSettled;
 	const manifestDir = path.join(dir, ".pi", "subagents", "views", "orca");
@@ -600,7 +600,7 @@ test("mirror output truncates at a finite byte bound", { skip: process.platform 
 	const capture = path.join(dir, "capture.json");
 	const fakeOrca = writeCaptureOrca(dir);
 	const runId = `progress-bounded-${Date.now()}`;
-	const tab = createOrcaProgressTab({
+	const tab = createOrcaProgressTab({ projectTrusted: true,
 		cwd: dir,
 		runId,
 		agent: "worker",

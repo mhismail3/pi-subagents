@@ -7,7 +7,6 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	ASYNC_DIR,
-	CHAIN_RUNS_DIR,
 	RESULTS_DIR,
 	TEMP_ARTIFACTS_DIR,
 	TEMP_ROOT_DIR,
@@ -153,12 +152,10 @@ console.log(JSON.stringify({ agentDir: getAgentDir(), profilePath: path.join(pro
 	it("anchors shared temp directories under one scoped root", () => {
 		assert.equal(path.dirname(RESULTS_DIR), TEMP_ROOT_DIR);
 		assert.equal(path.dirname(ASYNC_DIR), TEMP_ROOT_DIR);
-		assert.equal(path.dirname(CHAIN_RUNS_DIR), TEMP_ROOT_DIR);
 		assert.equal(path.dirname(TEMP_ARTIFACTS_DIR), TEMP_ROOT_DIR);
 		assert.equal(TEMP_ROOT_DIR, path.resolve(process.env.PI_SUBAGENTS_TEMP_ROOT!));
 		assert.equal(path.basename(RESULTS_DIR), "async-subagent-results");
 		assert.equal(path.basename(ASYNC_DIR), "async-subagent-runs");
-		assert.equal(path.basename(CHAIN_RUNS_DIR), "chain-runs");
 		assert.equal(path.basename(TEMP_ARTIFACTS_DIR), "artifacts");
 	});
 

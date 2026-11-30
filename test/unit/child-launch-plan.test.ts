@@ -31,6 +31,7 @@ describe("child launch planning", () => {
 		const runnerCwd = path.join("/tmp", "repo");
 		const resolvedRunnerCwd = path.resolve(runnerCwd);
 		const plan = planChildLaunch({
+			writeScope: { projectTrusted: true },
 			agentConfig: agent,
 			stepOverrides: { skills: ["review"], outputMode: "inline" },
 			task: "Implement the change",
@@ -60,6 +61,7 @@ describe("child launch planning", () => {
 		const runnerCwd = path.join("/tmp", "repo");
 		const resolvedRunnerCwd = path.resolve(runnerCwd);
 		const plan = planChildLaunch({
+			writeScope: { projectTrusted: true },
 			agentConfig: agent,
 			stepOverrides: {},
 			runnerCwd,
@@ -76,6 +78,7 @@ describe("child launch planning", () => {
 		const runnerCwd = path.join("/tmp", "repo");
 		const resolvedRunnerCwd = path.resolve(runnerCwd);
 		const plan = planChildLaunch({
+			writeScope: { projectTrusted: true },
 			agentConfig: agent,
 			stepOverrides: {},
 			runnerCwd,
@@ -91,6 +94,7 @@ describe("child launch planning", () => {
 	it("suppresses progress for read-only templated tasks", () => {
 		const behavior = resolveStepBehavior(agent, {});
 		const plan = planChildLaunch({
+			writeScope: { projectTrusted: true },
 			agentConfig: agent,
 			stepOverrides: {},
 			resolvedBehavior: behavior,
