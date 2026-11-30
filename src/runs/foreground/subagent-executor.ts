@@ -837,7 +837,7 @@ function foregroundChildActivityFromProgress(progress: SingleResult["progress"] 
 	};
 }
 
-type RememberedForegroundRunInput = { modelResponseAliases?: Record<string, string[]>; runId: string; mode: "single" | "parallel" | "chain"; cwd: string; sessionId: string | null; params: SubagentParamsLike; effectiveOutput?: string | boolean; effectiveOutputMode: OutputMode; extensionBindings?: ExtensionBindings; requiredExtensions?: SteeringRecoveryDescriptor["requiredExtensions"] };
+type RememberedForegroundRunInput = { modelResponseAliases?: Record<string, string[]>; runId: string; mode: "single" | "parallel" | "chain"; cwd: string; projectCwd: string; sessionId: string | null; params: SubagentParamsLike; effectiveOutput?: string | boolean; effectiveOutputMode: OutputMode; extensionBindings?: ExtensionBindings; requiredExtensions?: SteeringRecoveryDescriptor["requiredExtensions"] };
 
 /** One remembered child: the result's outcome plus the launch contract that resume needs. */
 function rememberedForegroundChild(input: RememberedForegroundRunInput, result: Partial<SingleResult> & Pick<SingleResult, "agent">, index: number, status: ForegroundResumeChild["status"], updatedAt: number): ForegroundResumeChild {
@@ -848,6 +848,7 @@ function rememberedForegroundChild(input: RememberedForegroundRunInput, result: 
 		acceptance: input.params.acceptance,
 		output: input.effectiveOutput,
 		outputMode: input.effectiveOutputMode,
+		cwd: input.projectCwd,
 	});
 	return {
 		agent: result.agent,
@@ -2387,8 +2388,9 @@ async function resumeAsyncRun(input: {
 	const agentContract = input.params.agentContract ?? foregroundContract?.agentContract ?? recoveryDescriptor?.agentContract;
 	const artifactConfig: ArtifactConfig = recoveryDescriptor?.artifactConfig ?? omitUndefinedProperties({ ...DEFAULT_ARTIFACT_CONFIG, enabled: input.params.artifacts !== false, dir: input.deps.config.artifactDir ?? DEFAULT_ARTIFACT_CONFIG.dir });
 	const projectTrusted = sessionProjectTrusted(input.ctx);
-	// Launch-time paths under the project's artifacts are reused only while the project is still trusted.
-	const projectArtifactsDir = getProjectArtifactsDir(effectiveCwd);
+	// Launch-time paths under the launch project's artifacts are reused only while it is still trusted.
+	// A worktree child resumes in its worktree, so the launch root comes from the stored contract.
+	const projectArtifactsDir = getProjectArtifactsDir(foregroundContract?.cwd ?? recoveryDescriptor?.cwd ?? effectiveCwd);
 	const inUntrustedProject = (candidate: unknown): candidate is string => {
 		if (projectTrusted || typeof candidate !== "string" || !path.isAbsolute(candidate)) return false;
 		const relative = path.relative(projectArtifactsDir, candidate);
@@ -4726,7 +4728,7 @@ async function runSinglePath(data: ExecutionContextData, deps: ExecutorDeps): Pr
 		usageBudget: usageBudgetState(data.usageBudget, totalCost),
 		...(worktreeHandoff?.reference ? { parallelHandoff: worktreeHandoff.reference } : {}),
 	}));
-	rememberForegroundRun(deps.state, { modelResponseAliases, runId, mode: "single", cwd: singleCwd, sessionId: data.parentSessionId, results: details.results, params, effectiveOutput, effectiveOutputMode, extensionBindings: params.extensionBindings, requiredExtensions });
+	rememberForegroundRun(deps.state, { modelResponseAliases, runId, mode: "single", cwd: singleCwd, projectCwd: sourceCwd, sessionId: data.parentSessionId, results: details.results, params, effectiveOutput, effectiveOutputMode, extensionBindings: params.extensionBindings, requiredExtensions });
 
 	const suppressRoutineResultIntercom = shouldSuppressRoutineResultIntercom({ suppressRoutineResultIntercom: params.suppressRoutineResultIntercom, results: [r] });
 	if (!r.detached && !r.interrupted && !suppressRoutineResultIntercom) {

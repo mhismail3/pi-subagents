@@ -4171,6 +4171,38 @@ Answer only from the supplied synthetic text.
 		assert.equal(path.basename(sessionHeader.cwd), path.basename(callCwd));
 	});
 
+	it("resumes a trusted worktree workflow child outside the repo's project artifacts once trust is revoked", { skip: !createSubagentExecutor ? "executor not importable" : process.platform === "win32" ? "worktree paths differ on Windows" : undefined }, async () => {
+		execFileSync("git", ["init"], { cwd: tempDir, stdio: "ignore" });
+		execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: tempDir });
+		execFileSync("git", ["config", "user.name", "Test User"], { cwd: tempDir });
+		fs.writeFileSync(path.join(tempDir, "base.txt"), "base\n", "utf-8");
+		execFileSync("git", ["add", "base.txt"], { cwd: tempDir });
+		execFileSync("git", ["commit", "-m", "base"], { cwd: tempDir, stdio: "ignore" });
+		let trusted = true;
+		const ctx = { ...makeMinimalCtx(tempDir), isProjectTrusted: () => trusted } as never;
+		const executor = makeExecutor([makeAgent("worker")], { artifactDir: "project", worktreeBaseDir: path.join(path.dirname(tempDir), `${path.basename(tempDir)}-worktrees`) });
+		mockPi.onCall({ output: "trusted work", writeFiles: [{ path: "feature.txt", content: "feature\n" }] });
+		const launch = await executor.execute("revoked-worktree-workflow", { async: false, workflowScript: `return runs.run("isolated", { agent: "worker", task: "Work in isolation", worktree: true, output: "report.md" });` }, new AbortController().signal, undefined, ctx);
+		assert.equal(launch.isError, undefined, launch.content[0]?.text);
+		const child = launch.details.results.find((entry) => entry.workflowKey === "isolated");
+		assert.ok(child?.runId);
+		const projectArtifacts = path.join(fs.realpathSync(tempDir), ".pi", "subagents", "artifacts");
+		assert.ok(child.savedOutputPath && fs.realpathSync(child.savedOutputPath).startsWith(`${projectArtifacts}${path.sep}`), child.savedOutputPath);
+
+		// A preserved worktree (cleanup refused) keeps its path; recreate it so resume runs there.
+		const worktreeCwd = readCall().cwd;
+		assert.ok(worktreeCwd && path.resolve(worktreeCwd) !== path.resolve(tempDir));
+		fs.mkdirSync(worktreeCwd, { recursive: true });
+		trusted = false;
+		mockPi.onCall({ output: "untrusted work" });
+		const resumed = await executor.execute("revoked-worktree-resume", { action: "resume", id: child.runId, message: "Continue", acceptance: false }, new AbortController().signal, undefined, ctx) as { isError?: boolean; content: Array<{ text?: string }>; details: { asyncId?: string } };
+		assert.equal(resumed.isError, undefined, resumed.content[0]?.text);
+		await waitForAsyncResultFile(resumed.details.asyncId!, 30_000);
+		const written = fs.readdirSync(projectArtifacts, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+			.filter((entry) => fs.readFileSync(path.join(entry.parentPath, entry.name), "utf-8").includes("untrusted work"));
+		assert.deepEqual(written.map((entry) => entry.name), []);
+	});
+
 	it("stringifies workflow child results without object placeholders", { skip: !createSubagentExecutor ? "executor not importable" : undefined }, async () => {
 		mockPi.onCall({ output: "first report", matchArgIncludes: "Review" });
 		mockPi.onCall({ output: "second report", matchArgIncludes: "Monitor" });

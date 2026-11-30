@@ -2287,6 +2287,8 @@ export interface ForegroundResumeChild {
 		acceptance?: AcceptanceInput;
 		output?: string | boolean;
 		outputMode?: OutputMode;
+		/** Launch project root; resume treats paths under its artifacts as project writes. */
+		cwd?: string;
 	};
 	launchContractDigest?: string;
 	/** Private retained launch authority. Never project into status or result output. */
