@@ -1072,6 +1072,38 @@ describe("async execution utilities", { skip: !available ? "pi packages not avai
 		}
 	});
 
+	it("resumes a trusted project-artifact run outside the project once trust is revoked", { skip: !isAsyncAvailable() || !createSubagentExecutor ? "jiti or executor not available" : undefined }, async () => {
+		const project = fs.realpathSync(tempDir);
+		const parentSessionFile = path.join(tempDir, "sessions", "revoked", "parent.jsonl");
+		const childSessionFile = path.join(tempDir, "sessions", "revoked", "child.jsonl");
+		fs.mkdirSync(path.dirname(parentSessionFile), { recursive: true });
+		const header = `${JSON.stringify({ type: "session", version: 1, id: "revoked", cwd: project })}\n`;
+		fs.writeFileSync(parentSessionFile, header, "utf-8");
+		fs.writeFileSync(childSessionFile, header, "utf-8");
+		let trusted = true;
+		const ctx = {
+			...makeMinimalCtx(project),
+			isProjectTrusted: () => trusted,
+			sessionManager: { getSessionId: () => "revoked", getSessionFile: () => parentSessionFile, getLeafId: () => "leaf", openSession: () => ({ createBranchedSession: () => childSessionFile }) },
+		};
+		const executor = makeAsyncExecutor([makeAgent("worker")], { artifactDir: "project" });
+		mockPi.onCall({ output: "trusted work" });
+		const launch = await executor.execute("revoked-launch", { agent: "worker", task: "Inspect", async: true, context: "fork", acceptance: false }, new AbortController().signal, undefined, ctx) as AsyncExecutionResult;
+		assert.equal(launch.isError, undefined, launch.content[0]?.text);
+		await readAsyncPayload(launch.details.asyncId!);
+		const projectArtifacts = path.join(project, ".pi", "subagents", "artifacts");
+		assert.equal(JSON.parse(fs.readFileSync(path.join(launch.details.asyncDir!, "recovery-descriptor.json"), "utf-8")).artifactsDir, projectArtifacts);
+
+		trusted = false;
+		fs.rmSync(path.join(project, ".pi"), { recursive: true, force: true });
+		mockPi.onCall({ output: "untrusted work" });
+		const resumed = await executor.execute("revoked-resume", { action: "resume", id: launch.details.asyncId, message: "Continue", acceptance: false }, new AbortController().signal, undefined, ctx) as AsyncExecutionResult;
+		assert.equal(resumed.isError, undefined, resumed.content[0]?.text);
+		await readAsyncPayload(resumed.details.asyncId!);
+		assert.equal(JSON.parse(fs.readFileSync(path.join(resumed.details.asyncDir!, "recovery-descriptor.json"), "utf-8")).artifactsDir, path.join(path.dirname(parentSessionFile), "subagent-artifacts"));
+		assert.equal(fs.existsSync(path.join(project, ".pi")), false);
+	});
+
 	it("launches foreground and background children with the parent session's project trust", { skip: !isAsyncAvailable() || !createSubagentExecutor ? "jiti or executor not available" : undefined }, async () => {
 		const executor = makeAsyncExecutor([makeAgent("worker")]);
 		const ctx = { ...makeMinimalCtx(tempDir), isProjectTrusted: () => false };

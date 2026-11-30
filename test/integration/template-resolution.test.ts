@@ -24,7 +24,6 @@ const resolveParallelBehaviors = settings?.resolveParallelBehaviors;
 const suppressProgressForReadOnlyTask = settings?.suppressProgressForReadOnlyTask;
 const taskDisallowsFileUpdates = settings?.taskDisallowsFileUpdates;
 const isParallelStep = settings?.isParallelStep;
-const createChainDir = settings?.createChainDir;
 const normalizeSkillInput = skills?.normalizeSkillInput;
 
 describe("resolveChainTemplates", { skip: !available ? "pi packages not available" : undefined }, () => {
@@ -316,29 +315,6 @@ describe("buildChainInstructions", { skip: !available ? "pi packages not availab
 			assert.equal(suffix, "");
 		} finally {
 			removeTempDir(dir);
-		}
-	});
-});
-
-describe("createChainDir", { skip: !available ? "pi packages not available" : undefined }, () => {
-	it("creates directory with runId", () => {
-		const dir = createChainDir("test-run-123");
-		try {
-			assert.ok(fs.existsSync(dir));
-			assert.ok(dir.includes("test-run-123"));
-		} finally {
-			removeTempDir(dir);
-		}
-	});
-
-	it("uses custom base when provided", () => {
-		const base = createTempDir("chain-base-");
-		try {
-			const dir = createChainDir("run-abc", base);
-			assert.ok(fs.existsSync(dir));
-			assert.ok(dir.startsWith(base) || dir === base);
-		} finally {
-			removeTempDir(base);
 		}
 	});
 });
