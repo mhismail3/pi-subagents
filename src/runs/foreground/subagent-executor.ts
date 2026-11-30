@@ -2386,7 +2386,11 @@ async function resumeAsyncRun(input: {
 	}
 	const agentContract = input.params.agentContract ?? foregroundContract?.agentContract ?? recoveryDescriptor?.agentContract;
 	const artifactConfig: ArtifactConfig = recoveryDescriptor?.artifactConfig ?? omitUndefinedProperties({ ...DEFAULT_ARTIFACT_CONFIG, enabled: input.params.artifacts !== false, dir: input.deps.config.artifactDir ?? DEFAULT_ARTIFACT_CONFIG.dir });
-	const artifactsDir = recoveryDescriptor?.artifactsDir ?? getArtifactsDir(parentSessionFile, effectiveCwd, artifactConfig.dir, sessionProjectTrusted(input.ctx));
+	const projectTrusted = sessionProjectTrusted(input.ctx);
+	// A launch-time project path is reused only while the project is still trusted.
+	const artifactsDir = recoveryDescriptor?.artifactsDir && (projectTrusted || artifactConfig.dir !== "project")
+		? recoveryDescriptor.artifactsDir
+		: getArtifactsDir(parentSessionFile, effectiveCwd, artifactConfig.dir, projectTrusted);
 	const availableModels = input.ctx.modelRegistry.getAvailable().map(toModelInfo);
 	const parentModel = input.parentModel;
 	const revivalAsyncDir = path.join(DIRS.async, runId);
@@ -7175,6 +7179,9 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 				}
 				if (paramsWithResolvedCwd.planId !== undefined) {
 					return { content: [{ type: "text", text: "worktree.cleanup plan mode does not accept planId." }], isError: true, details: { mode: "management", results: [] } };
+				}
+				if (!sessionProjectTrusted(ctx)) {
+					return { content: [{ type: "text", text: "worktree.cleanup plan mode saves the plan inside the repository, so it runs only in a trusted project." }], isError: true, details: { mode: "management", results: [] } };
 				}
 				try {
 					const created = createWorktreeCleanupPlan({

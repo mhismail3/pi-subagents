@@ -1608,7 +1608,12 @@ if (!fs.existsSync(${JSON.stringify(holdPath)})) { console.log('{}'); } else {
 		fs.writeFileSync(path.join(repo, ".pi", "subagents", "artifacts", "status.json"), JSON.stringify({ runId: "cleanup-action-run", state: "complete" }), "utf-8");
 		try {
 			const executor = makeExecutor([makeAgent("echo")], { worktreeBaseDir: baseDir });
-			const result = await executor.executePublic("cleanup-plan", { action: "worktree.cleanup", repo: "cleanup-repo", mode: "plan" }, new AbortController().signal, undefined, makeMinimalCtx(tempDir));
+			const untrusted = await executor.executePublic("cleanup-plan-untrusted", { action: "worktree.cleanup", repo: "cleanup-repo", mode: "plan" }, new AbortController().signal, undefined, { ...makeMinimalCtx(tempDir), isProjectTrusted: () => false } as never);
+			assert.equal(untrusted.isError, true);
+			assert.match(untrusted.content[0]?.text ?? "", /trusted project/);
+			assert.equal(fs.existsSync(path.join(repo, ".pi", "subagents", "cleanup-plans")), false);
+			const trustedCtx = () => ({ ...makeMinimalCtx(tempDir), isProjectTrusted: () => true }) as never;
+			const result = await executor.executePublic("cleanup-plan", { action: "worktree.cleanup", repo: "cleanup-repo", mode: "plan" }, new AbortController().signal, undefined, trustedCtx());
 			assert.equal(result.isError, undefined, result.content[0]?.text ?? "cleanup plan failed");
 			const text = result.content[0]?.text ?? "";
 			assert.match(text, /Will remove/);
@@ -1617,16 +1622,16 @@ if (!fs.existsSync(${JSON.stringify(holdPath)})) { console.log('{}'); } else {
 			assert.equal(planFiles.length, 1);
 			const planId = planFiles[0]!.replace(/\.json$/, "");
 			const childSafe = makeExecutor([makeAgent("echo")], { worktreeBaseDir: baseDir }, false, undefined, false);
-			const childSafeResult = await childSafe.executePublic("cleanup-child-safe", { action: "worktree.cleanup", repo: "cleanup-repo", mode: "plan" }, new AbortController().signal, undefined, makeMinimalCtx(tempDir));
+			const childSafeResult = await childSafe.executePublic("cleanup-child-safe", { action: "worktree.cleanup", repo: "cleanup-repo", mode: "plan" }, new AbortController().signal, undefined, trustedCtx());
 			assert.equal(childSafeResult.isError, true);
 			assert.match(childSafeResult.content[0]?.text ?? "", /child-safe subagent fanout mode/i);
-			const apply = await executor.executePublic("cleanup-apply", { action: "worktree.cleanup", repo: "cleanup-repo", mode: "apply", planId }, new AbortController().signal, undefined, makeMinimalCtx(tempDir));
+			const apply = await executor.executePublic("cleanup-apply", { action: "worktree.cleanup", repo: "cleanup-repo", mode: "apply", planId }, new AbortController().signal, undefined, trustedCtx());
 			assert.equal(apply.isError, true);
 			assert.match(apply.content[0]?.text ?? "", /requires interactive confirmation/i);
 			assert.ok(fs.existsSync(worktree.path));
 			assert.notEqual(execFileSync("git", ["-C", repo, "branch", "--list", worktree.branch], { encoding: "utf-8" }).trim(), "");
 			const authorized = makeExecutor([makeAgent("echo")], { worktreeBaseDir: baseDir, authorityPolicy: { discardWorktree: "auto" } });
-			const removed = await authorized.executePublic("cleanup-authorized", { action: "worktree.cleanup", repo: "cleanup-repo", mode: "apply", planId }, new AbortController().signal, undefined, makeMinimalCtx(tempDir));
+			const removed = await authorized.executePublic("cleanup-authorized", { action: "worktree.cleanup", repo: "cleanup-repo", mode: "apply", planId }, new AbortController().signal, undefined, trustedCtx());
 			assert.equal(removed.isError, undefined, removed.content[0]?.text);
 			assert.match(removed.content[0]?.text ?? "", /complete/);
 			assert.equal(fs.existsSync(worktree.path), false);

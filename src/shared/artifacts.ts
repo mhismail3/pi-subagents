@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { CHAIN_RUNS_DIR, DIRS, TEMP_ARTIFACTS_DIR, type ArtifactPaths, type ArtifactDirPreference } from "./types.ts";
+import { DIRS, TEMP_ARTIFACTS_DIR, type ArtifactPaths, type ArtifactDirPreference } from "./types.ts";
 import { getAgentDir, readStatus } from "./utils.ts";
 import { acquireSessionLease, type SessionLeaseHandle } from "../runs/shared/session-lease.ts";
 const CLEANUP_MARKER_FILE = ".last-cleanup";
@@ -21,7 +21,6 @@ const PROJECT_ARTIFACT_PATHS = [
 	`${PROJECT_SUBAGENTS_RELATIVE_DIR}/artifacts/progress/run/progress.md`,
 	`${PROJECT_SUBAGENTS_RELATIVE_DIR}/artifacts/outputs/output.md`,
 	`${PROJECT_SUBAGENTS_RELATIVE_DIR}/artifacts/outputs/run/output.md`,
-	`${PROJECT_SUBAGENTS_RELATIVE_DIR}/chain-runs/run.json`,
 ];
 
 function globMatchesPath(pattern: string, filePath: string): boolean {
@@ -138,25 +137,6 @@ export function getProjectSubagentsDir(cwd: string): string {
 
 export function getProjectArtifactsDir(cwd: string): string {
 	return path.join(getProjectSubagentsDir(cwd), "artifacts");
-}
-
-export function getProjectChainRunsDir(cwd: string): string {
-	return path.join(getProjectSubagentsDir(cwd), "chain-runs");
-}
-
-export function getChainRunsDir(
-	projectCwd: string,
-	dirPreference: ArtifactDirPreference = "session",
-): string {
-	switch (dirPreference) {
-		case "project":
-			return getProjectChainRunsDir(projectCwd);
-		case "session":
-		case "temp":
-			return CHAIN_RUNS_DIR;
-		default:
-			throw new Error(`Unsupported artifactDir ${JSON.stringify(dirPreference)}; expected "project", "session", or "temp".`);
-	}
 }
 
 export function getArtifactsDir(
