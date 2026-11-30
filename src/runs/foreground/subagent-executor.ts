@@ -5,7 +5,7 @@ import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { discoverAgents, discoverAgentsAll, findBlockingAgentDiagnostic, formatUnknownAgentError, resolveAgentName, unknownAgentDiagnosticContext, type AgentConfig, type AgentDiscoveryDiagnostic, type AgentScope, type UnknownAgentDiagnosticContext } from "../../agents/agents.ts";
-import { getArtifactsDir, getProjectArtifactPackagingWarning, getProjectSubagentsDir, projectWriteAdmitted } from "../../shared/artifacts.ts";
+import { admitRunWritePath, getArtifactsDir, getProjectArtifactPackagingWarning, getProjectSubagentsDir, projectWriteAdmitted } from "../../shared/artifacts.ts";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
 import { statusWithLifecycleProjection } from "../shared/async-status-persistence.ts";
 import { createCapacityResilientJsonWriter } from "../../shared/capacity-resilient-json.ts";
@@ -226,6 +226,9 @@ import {
 } from "../../shared/types.ts";
 import { deriveChildSessionName } from "../../shared/child-session-name.ts";
 
+function untrustedHandoffWrite(action: string): AgentToolResult<Details> {
+	return { content: [{ type: "text", text: `The handoff manifest is inside a project .pi directory, so ${action} runs only in a trusted project.` }], isError: true, details: { mode: "management", results: [] } };
+}
 const UNTRUSTED_SESSION_DIR = "sessionDir is inside a project .pi directory, so it is used only in a trusted project.";
 const MUTATING_MANAGEMENT_ACTIONS = new Set(["command.yield", "command.cancel", "create", "update", "delete", "eject", "disable", "enable", "reset", "grant-spawn-budget", "watchdog.configure", "mission.create", "mission.update", "mission.resolve-decision", "mission.attach-run", "mission.close", "inspector.open", "inspector.close", "project.open", "project.close", "worktree.discard", "worktree.cleanup", "lane.recordMerge", "lane.recordSupersession", "refine", "refine.rollback", "dismiss", "schedule.create", "schedule.pause", "schedule.resume", "schedule.run", "schedule.run-due", "schedule.delete"]);
 const DESTRUCTIVE_MANAGEMENT_ACTIONS = new Set(["command.cancel", "delete", "eject", "disable", "reset", "mission.close", "worktree.discard", "refine.rollback", "inspector.close", "project.close", "stop", "interrupt", "schedule.delete"]);
@@ -3733,6 +3736,7 @@ function workflowChildDefaultOutput(aggregateOutputPath: string | undefined, art
 }
 
 function workflowHostCommandRunner(input: {
+	projectTrusted: boolean;
 	workflowCwd: string;
 	artifactsDir: string;
 	workflowRunId: string;
@@ -3744,7 +3748,7 @@ function workflowHostCommandRunner(input: {
 		const authorizationError = input.authorize?.(key, params);
 		if (authorizationError) throw new Error(authorizationError);
 		const defaultOutputPath = path.join(input.artifactsDir, "outputs", sanitizeRunPathSegment(input.workflowRunId), "host", `${sanitizeRunPathSegment(key)}.log`);
-		const outputPath = params.output ? path.resolve(input.workflowCwd, params.output) : defaultOutputPath;
+		const outputPath = params.output ? admitRunWritePath(path.resolve(input.workflowCwd, params.output), { projectTrusted: input.projectTrusted, artifactsDir: input.artifactsDir }) : defaultOutputPath;
 		const claimPath = resolveWorkflowHostOutputClaimPath(outputPath);
 		const previous = input.claimedOutputPaths.get(claimPath);
 		if (previous) throw new Error(`runs.host('${key}') output path is already claimed by '${previous}': ${outputPath}.`);
@@ -6032,6 +6036,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 						}
 					};
 					const runHostCommand = workflowHostCommandRunner({
+						projectTrusted: sessionProjectTrusted(ctx),
 						workflowCwd,
 						artifactsDir: workflowArtifactsDir,
 						workflowRunId,
@@ -6468,6 +6473,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 			const workflowResults: SingleResult[] = [];
 			const workflowChildRunIds = new Map<string, string>();
 			const runHostCommand = workflowHostCommandRunner({
+				projectTrusted: sessionProjectTrusted(ctx),
 				workflowCwd,
 				artifactsDir: workflowArtifactsDir,
 				workflowRunId: foregroundWorkflowRunId,
@@ -6793,6 +6799,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 				if (!confirmed) return { content: [{ type: "text", text: "Worktree discard canceled; preserved worktrees were not changed." }], details: { mode: "management", results: [] } };
 				try {
 					const manifestPath = path.isAbsolute(paramsWithResolvedCwd.handoffPath) ? paramsWithResolvedCwd.handoffPath : path.resolve(requestCwd, paramsWithResolvedCwd.handoffPath);
+					if (!projectWriteAdmitted(manifestPath, sessionProjectTrusted(ctx))) return untrustedHandoffWrite(action);
 					const discarded = await withWorktreeTransaction(() => discardPreservedWorktrees(
 						manifestPath,
 						{ kind: decision === "confirm" ? "confirmed" : "policy", ...(deps.config.authorityPolicy ? { policy: deps.config.authorityPolicy } : {}) },
@@ -6811,6 +6818,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 				const handoffPath = paramsWithResolvedCwd.handoffPath?.trim();
 				if (!handoffPath) return { content: [{ type: "text", text: `${action} requires handoffPath for the existing parallel handoff manifest.` }], isError: true, details: { mode: "management", results: [] } };
 				const manifestPath = path.isAbsolute(handoffPath) ? handoffPath : path.resolve(requestCwd, handoffPath);
+				if (action !== "lane.status" && !projectWriteAdmitted(manifestPath, sessionProjectTrusted(ctx))) return untrustedHandoffWrite(action);
 				try {
 					if (action === "lane.status") {
 						let manifest;

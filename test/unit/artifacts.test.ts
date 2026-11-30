@@ -20,11 +20,13 @@ describe("project write gate", () => {
 			const project = path.join(root, "project");
 			fs.mkdirSync(path.join(project, ".pi", "subagents"), { recursive: true });
 			fs.symlinkSync(path.join(project, ".pi"), path.join(root, "alias"), "dir");
+			fs.symlinkSync(path.join(".pi", "subagents", "missing.md"), path.join(project, "dangling.md"));
 			process.env.PI_CODING_AGENT_DIR = path.join(root, "home", ".pi", "agent");
 			for (const target of [
 				path.join(project, ".pi", "subagents", "artifacts", "out.md"),
 				path.join(project, ".PI", "subagents", "out.md"),
 				path.join(root, "alias", "subagents", "out.md"),
+				path.join(project, "dangling.md"),
 			]) {
 				assert.equal(projectWriteAdmitted(target, false), false, target);
 				assert.equal(projectWriteAdmitted(target, true), true, target);
