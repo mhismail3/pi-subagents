@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { getProjectSubagentsDir } from "../../shared/artifacts.ts";
+import { getProjectSubagentsDir, projectWriteAdmitted } from "../../shared/artifacts.ts";
 import { writePrivateAtomicJson } from "../../shared/atomic-json.ts";
 import { withFileLease } from "../../shared/file-lease.ts";
 import { shortenPath } from "../../shared/formatters.ts";
@@ -16,7 +16,7 @@ import { validateExecutionAcceptance } from "../shared/acceptance.ts";
 import type { ResolvedSubagentCapabilityCeiling } from "../shared/capability-ceiling.ts";
 import { previewSimpleWorkflowRun } from "../../workflows/scripted-workflow.ts";
 import { resolveGitRepositoryIdentity } from "../../workflows/chat-progress.ts";
-import { getConfigDirName, readStatus } from "../../shared/utils.ts";
+import { getConfigDirName, readStatus, sessionProjectTrusted } from "../../shared/utils.ts";
 import { normalizeWorktreeBaseRef } from "../shared/worktree.ts";
 import { deepFreezeWorkflowArgs, normalizeWorkflowArgs } from "../../workflows/workflow-resources.ts";
 import { readMission, resolveMissionStoreLocation, validateMissionId } from "../../missions/store.ts";
@@ -350,13 +350,25 @@ function parseSchedule(value: unknown, file: string): ScheduleRecord {
 class ScheduleStore {
 	readonly root: string;
 	private readonly projectCwd?: string;
+	private readonly trusted: () => boolean;
 
-	constructor(root: string, projectCwd?: string) {
+	constructor(root: string, projectCwd?: string, trusted: () => boolean = () => false) {
 		this.root = root;
 		this.projectCwd = projectCwd;
+		this.trusted = trusted;
+	}
+
+	/** A project schedule root is Pi project state: it is written only while the session's project is trusted now. */
+	writableNow(): boolean {
+		return projectWriteAdmitted(this.root, this.trusted());
+	}
+
+	private writable(): void {
+		if (!this.writableNow()) throw new Error("Project schedules are stored inside the project, so they change only in a trusted project.");
 	}
 
 	directory(id: string, create = false): string {
+		if (create) this.writable();
 		return scheduleDir(this.root, id, create, this.projectCwd);
 	}
 
@@ -386,10 +398,12 @@ class ScheduleStore {
 	}
 
 	write(record: ScheduleRecord): void {
+		this.writable();
 		writePrivateAtomicJson(path.join(scheduleDir(this.root, record.id, true, this.projectCwd), "schedule.json"), record);
 	}
 
 	delete(id: string): void {
+		this.writable();
 		fs.rmSync(scheduleDir(this.root, id, false, this.projectCwd), { recursive: true, force: true });
 	}
 
@@ -412,6 +426,7 @@ class ScheduleStore {
 	}
 
 	writeRun(schedule: ScheduleRecord, run: ScheduleRunRecord, event: string): void {
+		this.writable();
 		const dir = scheduleDir(this.root, schedule.id, true, this.projectCwd);
 		writePrivateAtomicJson(path.join(dir, "runs", `${run.id}.json`), run);
 		// Sessions sharing this project update history.json from their own snapshots.
@@ -426,6 +441,7 @@ class ScheduleStore {
 	}
 
 	appendEvent(schedule: ScheduleRecord, event: string): void {
+		this.writable();
 		const dir = scheduleDir(this.root, schedule.id, true, this.projectCwd);
 		fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 		fs.appendFileSync(path.join(dir, "events.jsonl"), `${JSON.stringify({ schemaVersion: 1, timestamp: new Date().toISOString(), event, scheduleId: schedule.id })}\n`, { encoding: "utf-8", mode: 0o600 });
@@ -557,7 +573,8 @@ function snapshotContext(ctx: ExtensionContext, cwd: string): ExtensionContext {
 			return typeof value === "function" ? value.bind(target) : value;
 		},
 	});
-	return { ...ctx, cwd, sessionManager };
+	// Trust is read live: a schedule firing after trust is revoked must see it.
+	return { ...ctx, cwd, sessionManager, isProjectTrusted: () => sessionProjectTrusted(ctx) };
 }
 
 /**
@@ -839,6 +856,8 @@ export class ScheduledRunManager {
 	}
 
 	private restore(store: ScheduleStore): void {
+		// An untrusted session neither arms nor reconciles project schedules: both write the store.
+		if (!store.writableNow()) return;
 		for (const schedule of store.list()) this.restoreOne(store, schedule);
 	}
 
@@ -1153,7 +1172,7 @@ export class ScheduledRunManager {
 		else if (!this.contexts.has(root)) throw new Error(`Cannot use project '${projectCwd}' until that project has been opened in this runtime.`);
 		let store = this.stores.get(root);
 		if (!store) {
-			store = new ScheduleStore(root, this.deps.storeRoot === undefined ? projectCwd : undefined);
+			store = new ScheduleStore(root, this.deps.storeRoot === undefined ? projectCwd : undefined, () => sessionProjectTrusted(this.contexts.get(root)));
 			this.stores.set(root, store);
 			this.restore(store);
 		} else if (contextChanged) {

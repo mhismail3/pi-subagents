@@ -134,7 +134,8 @@ export function getProjectArtifactsDir(cwd: string): string {
 	return path.join(getProjectSubagentsDir(cwd), "artifacts");
 }
 
-function existingRealPath(target: string): string {
+/** The real path of `target`: its nearest existing ancestor resolved through symlinks, plus the missing tail. */
+export function existingRealPath(target: string): string {
 	let existing = path.resolve(target);
 	const missing: string[] = [];
 	while (!fs.existsSync(existing)) {
@@ -149,9 +150,10 @@ function existingRealPath(target: string): string {
 /** Pi project state is any path inside a project config directory (`.pi`), except the user's own agent directory. */
 function isPiProjectState(target: string): boolean {
 	const agentDirs = [path.resolve(getAgentDir()), existingRealPath(getAgentDir())];
-	const configDirs = new Set([".pi", getConfigDirName()]);
+	// Case-folded: a case-insensitive volume opens `.PI` as `.pi`.
+	const configDirs = new Set([".pi", getConfigDirName().toLowerCase()]);
 	return [path.resolve(target), existingRealPath(target)].some((candidate) =>
-		candidate.split(path.sep).some((segment) => configDirs.has(segment))
+		candidate.split(path.sep).some((segment) => configDirs.has(segment.toLowerCase()))
 		&& !agentDirs.some((dir) => candidate === dir || candidate.startsWith(`${dir}${path.sep}`)));
 }
 

@@ -440,7 +440,7 @@ Set `storeRoot` to keep durable schedules outside project repositories. It must 
 { "scheduledRuns": { "storeRoot": "~/.local/share/pi-subagents/schedules" } }
 ```
 
-When `storeRoot` is omitted, schedules remain at `<cwd>/.pi/subagents/schedules`.
+When `storeRoot` is omitted, schedules remain at `<cwd>/.pi/subagents/schedules`, and an untrusted session neither changes nor fires them.
 
 ## `parallel`
 
@@ -630,7 +630,7 @@ Controls where subagent artifact files (inputs, outputs, transcripts, metadata) 
 
 Scripted workflows use the same directory: their child outputs go under `outputs/<workflowRunId>/` in it.
 
-Every run write path (launch, resume, worktree and workflow children) passes one check when the run starts: a path inside a project `.pi` directory is written only while the session's project is trusted now. Otherwise, including a run resumed after trust is revoked, that file is saved under the run's session or temp artifacts in `untrusted-project-writes/`.
+Every write pi-subagents itself makes passes one check: a path inside a project `.pi` directory (any case, after symlinks) is written only while the session's project is trusted now. Run outputs (launch, resume, worktree and workflow children) that fail it are saved under the run's session or temp artifacts in `untrusted-project-writes/`; a project `sessionDir`, schedule changes, `worktree.cleanup` and `project.open`/`project.close` are refused. Tools a child runs (such as `write` or `bash`) are not covered by this check.
 
 The `"session"` option uses the same directory that `cleanupAllArtifactDirs` already scans for age-based cleanup, so artifacts are still cleaned up automatically.
 

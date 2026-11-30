@@ -38,9 +38,10 @@ function createExecutor(authorityPolicy?: AuthorityPolicyConfig, childSafe = fal
 	});
 }
 
-function ctx(ui?: { confirm: () => Promise<boolean> }) {
+function ctx(ui?: { confirm: () => Promise<boolean> }, trusted = true) {
 	return {
 		cwd: os.tmpdir(),
+		isProjectTrusted: () => trusted,
 		hasUI: Boolean(ui),
 		...(ui ? { ui } : {}),
 		sessionManager: { getSessionId() { return "session"; }, getSessionFile() { return null; } },
@@ -48,8 +49,8 @@ function ctx(ui?: { confirm: () => Promise<boolean> }) {
 	} as any;
 }
 
-async function run(action: string, policy?: AuthorityPolicyConfig, ui?: { confirm: () => Promise<boolean> }, childSafe = false): Promise<{ text: string; isError?: boolean }> {
-	const result = await createExecutor(policy, childSafe).execute(action, { action }, new AbortController().signal, undefined, ctx(ui));
+async function run(action: string, policy?: AuthorityPolicyConfig, ui?: { confirm: () => Promise<boolean> }, childSafe = false, trusted = true): Promise<{ text: string; isError?: boolean }> {
+	const result = await createExecutor(policy, childSafe).execute(action, { action }, new AbortController().signal, undefined, ctx(ui, trusted));
 	return { text: result.content.find((entry) => entry.type === "text")?.text ?? "", ...(result.isError === undefined ? {} : { isError: result.isError }) };
 }
 
@@ -87,6 +88,13 @@ describe("inspector and project pane authority policy", () => {
 
 		assert.equal(isError, true);
 		assert.match(text, /Authority policy forbids action 'project\.open'\./);
+	});
+
+	it("refuses project.open in an untrusted project before reaching Herdr", async () => {
+		const { text, isError } = await withoutHerdr(() => run("project.open", { projectOpen: "auto" }, undefined, false, false));
+
+		assert.equal(isError, true);
+		assert.match(text, /runs only in a trusted project/);
 	});
 
 	it("runs project.open unprompted when the policy opts back in to auto", async () => {

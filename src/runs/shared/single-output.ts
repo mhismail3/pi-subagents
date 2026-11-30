@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { Message } from "@earendil-works/pi-ai";
-import { admitRunWritePath, type RunWriteScope } from "../../shared/artifacts.ts";
+import { admitRunWritePath, existingRealPath, type RunWriteScope } from "../../shared/artifacts.ts";
 import type { OutputMode, SavedOutputReference } from "../../shared/types.ts";
 
 const READ_ONLY_OUTPUT_TOOLS = new Set([
@@ -184,20 +184,9 @@ export function validateFileOnlyOutputMode(outputMode: OutputMode | undefined, o
 	return undefined;
 }
 
-export function resolveSingleOutputClaimPath(outputPath: string): string {
-	let existing = path.resolve(outputPath);
-	const missingSegments: string[] = [];
-	while (!fs.existsSync(existing)) {
-		missingSegments.unshift(path.basename(existing));
-		const parent = path.dirname(existing);
-		if (parent === existing) break;
-		existing = parent;
-	}
-	return path.join(fs.realpathSync(existing), ...missingSegments);
-}
 
 function outputClaimError(outputPath: string, expectedClaimPath: string | undefined): string | undefined {
-	if (expectedClaimPath && resolveSingleOutputClaimPath(outputPath) !== expectedClaimPath) return "Output path changed after it was claimed.";
+	if (expectedClaimPath && existingRealPath(outputPath) !== expectedClaimPath) return "Output path changed after it was claimed.";
 	return undefined;
 }
 

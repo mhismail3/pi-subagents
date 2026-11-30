@@ -62,9 +62,10 @@ function git(cwd: string, args: string[]): void {
 	execFileSync("git", args, { cwd, stdio: "ignore" });
 }
 
-function context(cwd: string, sessionId = "session-a"): ExtensionContext {
+function context(cwd: string, sessionId = "session-a", trusted = true): ExtensionContext {
 	return {
 		cwd,
+		isProjectTrusted: () => trusted,
 		sessionManager: {
 			getSessionId: () => sessionId,
 			getSessionFile: () => path.join(cwd, `${sessionId}.jsonl`),
@@ -433,6 +434,23 @@ describe("project schedule management", () => {
 			launch: async () => ({ content: [{ type: "text", text: "unused" }], details: { mode: "management", results: [] } }),
 		});
 		assert.doesNotThrow(() => manager.bindSession(context(project)));
+	});
+
+	it("an untrusted session creates no project schedule", async () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-schedule-untrusted-"));
+		roots.push(root);
+		const project = path.join(root, "project");
+		fs.mkdirSync(project);
+		const ctx = context(project, "session-a", false);
+		const manager = createScheduledRunManager({
+			config: { scheduledRuns: { enabled: true } },
+			launch: async () => ({ content: [{ type: "text", text: "unused" }], details: { mode: "management", results: [] } }),
+		});
+		manager.bindSession(ctx);
+		const result = await manager.handleToolCall({ action: "schedule.create", id: "untrusted", every: "1h", workflowScript: "return 1" }, ctx);
+		assert.equal(result.isError, true);
+		assert.match(text(result), /trusted project/);
+		assert.equal(fs.existsSync(path.join(project, ".pi")), false);
 	});
 
 	it("rejects direct schedule targets and requires a workflow script", async () => {

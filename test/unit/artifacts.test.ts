@@ -8,8 +8,35 @@ import {
 	getProjectArtifactPackagingWarning,
 	getProjectArtifactsDir,
 	getProjectSubagentsDir,
+	projectWriteAdmitted,
 } from "../../src/shared/artifacts.ts";
 import { TEMP_ARTIFACTS_DIR } from "../../src/shared/types.ts";
+
+describe("project write gate", () => {
+	it("refuses Pi project state while untrusted, by any case or symlink, and admits the agent dir", () => {
+		const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagents-gate-")));
+		const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+		try {
+			const project = path.join(root, "project");
+			fs.mkdirSync(path.join(project, ".pi", "subagents"), { recursive: true });
+			fs.symlinkSync(path.join(project, ".pi"), path.join(root, "alias"), "dir");
+			process.env.PI_CODING_AGENT_DIR = path.join(root, "home", ".pi", "agent");
+			for (const target of [
+				path.join(project, ".pi", "subagents", "artifacts", "out.md"),
+				path.join(project, ".PI", "subagents", "out.md"),
+				path.join(root, "alias", "subagents", "out.md"),
+			]) {
+				assert.equal(projectWriteAdmitted(target, false), false, target);
+				assert.equal(projectWriteAdmitted(target, true), true, target);
+			}
+			assert.equal(projectWriteAdmitted(path.join(project, "report.md"), false), true);
+			assert.equal(projectWriteAdmitted(path.join(root, "home", ".pi", "agent", "sessions", "x.jsonl"), false), true);
+		} finally {
+			if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR; else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+			fs.rmSync(root, { recursive: true, force: true });
+		}
+	});
+});
 
 describe("project-local artifact paths", () => {
 	const tempDirs: string[] = [];
