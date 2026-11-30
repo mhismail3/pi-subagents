@@ -239,6 +239,7 @@ import { deriveChildSessionName } from "../../shared/child-session-name.ts";
 import { editDistance, hasSingleAdjacentTransposition } from "../../shared/edit-distance.ts";
 import { waitToolName } from "../../shared/wait-tool-name.ts";
 
+const UNTRUSTED_SESSION_DIR = "sessionDir is inside a project .pi directory, so it is used only in a trusted project.";
 const MUTATING_MANAGEMENT_ACTIONS = new Set(["command.yield", "command.cancel", "create", "update", "delete", "eject", "disable", "enable", "reset", "grant-spawn-budget", "watchdog.configure", "mission.create", "mission.update", "mission.resolve-decision", "mission.attach-run", "mission.close", "inspector.open", "inspector.close", "project.open", "project.close", "worktree.discard", "worktree.cleanup", "lane.recordMerge", "lane.recordSupersession", "refine", "refine.rollback", "dismiss", "schedule.create", "schedule.pause", "schedule.resume", "schedule.run", "schedule.run-due", "schedule.delete"]);
 const DESTRUCTIVE_MANAGEMENT_ACTIONS = new Set(["command.cancel", "delete", "eject", "disable", "reset", "mission.close", "worktree.discard", "refine.rollback", "inspector.close", "project.close", "stop", "interrupt", "schedule.delete"]);
 
@@ -2434,7 +2435,7 @@ async function resumeAsyncRun(input: {
 		artifactConfig,
 		shareEnabled: recoveryDescriptor?.share ?? input.params.share === true,
 		sessionRoot: input.deps.getSubagentSessionRoot(parentSessionFile ?? revivalSessionFile),
-		...(recoveryDescriptor?.sessionDir ? { sessionDir: recoveryDescriptor.sessionDir } : {}),
+		...(recoveryDescriptor?.sessionDir && projectWriteAdmitted(recoveryDescriptor.sessionDir, projectTrusted) ? { sessionDir: recoveryDescriptor.sessionDir } : {}),
 		sessionFile: revivalSessionFile,
 		sessionOwnerId: target.sessionOwnerId,
 		revivalLease: {
@@ -5880,6 +5881,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 				const workflowSessionRoot = requestParams.sessionDir
 					? path.resolve(deps.expandTilde(requestParams.sessionDir))
 					: trustedSessionRoots(ctx.sessionManager.getSessionFile() ?? null, deps)[0];
+				if (requestParams.sessionDir && workflowSessionRoot && !projectWriteAdmitted(workflowSessionRoot, sessionProjectTrusted(ctx))) return buildRequestedModeError(requestParams, UNTRUSTED_SESSION_DIR);
 				const asyncDir = path.join(DIRS.async, workflowRunId);
 				const resultPath = resultFilePath(DIRS.results, workflowRunId);
 				const statusPath = path.join(asyncDir, "status.json");
@@ -7280,6 +7282,9 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 				if (deps.allowMutatingManagementActions === false && MUTATING_MANAGEMENT_ACTIONS.has(action)) {
 					return { content: [{ type: "text", text: `Action '${action}' is not available from child-safe subagent fanout mode.` }], isError: true, details: { mode: "management", results: [] } };
 				}
+				if (action !== "project.status" && !projectWriteAdmitted(getProjectSubagentsDir(requestCwd), sessionProjectTrusted(ctx))) {
+					return { content: [{ type: "text", text: `Herdr project panes record their binding inside the project, so ${action} runs only in a trusted project.` }], isError: true, details: { mode: "management", results: [] } };
+				}
 				deps.state.currentSessionId = resolveCurrentSessionId(ctx.sessionManager);
 				return handleHerdrProjectPaneAction(action as (typeof HERDR_PROJECT_PANE_ACTIONS)[number], paramsWithResolvedCwd, { cwd: requestCwd, state: deps.state, signal });
 			}
@@ -8107,7 +8112,12 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 		if (effectiveParams.sessionDir) {
 			// An explicit sessionDir is a root keyed by this launch's run id so
 			// concurrent children resolve distinct per-child session files.
-			sessionRoot = path.join(path.resolve(deps.expandTilde(effectiveParams.sessionDir)), sessionRunId);
+			const requestedSessionDir = path.resolve(deps.expandTilde(effectiveParams.sessionDir));
+			if (!projectWriteAdmitted(requestedSessionDir, sessionProjectTrusted(ctx))) {
+				activeAsyncCapacity?.rollback();
+				return toExecutionErrorResult(effectiveParams, new Error(UNTRUSTED_SESSION_DIR), contextPolicy.contextSummary);
+			}
+			sessionRoot = path.join(requestedSessionDir, sessionRunId);
 		} else {
 			const baseSessionRoot = deps.config.defaultSessionDir
 				? path.resolve(deps.expandTilde(deps.config.defaultSessionDir))

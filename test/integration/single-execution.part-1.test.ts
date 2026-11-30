@@ -4226,6 +4226,16 @@ Answer only from the supplied synthetic text.
 		assert.deepEqual(written.map((entry) => entry.name), []);
 	});
 
+	it("refuses a sessionDir inside the project .pi while untrusted", { skip: !createSubagentExecutor ? "executor not importable" : undefined }, async () => {
+		const executor = makeExecutor([makeAgent("worker")]);
+		const sessionDir = path.join(tempDir, ".PI", "sessions");
+		const result = await executor.execute("untrusted-session-dir", { agent: "worker", task: "Work", sessionDir }, new AbortController().signal, undefined, { ...makeMinimalCtx(tempDir), isProjectTrusted: () => false } as never);
+		assert.equal(result.isError, true);
+		assert.match(result.content[0]?.text ?? "", /trusted project/);
+		assert.equal(mockPi.callCount(), 0);
+		assert.equal(fs.readdirSync(tempDir).some((name) => name.toLowerCase() === ".pi"), false);
+	});
+
 	it("resumes a trusted remote-machine workflow child outside the local project artifacts once trust is revoked", { skip: !createSubagentExecutor ? "executor not importable" : process.platform === "win32" ? "Herdr placement is POSIX-only" : undefined }, async () => {
 		const remoteRoot = path.join(path.dirname(tempDir), `${path.basename(tempDir)}-remote`);
 		fs.mkdirSync(remoteRoot, { recursive: true });

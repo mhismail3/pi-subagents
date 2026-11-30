@@ -555,7 +555,7 @@ Set `storeRoot` to keep durable schedules outside project repositories. It must 
 { "scheduledRuns": { "storeRoot": "~/.local/share/pi-subagents/schedules" } }
 ```
 
-When `storeRoot` is omitted, schedules remain at `<cwd>/.pi/subagents/schedules`.
+When `storeRoot` is omitted, schedules remain at `<cwd>/.pi/subagents/schedules`, and an untrusted session neither changes nor fires them.
 
 ## `parallel`
 
@@ -747,7 +747,7 @@ Controls where subagent artifact files (inputs, outputs, transcripts, metadata) 
 
 Scripted workflows use the same directory: their child outputs go under `outputs/<workflowRunId>/` in it.
 
-Every run write path (launch, resume, worktree and workflow children) passes one check when the run starts: a path inside a project `.pi` directory is written only while the session's project is trusted now. Otherwise, including a run resumed after trust is revoked, that file is saved under the run's session or temp artifacts in `untrusted-project-writes/`.
+Every write pi-subagents itself makes passes one check: a path inside a project `.pi` directory (any case, after symlinks) is written only while the session's project is trusted now. Run outputs (launch, resume, worktree and workflow children) that fail it are saved under the run's session or temp artifacts in `untrusted-project-writes/`; a project `sessionDir`, schedule changes, `worktree.cleanup` and `project.open`/`project.close` are refused. Tools a child runs (such as `write` or `bash`) are not covered by this check.
 
 The `"session"` option uses the same directory that `cleanupAllArtifactDirs` already scans for age-based cleanup, so artifacts are still cleaned up automatically: files older than `artifactConfig.cleanupDays` (default 7, `0` turns cleanup off) are removed, including those in nested folders such as workflow `outputs/`. `handoffs/` and `worktree-diffs/` are kept, because they record worktrees that can be kept longer than that. The same setting covers forked children: each one writes a copy of the parent's session file to `<parent session file without .jsonl>/forks/<run id>/`, and once a day at extension load a copy is deleted when nothing has written to it for `cleanupDays` and its async run is not queued or running; the forked child's own artifacts, which live in that folder, go with it. Resuming a child after its copy is deleted fails with an error that says so.
 

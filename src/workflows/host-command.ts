@@ -4,7 +4,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { quoteExecutableForShell } from "../runs/shared/acceptance.ts";
 import { createOwnedProcessTreeController, type OwnedProcessTreeController } from "../runs/background/owned-process-tree.ts";
-import { resolveSingleOutputClaimPath } from "../runs/shared/single-output.ts";
+import { existingRealPath } from "../shared/artifacts.ts";
 import { DEFAULT_FILE_SYSTEM_RETRY_DELAYS_MS, runFileSystemOperationWithRetry } from "../shared/file-system-retry.ts";
 
 const MAX_COMMAND_BYTES = 16 * 1024;
@@ -92,7 +92,7 @@ function appendBounded(current: string, chunk: Buffer, limit: number): string {
 }
 
 export function resolveWorkflowHostOutputClaimPath(outputPath: string): string {
-	return resolveSingleOutputClaimPath(outputPath);
+	return existingRealPath(outputPath);
 }
 
 function assertSafeExplicitOutput(cwd: string, outputPath: string, key: string): string {
