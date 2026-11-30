@@ -141,10 +141,17 @@ export function getProjectArtifactsDir(cwd: string): string {
 }
 
 /** The real path of `target`: its nearest existing ancestor resolved through symlinks, plus the missing tail. */
-export function existingRealPath(target: string): string {
+export function existingRealPath(target: string, depth = 0): string {
 	let existing = path.resolve(target);
 	const missing: string[] = [];
-	while (!fs.existsSync(existing)) {
+	for (;;) {
+		let stat: fs.Stats | undefined;
+		try { stat = fs.lstatSync(existing); } catch { stat = undefined; }
+		// A dangling symlink is followed to the path a write through it would create.
+		if (stat?.isSymbolicLink() && !fs.existsSync(existing) && depth < 40) {
+			return existingRealPath(path.join(path.resolve(path.dirname(existing), fs.readlinkSync(existing)), ...missing), depth + 1);
+		}
+		if (stat) break;
 		const parent = path.dirname(existing);
 		if (parent === existing) break;
 		missing.unshift(path.basename(existing));

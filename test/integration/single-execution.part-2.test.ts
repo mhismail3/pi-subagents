@@ -750,6 +750,16 @@ if (!fs.existsSync(${JSON.stringify(holdPath)})) { console.log('{}'); } else {
 			attestedAt: "2026-08-27T16:23:00.000Z",
 		};
 
+		const untrustedManifest = path.join(tempDir, ".pi", "subagents", "artifacts", "handoff.json");
+		fs.mkdirSync(path.dirname(untrustedManifest), { recursive: true });
+		fs.copyFileSync(manifestPath, untrustedManifest);
+		const untrustedBefore = fs.readFileSync(untrustedManifest, "utf-8");
+		const untrusted = await executor.execute("lane-record-untrusted", { action: "lane.recordMerge", laneId: "lane-action", handoffPath: untrustedManifest, merge }, new AbortController().signal, undefined, { ...makeMinimalCtx(tempDir), isProjectTrusted: () => false } as never);
+		assert.equal(untrusted.isError, true);
+		assert.match(untrusted.content[0]?.text ?? "", /trusted project/);
+		assert.equal(fs.readFileSync(untrustedManifest, "utf-8"), untrustedBefore);
+		assert.deepEqual(fs.readdirSync(path.dirname(untrustedManifest)), ["handoff.json"]);
+
 		const recorded = await executor.execute(
 			"lane-record-action",
 			{ action: "lane.recordMerge", laneId: "lane-action", handoffPath: manifestPath, merge },
