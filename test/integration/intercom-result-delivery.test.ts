@@ -1090,6 +1090,41 @@ describe("intercom result delivery cutover", { skip: !available ? "executor not 
 		}
 	});
 
+	it("releases resume capacity when an attached chain or default output is refused", async () => {
+		const sourceRunId = `resume-capacity-refusal-${Date.now()}`;
+		const sourceAsyncDir = path.join(ASYNC_DIR, sourceRunId);
+		const sourceResultPath = path.join(RESULTS_DIR, `${sourceRunId}.json`);
+		const sourceSession = path.join(tempDir, "capacity-refusal-child.jsonl");
+		const parentSessionId = `session-resume-capacity-refusal-${Date.now()}`;
+		const output = `${tempDir}${path.sep}missing${path.sep}..${path.sep}report.md`;
+		try {
+			fs.mkdirSync(sourceAsyncDir, { recursive: true });
+			fs.mkdirSync(RESULTS_DIR, { recursive: true });
+			fs.writeFileSync(sourceSession, "", "utf-8");
+			fs.writeFileSync(path.join(sourceAsyncDir, "status.json"), JSON.stringify({ runId: sourceRunId, sessionId: parentSessionId, mode: "single", state: "complete", startedAt: 100, lastUpdate: 200, cwd: tempDir, steps: [{ agent: "worker", status: "complete", sessionFile: sourceSession }] }), "utf-8");
+			fs.writeFileSync(sourceResultPath, JSON.stringify({ id: sourceRunId, sessionId: parentSessionId, agent: "worker", mode: "single", success: true, state: "complete", summary: "done", results: [{ agent: "worker", output: "done", success: true, sessionFile: sourceSession }] }), "utf-8");
+			writeRecoveryDescriptor(sourceAsyncDir, sourceRunId, "worker", { outputPath: output });
+			const { executor, events } = makeExecutor({ agents: [makeAgent("worker"), makeAgent("reviewer")], maxActiveAsyncRunsPerSession: 1 });
+			const ctx = { ...makeMinimalCtx(tempDir), isProjectTrusted: () => false };
+			ctx.sessionManager.getSessionId = () => parentSessionId;
+			for (const [name, params] of [
+				["chain", { chain: [{ agent: "reviewer", task: "Review: {previous}", output }] }],
+				["default-output", { message: "Continue", output: true, acceptance: false }],
+			] as const) {
+				const result = await executor.execute(`resume-capacity-${name}`, { action: "resume", id: sourceRunId, ...params }, new AbortController().signal, undefined, ctx);
+				assert.equal(result.isError, true, `${name}: ${result.content[0]?.text}`);
+				assert.match(result.content[0]?.text ?? "", /contains '\.\.'/);
+				assert.deepEqual(getActiveAsyncCapacitySnapshot(parentSessionId, 1), { used: 0, limit: 1 }, name);
+			}
+			assert.equal(mockPi.callCount(), 0);
+			assert.equal(events.emitted.some((entry) => entry.channel === SUBAGENT_ASYNC_STARTED_EVENT), false);
+		} finally {
+			fs.rmSync(sourceAsyncDir, { recursive: true, force: true });
+			fs.rmSync(sourceResultPath, { force: true });
+			fs.rmSync(path.join(ACTIVE_ASYNC_CAPACITY_DIR, activeAsyncCapacitySessionKey(parentSessionId)), { recursive: true, force: true });
+		}
+	});
+
 	for (const workflow of [false, true]) it(`${workflow ? "workflow string resume" : "resume action"} revives completed multi-child async runs by index`, async () => {
 		mockPi.onCall({ output: "revived async child b" });
 		const runId = `resume-revive-multi-${Date.now()}`;

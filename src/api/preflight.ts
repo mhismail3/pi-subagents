@@ -48,7 +48,8 @@ export type SubagentLaunchContractReasonCode =
 	| "thinking_ceiling"
 	| "model_scope"
 	| "invalid_extension_bindings"
-	| "invalid_intercom_bridge";
+	| "invalid_intercom_bridge"
+	| "invalid_output";
 
 export type SubagentLaunchContractDiagnosticCode = SubagentLaunchContractReasonCode | "host_required" | "snapshot_warning" | "workspace_scope_authority";
 
@@ -487,7 +488,13 @@ export async function resolveSubagentLaunchContract(input: SubagentLaunchContrac
 	const artifactsEnabled = input.artifacts !== false;
 	const artifactsDir = artifactsEnabled ? getArtifactsDir(input.parentSessionFile ?? null, effectiveCwd, input.artifactDir, projectTrusted) : undefined;
 	const artifactPaths = artifactsDir ? getArtifactPaths(artifactsDir, runId, agent.name, 0) : undefined;
-	const outputPath = resolveSingleOutputPath(behavior.output, { projectTrusted, ...(artifactsDir ? { artifactsDir } : {}) }, effectiveCwd, effectiveCwd, artifactsDir ? path.join(artifactsDir, "outputs", runId) : undefined);
+	let outputPath: string | undefined;
+	try {
+		outputPath = resolveSingleOutputPath(behavior.output, { projectTrusted, ...(artifactsDir ? { artifactsDir } : {}) }, effectiveCwd, effectiveCwd, artifactsDir ? path.join(artifactsDir, "outputs", runId) : undefined);
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		return { ok: false, code: "invalid_output", message, diagnostics: [...diagnostics, { code: "invalid_output", severity: "error", message }] };
+	}
 	// An explicit sessionDir is a root keyed by the child run id, matching the
 	// sibling sessionRoot derivation; hosts omitting runId get the documented
 	// deterministic "preflight" placeholder.

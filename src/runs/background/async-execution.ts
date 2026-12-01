@@ -1178,22 +1178,27 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 			envValue: params.toolTimeoutMsEnv ?? toolTimeoutFromEnv(),
 		});
 		if (resolvedToolTimeout.error) throw new AsyncStartValidationError(resolvedToolTimeout.error);
-		const launchPlan = planChildLaunch({
-			agentConfig: a,
-			stepOverrides: buildStepOverrides(s),
-			task: s.task,
-			originalTask,
-			runnerCwd,
-			runtimeCwd: ctx.cwd,
-			stepCwdInput: s.cwd,
-			behaviorCwd,
-			...(machine ? { machineCwd: machine.cwd } : {}),
-			chainSkills,
-			outputBaseDir,
-			writeScope: { projectTrusted: ctx.projectTrusted === true, ...(outputBaseDir ? { artifactsDir: outputBaseDir } : {}) },
-			parallelOutputNamespace,
-			resolvedBehavior: effectiveBehavior,
-		});
+		let launchPlan: ReturnType<typeof planChildLaunch>;
+		try {
+			launchPlan = planChildLaunch({
+				agentConfig: a,
+				stepOverrides: buildStepOverrides(s),
+				task: s.task,
+				originalTask,
+				runnerCwd,
+				runtimeCwd: ctx.cwd,
+				stepCwdInput: s.cwd,
+				behaviorCwd,
+				...(machine ? { machineCwd: machine.cwd } : {}),
+				chainSkills,
+				outputBaseDir,
+				writeScope: { projectTrusted: ctx.projectTrusted === true, ...(outputBaseDir ? { artifactsDir: outputBaseDir } : {}) },
+				parallelOutputNamespace,
+				resolvedBehavior: effectiveBehavior,
+			});
+		} catch (error) {
+			throw new AsyncStartValidationError(error instanceof Error ? error.message : String(error));
+		}
 		const { stepCwd, instructionCwd, readExistenceCwd, behavior, namespaceOutputPath, outputPath, skillNames } = launchPlan;
 		const { resolved: resolvedSkills, missing: missingSkills } = resolveSkillsWithFallback(
 			skillNames,
