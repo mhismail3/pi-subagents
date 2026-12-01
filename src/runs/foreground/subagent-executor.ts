@@ -5,7 +5,7 @@ import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { discoverAgents, discoverAgentsAll, findBlockingAgentDiagnostic, formatUnknownAgentError, resolveAgentName, unknownAgentDiagnosticContext, type AgentConfig, type AgentDiscoveryDiagnostic, type AgentScope, type UnknownAgentDiagnosticContext } from "../../agents/agents.ts";
-import { admitRunWritePath, getArtifactsDir, getProjectArtifactPackagingWarning, getProjectSubagentsDir, projectWriteAdmitted } from "../../shared/artifacts.ts";
+import { getArtifactsDir, getProjectArtifactPackagingWarning, getProjectSubagentsDir, projectWriteAdmitted } from "../../shared/artifacts.ts";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
 import { statusWithLifecycleProjection } from "../shared/async-status-persistence.ts";
 import { createCapacityResilientJsonWriter } from "../../shared/capacity-resilient-json.ts";
@@ -3748,7 +3748,9 @@ function workflowHostCommandRunner(input: {
 		const authorizationError = input.authorize?.(key, params);
 		if (authorizationError) throw new Error(authorizationError);
 		const defaultOutputPath = path.join(input.artifactsDir, "outputs", sanitizeRunPathSegment(input.workflowRunId), "host", `${sanitizeRunPathSegment(key)}.log`);
-		const outputPath = params.output ? admitRunWritePath(path.resolve(input.workflowCwd, params.output), { projectTrusted: input.projectTrusted, artifactsDir: input.artifactsDir }) : defaultOutputPath;
+		const outputPath = params.output ? path.resolve(input.workflowCwd, params.output) : defaultOutputPath;
+		// Refused before the host step creates any directory or runs its command.
+		if (params.output && !projectWriteAdmitted(path.isAbsolute(params.output) ? params.output : `${input.workflowCwd}${path.sep}${params.output}`, input.projectTrusted)) throw new Error(`runs.host('${key}') output is inside a project .pi directory, so it is written only in a trusted project.`);
 		const claimPath = resolveWorkflowHostOutputClaimPath(outputPath);
 		const previous = input.claimedOutputPaths.get(claimPath);
 		if (previous) throw new Error(`runs.host('${key}') output path is already claimed by '${previous}': ${outputPath}.`);
