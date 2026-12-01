@@ -226,6 +226,13 @@ import {
 } from "../../shared/types.ts";
 import { deriveChildSessionName } from "../../shared/child-session-name.ts";
 
+/** The output refusal as a message, checked before a launch has side effects (it otherwise throws later, possibly in a detached body). */
+function outputRefusal(output: unknown, projectTrusted: boolean): string | undefined {
+	if (typeof output !== "string") return undefined;
+	try { resolveSingleOutputPath(output, { projectTrusted }, process.cwd()); return undefined; }
+	catch (error) { return error instanceof Error ? error.message : String(error); }
+}
+
 function untrustedHandoffWrite(action: string): AgentToolResult<Details> {
 	return { content: [{ type: "text", text: `The handoff manifest is inside a project .pi directory, so ${action} runs only in a trusted project.` }], isError: true, details: { mode: "management", results: [] } };
 }
@@ -2213,6 +2220,8 @@ async function resumeAsyncRun(input: {
 	if (acceptanceErrors.length > 0) {
 		return { content: [{ type: "text", text: `Cannot resume: ${acceptanceErrors.join(" ")}` }], isError: true, details: { mode: "management", results: [] } };
 	}
+	const resumeOutputRefusal = outputRefusal(input.params.output !== undefined ? input.params.output : foregroundContract?.output ?? recoveryDescriptor?.outputPath, sessionProjectTrusted(input.ctx));
+	if (resumeOutputRefusal) return { content: [{ type: "text", text: `Cannot resume: ${resumeOutputRefusal}` }], isError: true, details: { mode: "management", results: [] } };
 	const runId = randomUUID();
 	const topLevelResume = depth === 0 && !inheritedNestedRoute(input.deps) && !input.params.workflowParentRunId;
 	let activeAsyncCapacity: ActiveAsyncCapacityHandle | undefined;
@@ -5519,6 +5528,8 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 			const boundedScriptPreview = scriptFirstLine.length > 100 ? `${scriptFirstLine.slice(0, 97)}...` : scriptFirstLine;
 			const derivedObjective = previewAgent ? `Workflow: ${previewAgent}` : boundedScriptPreview;
 			const workflowDepth = checkSubagentDepth(deps.config.maxSubagentDepth, deps.childRuntime).depth;
+			const workflowOutputRefusal = outputRefusal(requestParams.output, sessionProjectTrusted(ctx));
+			if (workflowOutputRefusal) return buildRequestedModeError(requestParams, workflowOutputRefusal);
 			const asyncWorkflow = requestParams.async !== false;
 			const topLevelAsyncWorkflow = asyncWorkflow
 				&& workflowDepth === 0

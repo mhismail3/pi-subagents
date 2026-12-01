@@ -3482,6 +3482,39 @@ Answer only from the supplied synthetic text.
 		assert.deepEqual(written.map((entry) => entry.name), []);
 	});
 
+	it("returns a tool error, not a throw, for an untrusted absolute '..' workflow or resume output", { skip: !createSubagentExecutor ? "executor not importable" : undefined }, async () => {
+		const output = `${tempDir}${path.sep}missing${path.sep}..${path.sep}report.md`;
+		const ctx = { ...makeMinimalCtx(tempDir), isProjectTrusted: () => false } as never;
+		const workflowControllers = new Map<string, AbortController>();
+		const executor = makeExecutor([makeAgent("worker")], {}, false, undefined, true, new Map(), workflowControllers);
+		const rejections: unknown[] = [];
+		const onRejection = (reason: unknown) => { rejections.push(reason); };
+		process.on("unhandledRejection", onRejection);
+		try {
+			const script = `return runs.run("w", { agent: "worker", task: "Work" });`;
+			for (const async of [true, false]) {
+				const result = await executor.execute(`dotdot-workflow-${async}`, { async, output, workflowScript: script }, new AbortController().signal, undefined, ctx);
+				assert.equal(result.isError, true, `async=${async}: ${result.content[0]?.text}`);
+				assert.match(result.content[0]?.text ?? "", /contains '\.\.'/);
+			}
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			assert.deepEqual(rejections, []);
+			assert.equal(workflowControllers.size, 0);
+			assert.equal(mockPi.callCount(), 0);
+
+			mockPi.onCall({ output: "first" });
+			const launched = await executor.execute("dotdot-first", { agent: "worker", task: "Work" }, new AbortController().signal, undefined, ctx);
+			assert.equal(launched.isError, undefined, launched.content[0]?.text);
+			const resumed = await executor.execute("dotdot-resume", { action: "resume", id: launched.details.runId, message: "Continue", output, acceptance: false }, new AbortController().signal, undefined, ctx);
+			assert.equal(resumed.isError, true, resumed.content[0]?.text);
+			assert.match(resumed.content[0]?.text ?? "", /contains '\.\.'/);
+			assert.equal(mockPi.callCount(), 1);
+			assert.equal(fs.existsSync(path.join(tempDir, "missing")), false);
+		} finally {
+			process.off("unhandledRejection", onRejection);
+		}
+	});
+
 	it("refuses a sessionDir inside the project .pi while untrusted", { skip: !createSubagentExecutor ? "executor not importable" : undefined }, async () => {
 		const executor = makeExecutor([makeAgent("worker")]);
 		const sessionDir = path.join(tempDir, ".PI", "sessions");
