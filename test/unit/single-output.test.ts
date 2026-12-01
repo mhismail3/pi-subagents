@@ -50,6 +50,23 @@ describe("normalizeSingleOutputOverride", () => {
 const TRUSTED = { projectTrusted: true };
 
 describe("resolveSingleOutputPath", () => {
+	it("refuses an untrusted absolute output with a `..` segment before resolving it", () => {
+		const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pi-output-dotdot-")));
+		try {
+			const project = path.join(root, "p");
+			fs.mkdirSync(path.join(project, ".pi", "subagents"), { recursive: true });
+			fs.symlinkSync(path.join(".pi", "subagents"), path.join(project, "link"), "dir");
+			// Raw string: the kernel creates `missing`, steps back, then follows `link` into `.pi`.
+			const target = `${project}${path.sep}missing${path.sep}..${path.sep}link${path.sep}escaped.md`;
+			assert.throws(() => resolveSingleOutputPath(target, { projectTrusted: false }, project), /\.\./);
+			assert.equal(fs.existsSync(path.join(project, "missing")), false);
+			assert.equal(resolveSingleOutputPath(target, { projectTrusted: true }, project), target);
+		} finally {
+			fs.rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+
 	it("does not resolve disabled or boolean-like output values", () => {
 		assert.equal(resolveSingleOutputPath(false, TRUSTED, "/repo"), undefined);
 		assert.equal(resolveSingleOutputPath("false", TRUSTED, "/repo"), undefined);
