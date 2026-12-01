@@ -144,7 +144,7 @@ export function getProjectArtifactsDir(cwd: string): string {
  * The physical path a write to `target` reaches: segments are resolved one by
  * one as the kernel does, so a symlink is followed before any `..` after it, and
  * a dangling link is followed to the file a write through it would create.
- * The tail after the first missing segment is kept as written.
+ * A missing segment is kept as written; a later `..` steps back to its parent.
  */
 export function existingRealPath(target: string): string {
 	const split = (value: string) => value.split(process.platform === "win32" ? /[\\/]+/ : /\/+/);
@@ -152,14 +152,13 @@ export function existingRealPath(target: string): string {
 	let current = path.parse(raw).root;
 	const pending = split(raw.slice(current.length)).reverse();
 	let links = 0;
-	let missing = false;
 	while (pending.length > 0) {
 		const segment = pending.pop()!;
 		if (!segment || segment === ".") continue;
 		if (segment === "..") { current = path.dirname(current); continue; }
 		const next = path.join(current, segment);
 		let stat: fs.Stats | undefined;
-		if (!missing) { try { stat = fs.lstatSync(next); } catch { missing = true; } }
+		try { stat = fs.lstatSync(next); } catch { stat = undefined; }
 		if (stat?.isSymbolicLink() && links++ < 40) {
 			const link = fs.readlinkSync(next);
 			if (path.isAbsolute(link)) current = path.parse(link).root;

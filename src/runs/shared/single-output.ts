@@ -92,7 +92,11 @@ export function resolveSingleOutputPath(
 	relativeBaseDir?: string,
 ): string | undefined {
 	if (typeof output !== "string" || !output || output === "false" || output === "true") return undefined;
-	if (path.isAbsolute(output)) return admitRunWritePath(output, scope);
+	if (path.isAbsolute(output)) {
+		// The kernel resolves `..` after symlinks and freshly created folders, so no textual check can place it.
+		if (!scope.projectTrusted && output.split(/[\\/]+/).includes("..")) throw new Error(`Output path '${output}' contains '..'; in an untrusted project an absolute output must name its folder directly.`);
+		return admitRunWritePath(output, scope);
+	}
 	if (relativeBaseDir) return admitRunWritePath(path.resolve(relativeBaseDir, output), scope);
 	const baseCwd = requestedCwd
 		? (path.isAbsolute(requestedCwd) ? requestedCwd : path.resolve(runtimeCwd, requestedCwd))

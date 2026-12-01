@@ -32,6 +32,7 @@ describe("project write gate", () => {
 				// Raw strings: the kernel resolves `link` before `..`, so both land in `.pi`.
 				`${project}${path.sep}link${path.sep}..${path.sep}escaped.md`,
 				`${project}${path.sep}link${path.sep}dl.md`,
+				`${project}${path.sep}missing${path.sep}..${path.sep}link${path.sep}escaped.md`,
 			]) {
 				assert.equal(projectWriteAdmitted(target, false), false, target);
 				assert.equal(projectWriteAdmitted(target, true), true, target);
