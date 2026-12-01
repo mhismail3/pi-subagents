@@ -21,12 +21,17 @@ describe("project write gate", () => {
 			fs.mkdirSync(path.join(project, ".pi", "subagents"), { recursive: true });
 			fs.symlinkSync(path.join(project, ".pi"), path.join(root, "alias"), "dir");
 			fs.symlinkSync(path.join(".pi", "subagents", "missing.md"), path.join(project, "dangling.md"));
+			fs.symlinkSync(path.join(".pi", "subagents"), path.join(project, "link"), "dir");
+			fs.symlinkSync(path.join("..", "escaped.md"), path.join(project, ".pi", "subagents", "dl.md"));
 			process.env.PI_CODING_AGENT_DIR = path.join(root, "home", ".pi", "agent");
 			for (const target of [
 				path.join(project, ".pi", "subagents", "artifacts", "out.md"),
 				path.join(project, ".PI", "subagents", "out.md"),
 				path.join(root, "alias", "subagents", "out.md"),
 				path.join(project, "dangling.md"),
+				// Raw strings: the kernel resolves `link` before `..`, so both land in `.pi`.
+				`${project}${path.sep}link${path.sep}..${path.sep}escaped.md`,
+				`${project}${path.sep}link${path.sep}dl.md`,
 			]) {
 				assert.equal(projectWriteAdmitted(target, false), false, target);
 				assert.equal(projectWriteAdmitted(target, true), true, target);

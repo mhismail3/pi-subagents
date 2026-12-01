@@ -140,24 +140,35 @@ export function getProjectArtifactsDir(cwd: string): string {
 	return path.join(getProjectSubagentsDir(cwd), "artifacts");
 }
 
-/** The real path of `target`: its nearest existing ancestor resolved through symlinks, plus the missing tail. */
-export function existingRealPath(target: string, depth = 0): string {
-	let existing = path.resolve(target);
-	const missing: string[] = [];
-	for (;;) {
+/**
+ * The physical path a write to `target` reaches: segments are resolved one by
+ * one as the kernel does, so a symlink is followed before any `..` after it, and
+ * a dangling link is followed to the file a write through it would create.
+ * The tail after the first missing segment is kept as written.
+ */
+export function existingRealPath(target: string): string {
+	const split = (value: string) => value.split(process.platform === "win32" ? /[\\/]+/ : /\/+/);
+	const raw = path.isAbsolute(target) ? target : `${process.cwd()}${path.sep}${target}`;
+	let current = path.parse(raw).root;
+	const pending = split(raw.slice(current.length)).reverse();
+	let links = 0;
+	let missing = false;
+	while (pending.length > 0) {
+		const segment = pending.pop()!;
+		if (!segment || segment === ".") continue;
+		if (segment === "..") { current = path.dirname(current); continue; }
+		const next = path.join(current, segment);
 		let stat: fs.Stats | undefined;
-		try { stat = fs.lstatSync(existing); } catch { stat = undefined; }
-		// A dangling symlink is followed to the path a write through it would create.
-		if (stat?.isSymbolicLink() && !fs.existsSync(existing) && depth < 40) {
-			return existingRealPath(path.join(path.resolve(path.dirname(existing), fs.readlinkSync(existing)), ...missing), depth + 1);
+		if (!missing) { try { stat = fs.lstatSync(next); } catch { missing = true; } }
+		if (stat?.isSymbolicLink() && links++ < 40) {
+			const link = fs.readlinkSync(next);
+			if (path.isAbsolute(link)) current = path.parse(link).root;
+			pending.push(...split(path.isAbsolute(link) ? link.slice(current.length) : link).reverse());
+			continue;
 		}
-		if (stat) break;
-		const parent = path.dirname(existing);
-		if (parent === existing) break;
-		missing.unshift(path.basename(existing));
-		existing = parent;
+		current = next;
 	}
-	try { return path.join(fs.realpathSync(existing), ...missing); } catch { return path.resolve(target); }
+	return current;
 }
 
 /** Pi project state is any path inside a project config directory (`.pi`), except the user's own agent directory. */

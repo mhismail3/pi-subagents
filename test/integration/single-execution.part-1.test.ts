@@ -1281,6 +1281,24 @@ Answer only from the supplied synthetic text.
 		assert.equal(mockPi.callCount(), 0);
 	});
 
+	it("refuses an untrusted runs.host output inside the project .pi before creating it or running the command", { skip: !createSubagentExecutor ? "executor not importable" : undefined }, async () => {
+		const marker = path.join(tempDir, "host-ran");
+		const scriptPath = path.join(tempDir, "host-untrusted.cjs");
+		fs.writeFileSync(scriptPath, `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran");`);
+		const executor = makeExecutor([makeAgent("echo")]);
+		const result = await executor.execute(
+			"host-untrusted",
+			{ async: false, workflowScript: `return await runs.host("tests", { kind: "command", command: ${JSON.stringify(`${JSON.stringify(process.execPath)} ${JSON.stringify(scriptPath)}`)}, timeoutMs: 5000, output: ".pi/subagents/host.log" });` },
+			new AbortController().signal,
+			undefined,
+			{ ...makeMinimalCtx(tempDir), isProjectTrusted: () => false } as never,
+		);
+		assert.equal(result.isError, true);
+		assert.match(JSON.stringify(result.content), /trusted project/);
+		assert.equal(fs.existsSync(marker), false);
+		assert.equal(fs.readdirSync(tempDir).some((name) => name.toLowerCase() === ".pi"), false);
+	});
+
 	it("runs a workflow host command without launching a child", { skip: !createSubagentExecutor ? "executor not importable" : undefined }, async () => {
 		const scriptPath = path.join(tempDir, "host-command.cjs");
 		fs.writeFileSync(scriptPath, `process.stdout.write("host command passed\\n");`);
