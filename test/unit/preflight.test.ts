@@ -966,6 +966,18 @@ Project prompt.
 		}
 	});
 
+	it("returns a typed refusal, not a throw, for an untrusted absolute '..' output", async () => {
+		const cwd = path.join(tempDir, "output-refusal-repo");
+		fs.mkdirSync(cwd, { recursive: true });
+		writeAgent(path.join(cwd, ".pi", "agents", "worker.md"), "---\nname: worker\ndescription: Project worker\n---\nProject prompt.\n");
+		const result = await resolveSubagentLaunchContract({ projectTrusted: false, agent: "worker", cwd, output: `${cwd}${path.sep}missing${path.sep}..${path.sep}report.md` });
+		assert.equal(result.ok, false);
+		if (!result.ok) {
+			assert.equal(result.code, "invalid_output");
+			assert.match(result.message, /contains '\.\.'/);
+		}
+	});
+
 	it("falls back implicit default fork to fresh when the parent session is not forkable", async () => {
 		const cwd = path.join(tempDir, "repo-implicit-fork");
 		fs.mkdirSync(cwd, { recursive: true });

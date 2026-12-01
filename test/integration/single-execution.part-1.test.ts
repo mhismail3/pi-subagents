@@ -3376,6 +3376,22 @@ Answer only from the supplied synthetic text.
 
 	});
 
+	it("refuses an untrusted '..' output before creating a single-run worktree", { skip: !createSubagentExecutor || process.platform === "win32" ? "executor unavailable or worktree paths differ on Windows" : undefined }, async () => {
+		execFileSync("git", ["init"], { cwd: tempDir, stdio: "ignore" });
+		execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: tempDir });
+		execFileSync("git", ["config", "user.name", "Test User"], { cwd: tempDir });
+		fs.writeFileSync(path.join(tempDir, "base.txt"), "base\n", "utf-8");
+		execFileSync("git", ["add", "base.txt"], { cwd: tempDir });
+		execFileSync("git", ["commit", "-m", "base"], { cwd: tempDir, stdio: "ignore" });
+		const output = `${tempDir}${path.sep}missing${path.sep}..${path.sep}report.md`;
+		const ctx = { ...makeMinimalCtx(tempDir), isProjectTrusted: () => false } as never;
+		const result = await makeExecutor([makeAgent("worker")]).execute("worktree-dotdot", { async: false, agent: "worker", task: "Work", worktree: true, output }, new AbortController().signal, undefined, ctx);
+		assert.equal(result.isError, true, result.content[0]?.text);
+		assert.match(result.content[0]?.text ?? "", /contains '\.\.'/);
+		assert.equal(mockPi.callCount(), 0);
+		assert.deepEqual(execFileSync("git", ["worktree", "list", "--porcelain"], { cwd: tempDir, encoding: "utf-8" }).match(/^worktree /gm)?.length, 1);
+	});
+
 	it("aligns a forked workflow child session with its managed worktree cwd", { skip: !createSubagentExecutor ? "executor not importable" : undefined }, async () => {
 		execFileSync("git", ["init"], { cwd: tempDir, stdio: "ignore" });
 		execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: tempDir });

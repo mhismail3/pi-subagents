@@ -2220,7 +2220,7 @@ async function resumeAsyncRun(input: {
 	if (acceptanceErrors.length > 0) {
 		return { content: [{ type: "text", text: `Cannot resume: ${acceptanceErrors.join(" ")}` }], isError: true, details: { mode: "management", results: [] } };
 	}
-	const resumeOutputRefusal = outputRefusal(input.params.output !== undefined ? input.params.output : foregroundContract?.output ?? recoveryDescriptor?.outputPath, sessionProjectTrusted(input.ctx));
+	const resumeOutputRefusal = outputRefusal(normalizeSingleOutputOverride(input.params.output !== undefined ? input.params.output : foregroundContract?.output ?? recoveryDescriptor?.outputPath, agentConfig.output), sessionProjectTrusted(input.ctx));
 	if (resumeOutputRefusal) return { content: [{ type: "text", text: `Cannot resume: ${resumeOutputRefusal}` }], isError: true, details: { mode: "management", results: [] } };
 	const runId = randomUUID();
 	const topLevelResume = depth === 0 && !inheritedNestedRoute(input.deps) && !input.params.workflowParentRunId;
@@ -4151,6 +4151,8 @@ async function runSinglePath(data: ExecutionContextData, deps: ExecutorDeps): Pr
 	const maxSubagentDepth = resolveChildMaxSubagentDepth(currentMaxSubagentDepth, agentConfig.maxSubagentDepth);
 
 
+	const singleOutputRefusal = outputRefusal(effectiveOutput, sessionProjectTrusted(ctx));
+	if (singleOutputRefusal) return toExecutionErrorResult(params, new Error(singleOutputRefusal), data.contextPolicy.contextSummary);
 	const sourceCwd = foregroundMachine?.cwd ?? effectiveCwd;
 	let pendingHandoff: Details["parallelHandoff"];
 	const { setup: worktreeSetup, errorResult: worktreeSetupError } = params.worktree ? await createSingleWorktreeSetup(
