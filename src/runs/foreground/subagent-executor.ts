@@ -2988,7 +2988,6 @@ function validateLaunchOutputSchemaOverrides(params: SubagentParamsLike): string
 	return undefined;
 }
 
-
 /**
  * Maximum delay a Node.js timer accepts. Values above the 32-bit signed integer
  * ceiling overflow `setTimeout`, which silently clamps the delay to ~1ms and
@@ -3007,7 +3006,7 @@ function timerDelayOverflowError(name: string, value: unknown): string | undefin
 /**
  * Resolve the optional global default runtime deadline from extension config
  * (`config.timeoutMs`). Returns undefined for unset or invalid values so callers
- * fall back to the built-in defaults. "Invalid" covers non-positive-integer
+ * apply no default deadline. "Invalid" covers non-positive-integer
  * values and values above `MAX_TIMER_DELAY_MS`; the latter would overflow the
  * Node.js timer and expire the run almost immediately instead of running long.
  */
@@ -3039,7 +3038,7 @@ export function resolveForegroundTimeout(params: SubagentParamsLike, defaultTime
 
 /**
  * Resolve the effective launch timeout for a single-agent run, applying the
- * async/foreground default when neither the caller nor the agent set one.
+ * config default when neither the caller nor the agent set one.
  *
  * A global config default (`config.timeoutMs`, passed as `configDefaultTimeoutMs`)
  * is the only default deadline; without it a run has none (Tron #2748).

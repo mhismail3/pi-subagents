@@ -170,7 +170,7 @@ function validateConfig(config: Record<string, unknown>): void {
 	validateDisabledFeatures(config.disabledFeatures);
 	validateFleetKeybindingsConfig(config.fleetKeybindings);
 	validateArtifactConfig(config.artifactConfig);
-	if ((config as Record<string, unknown>).capacity !== undefined) throw new Error("config.capacity was removed; a failed run's slot is freed as soon as its runner PID is dead");
+	if (config.capacity !== undefined) throw new Error("config.capacity was removed; a failed run's slot is freed as soon as its runner PID is dead");
 	if (config.modelExclusions !== undefined) throw new Error("config.modelExclusions was removed; model failures are no longer persisted or used for automatic switching");
 	validateModelResponseAliases(config.modelResponseAliases);
 	validateMainWindowRendererConfig(config.mainWindowRenderer);

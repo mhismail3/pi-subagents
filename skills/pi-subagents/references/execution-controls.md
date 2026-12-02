@@ -188,8 +188,8 @@ tools. For
 non-interactive fleets, launch N workers, wait for the next completion, react,
 and replace as needed; use `all: true` only when intentionally draining the
 fleet. If `PI_SUBAGENT_WAIT_TOOL_ENABLED` disables blocking, direct waits return
-immediately, but headless `agent_end` auto-drain still surfaces provider,
-reconciliation, or timeout failures.
+immediately, but headless `agent_end` auto-drain still surfaces provider or
+reconciliation failures.
 
 ```js
 return runs.run("main", { agent: "worker", task: "Run the full test suite" });

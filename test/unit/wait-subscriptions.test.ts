@@ -466,6 +466,28 @@ describe("wait subscriptions armed by another session", () => {
 		}
 	}
 
+	it("sweeps a no-deadline record whose owning session never came back (Tron #2748)", () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-wait-subscribe-nodeadline-"));
+		const subscriptionsDir = path.join(root, "subscriptions");
+		const pi = { events: new TestBus(), sendMessage() {} };
+		let now = 1_000;
+		const armer = createWaitSubscriptionManager(pi as never, makeState("session-a"), { subscriptionsDir, pollIntervalMs: 60_000, now: () => now });
+		try {
+			armer.arm({ targetKind: "async", runId: "run-forever", requestedId: "run-forever" });
+			armer.dispose();
+			now = 1_001 + 86400000;
+			const restarted = createWaitSubscriptionManager(pi as never, makeState("session-b"), { subscriptionsDir, pollIntervalMs: 60_000, now: () => now });
+			try {
+				restarted.restore();
+				assert.equal(subscriptionFiles(subscriptionsDir).length, 0);
+			} finally {
+				restarted.dispose();
+			}
+		} finally {
+			fs.rmSync(root, { recursive: true, force: true });
+		}
+	});
+
 	it("sweeps an expired record whose owning session never came back", () => {
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-wait-subscribe-orphan-"));
 		const subscriptionsDir = path.join(root, "subscriptions");
