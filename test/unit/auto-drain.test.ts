@@ -13,14 +13,13 @@ function state(sessionId: string | null = "session-a"): SubagentState {
 	return { currentSessionId: sessionId } as SubagentState;
 }
 
-function waitResult(text: string, isError = false, windowElapsed = false) {
+function waitResult(text: string, isError = false) {
 	return {
 		content: [{ type: "text" as const, text }],
 		...(isError ? { isError: true } : {}),
 		details: {
 			mode: "management" as const,
 			results: [],
-			...(windowElapsed ? { wait: { reason: "window_elapsed" as const, timedOut: true as const, activeRunIds: ["run-a"], activeProviderItems: [] } } : {}),
 		} satisfies Details,
 	};
 }
@@ -68,7 +67,7 @@ describe("headless background-work auto-drain", () => {
 
 	it("loops until work added while draining is also gone", async () => {
 		let checks = 0;
-		const waits: Array<{ all?: boolean; timeoutMs?: number; stopOnAttention?: boolean; failOnFailedRuns?: boolean; failOnAttention?: boolean }> = [];
+		const waits: Array<{ all?: boolean; stopOnAttention?: boolean; failOnFailedRuns?: boolean; failOnAttention?: boolean }> = [];
 		await drainOutstandingWork({
 			state: state(),
 			now: () => checks * 10,
