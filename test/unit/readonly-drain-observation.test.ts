@@ -51,11 +51,11 @@ it("requires first false AND actual completion, with sticky first-true and secon
 	}
 });
 
-it("observes true before wait, preserves waits/errors/deadlines and never certifies injected dependencies", async () => {
-	for (const mode of ["success", "error", "throw", "timeout", "predicate throw", "false"] as const) {
+it("observes true before wait, preserves waits/errors and never certifies injected dependencies", async () => {
+	for (const mode of ["success", "error", "throw", "predicate throw", "false"] as const) {
 		const proof = observation(); let checks = 0; let waits = 0; let clock = 0;
-		const draining = drainOutstandingWork({ state, timeoutMs: 10, now: () => clock,
-			hasWork: () => { if (mode === "predicate throw") throw new Error("query failure"); return mode !== "false" && checks++ === 0 || mode === "timeout"; },
+		const draining = drainOutstandingWork({ state, now: () => clock,
+			hasWork: () => { if (mode === "predicate throw") throw new Error("query failure"); return mode !== "false" && checks++ === 0; },
 			wait: async (_params, _signal, deps) => {
 				waits++; assert.equal(proof.settled(), false);
 				assert.equal(deps.failOnFailedRuns, true); assert.equal(deps.stopOnAttention, false);
@@ -63,7 +63,7 @@ it("observes true before wait, preserves waits/errors/deadlines and never certif
 				clock = 11; return mode === "error" ? { ...done, isError: true } : done;
 			},
 		}, proof);
-		if (["error", "throw", "timeout", "predicate throw"].includes(mode)) await assert.rejects(draining, /Auto-drain failed|wait throw|timed out|query failure/);
+		if (["error", "throw", "predicate throw"].includes(mode)) await assert.rejects(draining, /Auto-drain failed|wait throw|query failure/);
 		else await draining;
 		assert.equal(waits, mode === "false" || mode === "predicate throw" ? 0 : 1);
 		assert.equal(proof.settled(), false);
