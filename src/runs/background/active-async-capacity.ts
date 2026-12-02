@@ -12,9 +12,6 @@ import { readWorkflowChildEvidence, readWorkflowChildProcessEvidence } from "./w
 import { isTerminalAsyncState as terminalState } from "./active-run-index.ts";
 
 export const ACTIVE_ASYNC_CAPACITY_DIR = path.join(TEMP_ROOT_DIR, "session-active-async-capacity");
-export const DEFAULT_ABANDONED_SLOT_RELEASE_AFTER_MS = 20 * 60 * 1000;
-export const MIN_ABANDONED_SLOT_RELEASE_AFTER_MS = 5 * 60 * 1000;
-export const MAX_ABANDONED_SLOT_RELEASE_AFTER_MS = 24 * 60 * 60 * 1000;
 
 export interface ActiveAsyncCapacityOwner {
 	version: 1;
@@ -45,7 +42,6 @@ interface CapacityOptions {
 	rootDir?: string;
 	now?: () => number;
 	token?: () => string;
-	abandonedSlotReleaseAfterMs?: number | false;
 	pidLiveness?: (pid: number) => PidLiveness;
 	pidNamespaceScope?: () => string | undefined;
 	bootId?: () => string | undefined;
@@ -53,25 +49,21 @@ interface CapacityOptions {
 	writeOwner?: (filePath: string, owner: ActiveAsyncCapacityOwner) => void;
 }
 
-interface AbandonedRunnerEvidence {
-	releasedBy: "abandoned-timeout";
+interface DeadRunnerEvidence {
+	releasedBy: "dead-runner";
 	processProof: "unknown";
 	runnerPid: "gone";
-	lastActivityAgeMs: number;
-	abandonedSlotReleaseAfterMs: number;
 }
 
 /** A workflow's own status PID is the parent Pi host, so workflow evidence names its dead child runners instead. */
-interface AbandonedWorkflowEvidence {
-	releasedBy: "abandoned-timeout";
+interface DeadWorkflowEvidence {
+	releasedBy: "dead-runner";
 	processProof: "unknown";
 	controller: "unregistered";
-	workflowEndedAgeMs: number;
-	abandonedChildren: Array<{ runId: string; state: AsyncStatus["state"]; lastActivityAgeMs: number }>;
-	abandonedSlotReleaseAfterMs: number;
+	deadChildren: string[];
 }
 
-export type ActiveAsyncCapacityReleaseEvidence = AbandonedRunnerEvidence | AbandonedWorkflowEvidence;
+export type ActiveAsyncCapacityReleaseEvidence = DeadRunnerEvidence | DeadWorkflowEvidence;
 
 export type ActiveAsyncCapacityReleaseVerdict =
 	| { state: "releasable"; reason: string; evidence?: ActiveAsyncCapacityReleaseEvidence }
@@ -98,12 +90,6 @@ export class ActiveAsyncCapacityError extends Error {
 export function resolveMaxActiveAsyncRunsPerSession(value: unknown): number | undefined {
 	if (typeof value !== "number" || !Number.isInteger(value) || value < 0) return undefined;
 	return value === 0 ? undefined : value;
-}
-
-export function resolveAbandonedSlotReleaseAfterMs(value: unknown): number | false {
-	if (value === false) return false;
-	if (typeof value !== "number" || !Number.isInteger(value) || value < 1) return DEFAULT_ABANDONED_SLOT_RELEASE_AFTER_MS;
-	return value;
 }
 
 export function activeAsyncCapacitySessionKey(sessionId: string): string {
@@ -203,7 +189,7 @@ function removeOwnedSlot(dir: string, expected: ActiveAsyncCapacityOwner, option
 		fs.renameSync(dir, releasedDir);
 		options.afterSlotRename?.(releasedDir);
 		if (release?.state === "releasable" && release.evidence) {
-			appendAbandonedReleaseEvent(expected.asyncDir, expected, release.evidence, options.now?.() ?? Date.now());
+			appendDeadRunnerReleaseEvent(expected.asyncDir, expected, release.evidence, options.now?.() ?? Date.now());
 		}
 		fs.rmSync(releasedDir, { recursive: true, force: true });
 		return true;
@@ -211,7 +197,7 @@ function removeOwnedSlot(dir: string, expected: ActiveAsyncCapacityOwner, option
 	return claimed.acquired && claimed.value;
 }
 
-function appendAbandonedReleaseEvent(asyncDir: string, owner: ActiveAsyncCapacityOwner, evidence: ActiveAsyncCapacityReleaseEvidence, now: number): void {
+function appendDeadRunnerReleaseEvent(asyncDir: string, owner: ActiveAsyncCapacityOwner, evidence: ActiveAsyncCapacityReleaseEvidence, now: number): void {
 	try {
 		const eventsPath = path.join(asyncDir, "events.jsonl");
 		fs.mkdirSync(path.dirname(eventsPath), { recursive: true });
@@ -246,18 +232,16 @@ function runnerReleaseVerdict(owner: ActiveAsyncCapacityOwner, status: AsyncStat
 		&& proof.runId === owner.runId
 		&& proof.runnerProcessInstanceId === owner.runnerProcessInstanceId
 		? { state: "releasable", reason: "matching observed process-terminal proof is present" }
-		: abandonedRunnerReleaseVerdict(status, proof?.state ?? "missing", options);
+		: deadRunnerReleaseVerdict(status, proof?.state ?? "missing", options);
 }
 
 /**
  * A top-level runner slot is reclaimed only for a failed run. A workflow child may be in any terminal state:
  * a stop or a completion whose launcher is gone leaves its proof unresolved just as a failure does.
  */
-function abandonedRunnerReleaseVerdict(status: AsyncStatus, proofState: string, options: CapacityOptions, anyTerminalState = false): { state: "retained"; reason: string } | { state: "releasable"; reason: string; evidence: AbandonedRunnerEvidence } {
+function deadRunnerReleaseVerdict(status: AsyncStatus, proofState: string, options: CapacityOptions, anyTerminalState = false): { state: "retained"; reason: string } | { state: "releasable"; reason: string; evidence: DeadRunnerEvidence } {
 	const proofReason = `process-terminal proof is ${proofState}`;
-	const thresholdMs = resolveAbandonedSlotReleaseAfterMs(options.abandonedSlotReleaseAfterMs);
-	if (thresholdMs === false) return { state: "retained", reason: `${proofReason}; abandoned-timeout policy is disabled` };
-	if (anyTerminalState ? !terminalState(status.state) : status.state !== "failed") return { state: "retained", reason: `${proofReason}; abandoned-timeout policy requires a ${anyTerminalState ? "terminal" : "failed"} run, not ${status.state}` };
+	if (anyTerminalState ? !terminalState(status.state) : status.state !== "failed") return { state: "retained", reason: `${proofReason}; dead-runner release requires a ${anyTerminalState ? "terminal" : "failed"} run, not ${status.state}` };
 	if (typeof status.pid !== "number" || !Number.isInteger(status.pid) || status.pid < 1) return { state: "retained", reason: `${proofReason}; runner PID is missing or invalid` };
 	// A PID from another namespace can look dead here while the runner is alive.
 	const observedScope = (options.pidNamespaceScope ?? currentPidNamespaceScope)();
@@ -268,23 +252,8 @@ function abandonedRunnerReleaseVerdict(status: AsyncStatus, proofState: string, 
 		probe: options.pidLiveness ?? ((pid) => checkPidLiveness(pid)),
 	});
 	if (liveness !== "dead") return { state: "retained", reason: `${proofReason}; runner PID liveness is ${liveness}` };
-	const lastActivityAt = status.lastActivityAt ?? status.lastUpdate ?? status.endedAt;
-	if (typeof lastActivityAt !== "number" || !Number.isFinite(lastActivityAt)) return { state: "retained", reason: `${proofReason}; last activity timestamp is missing or invalid` };
-	const now = options.now?.() ?? Date.now();
-	const lastActivityAgeMs = Math.max(0, now - lastActivityAt);
-	if (lastActivityAgeMs <= thresholdMs) return { state: "retained", reason: `${proofReason}; last activity age ${lastActivityAgeMs}ms has not exceeded abandoned-timeout ${thresholdMs}ms` };
-	const evidence: AbandonedRunnerEvidence = {
-		releasedBy: "abandoned-timeout",
-		processProof: "unknown",
-		runnerPid: "gone",
-		lastActivityAgeMs,
-		abandonedSlotReleaseAfterMs: thresholdMs,
-	};
-	return {
-		state: "releasable",
-		reason: `${evidence.releasedBy}: ${proofReason}; runner PID is gone; process proof unknown; last activity age ${lastActivityAgeMs}ms exceeds ${thresholdMs}ms`,
-		evidence,
-	};
+	const evidence: DeadRunnerEvidence = { releasedBy: "dead-runner", processProof: "unknown", runnerPid: "gone" };
+	return { state: "releasable", reason: `${evidence.releasedBy}: ${proofReason}; runner PID is gone; process proof unknown`, evidence };
 }
 
 function workflowReleaseVerdict(owner: ActiveAsyncCapacityOwner, status: AsyncStatus | null, liveWorkflowRunIds: ReadonlySet<string>, options: CapacityOptions): ActiveAsyncCapacityReleaseVerdict {
@@ -296,39 +265,27 @@ function workflowReleaseVerdict(owner: ActiveAsyncCapacityOwner, status: AsyncSt
 	if (liveWorkflowRunIds.has(owner.runId)) return { state: "retained", reason: "workflow controller is still live" };
 	const evidence = readWorkflowChildProcessEvidence(owner.asyncDir, status.steps);
 	if (evidence.state === "observed") return { state: "releasable", reason: "workflow is terminal, controller is gone, and async children have observed proof" };
-	return abandonedWorkflowReleaseVerdict(owner, status, evidence.reason, options);
+	return deadWorkflowReleaseVerdict(owner, status, evidence.reason, options);
 }
 
-/** Every unresolved async child must itself pass the abandoned runner policy; any other unresolved child keeps the slot. */
-function abandonedWorkflowReleaseVerdict(owner: ActiveAsyncCapacityOwner, status: AsyncStatus, proofReason: string, options: CapacityOptions): ActiveAsyncCapacityReleaseVerdict {
-	const thresholdMs = resolveAbandonedSlotReleaseAfterMs(options.abandonedSlotReleaseAfterMs);
-	if (thresholdMs === false) return { state: "retained", reason: `${proofReason}; abandoned-timeout policy is disabled` };
+/** Every unresolved async child must itself be a failed run with a dead runner; any other unresolved child keeps the slot. */
+function deadWorkflowReleaseVerdict(owner: ActiveAsyncCapacityOwner, status: AsyncStatus, proofReason: string, options: CapacityOptions): ActiveAsyncCapacityReleaseVerdict {
 	if (!status.steps) return { state: "retained", reason: proofReason };
-	if (typeof status.endedAt !== "number" || !Number.isFinite(status.endedAt)) return { state: "retained", reason: `${proofReason}; workflow end timestamp is missing or invalid` };
-	const workflowEndedAgeMs = (options.now?.() ?? Date.now()) - status.endedAt;
-	if (workflowEndedAgeMs <= thresholdMs) return { state: "retained", reason: `${proofReason}; workflow ended ${workflowEndedAgeMs}ms ago, within abandoned-timeout ${thresholdMs}ms` };
-	const abandonedChildren: AbandonedWorkflowEvidence["abandonedChildren"] = [];
+	const deadChildren: string[] = [];
 	for (const step of status.steps) {
 		const child = readWorkflowChildEvidence(owner.asyncDir, step);
 		if (!child || child.state === "resolved") continue;
 		const unresolved = child.unresolvedProof;
 		if (!unresolved) return { state: "retained", reason: child.reason };
 		if (unresolved.status.sessionId !== owner.ownerSessionId) return { state: "retained", reason: `${child.reason}; child session ${unresolved.status.sessionId ?? "unknown"} does not match owner session ${owner.ownerSessionId}` };
-		const verdict = abandonedRunnerReleaseVerdict(unresolved.status, unresolved.proofState, options, true);
+		const verdict = deadRunnerReleaseVerdict(unresolved.status, unresolved.proofState, options, true);
 		if (verdict.state !== "releasable") return { state: "retained", reason: `async workflow child ${unresolved.status.runId}: ${verdict.reason}` };
-		abandonedChildren.push({ runId: unresolved.status.runId, state: unresolved.status.state, lastActivityAgeMs: verdict.evidence.lastActivityAgeMs });
+		deadChildren.push(unresolved.status.runId);
 	}
-	const evidence: AbandonedWorkflowEvidence = {
-		releasedBy: "abandoned-timeout",
-		processProof: "unknown",
-		controller: "unregistered",
-		workflowEndedAgeMs,
-		abandonedChildren,
-		abandonedSlotReleaseAfterMs: thresholdMs,
-	};
+	const evidence: DeadWorkflowEvidence = { releasedBy: "dead-runner", processProof: "unknown", controller: "unregistered", deadChildren };
 	return {
 		state: "releasable",
-		reason: `${evidence.releasedBy}: ${proofReason}; workflow controller is unregistered; terminal async children ${abandonedChildren.map((child) => child.runId).join(", ")} have dead runner PIDs; process proof unknown; workflow ended ${workflowEndedAgeMs}ms ago, over ${thresholdMs}ms`,
+		reason: `${evidence.releasedBy}: ${proofReason}; workflow controller is unregistered; terminal async children ${deadChildren.join(", ")} have dead runner PIDs; process proof unknown`,
 		evidence,
 	};
 }

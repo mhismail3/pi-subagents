@@ -7,7 +7,6 @@ import { validateMissionStoreConfig } from "../missions/store.ts";
 import { validateAuthorityPolicy } from "../policy/authority.ts";
 import { getAgentDir } from "../shared/utils.ts";
 import { validatePermissionConfig } from "../runs/shared/permissions.ts";
-import { MAX_ABANDONED_SLOT_RELEASE_AFTER_MS, MIN_ABANDONED_SLOT_RELEASE_AFTER_MS } from "../runs/background/active-async-capacity.ts";
 import { normalizeWorktreeBranchPrefix } from "../runs/shared/worktree.ts";
 import { validateModelResponseAliases } from "../shared/model-response-aliases.ts";
 import { validateDisabledFeatures } from "../shared/disabled-features.ts";
@@ -86,20 +85,6 @@ function validateArtifactConfig(value: unknown): void {
 	const cleanupDays = (value as Record<string, unknown>).cleanupDays;
 	if (cleanupDays !== undefined && (typeof cleanupDays !== "number" || !Number.isInteger(cleanupDays) || cleanupDays < 0)) {
 		throw new Error("config.artifactConfig.cleanupDays must be a non-negative integer");
-	}
-}
-
-function validateCapacityConfig(value: unknown): void {
-	if (value === undefined) return;
-	if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("config.capacity must be a JSON object");
-	const abandonedSlotReleaseAfterMs = (value as Record<string, unknown>).abandonedSlotReleaseAfterMs;
-	if (abandonedSlotReleaseAfterMs !== undefined
-		&& abandonedSlotReleaseAfterMs !== false
-		&& (typeof abandonedSlotReleaseAfterMs !== "number"
-			|| !Number.isInteger(abandonedSlotReleaseAfterMs)
-			|| abandonedSlotReleaseAfterMs < MIN_ABANDONED_SLOT_RELEASE_AFTER_MS
-			|| abandonedSlotReleaseAfterMs > MAX_ABANDONED_SLOT_RELEASE_AFTER_MS)) {
-		throw new Error(`config.capacity.abandonedSlotReleaseAfterMs must be false or an integer from ${MIN_ABANDONED_SLOT_RELEASE_AFTER_MS} to ${MAX_ABANDONED_SLOT_RELEASE_AFTER_MS}`);
 	}
 }
 
@@ -224,7 +209,7 @@ function validateConfig(config: Record<string, unknown>): void {
 	validateDisabledFeatures(config.disabledFeatures);
 	validateFleetKeybindingsConfig(config.fleetKeybindings);
 	validateArtifactConfig(config.artifactConfig);
-	validateCapacityConfig(config.capacity);
+	if ((config as Record<string, unknown>).capacity !== undefined) throw new Error("config.capacity was removed; a failed run's slot is freed as soon as its runner PID is dead");
 	if (config.modelExclusions !== undefined) throw new Error("config.modelExclusions was removed; model failures are no longer persisted or used for automatic switching");
 	validateModelResponseAliases(config.modelResponseAliases);
 	validateMainWindowRendererConfig(config.mainWindowRenderer);

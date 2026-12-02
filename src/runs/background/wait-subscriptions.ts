@@ -47,7 +47,7 @@ export interface ArmWaitSubscriptionInput {
 	targetKind: "async" | "foreground";
 	runId: string;
 	requestedId: string;
-	timeoutMs: number;
+	timeoutMs?: number;
 }
 
 export interface WaitSubscriptionManager {
@@ -134,7 +134,7 @@ export function formatWaitSubscriptions(state: Pick<SubagentState, "waitSubscrip
 	if (subscriptions.length === 0) return undefined;
 	const lines = [`Armed wait subscriptions (${subscriptions.length}):`];
 	for (const record of subscriptions) {
-		lines.push(`- ${record.token}: ${record.targetKind} run ${record.runId}, timeout in ${Math.max(0, record.expiresAt - now)}ms`);
+		lines.push(`- ${record.token}: ${record.targetKind} run ${record.runId}, ${record.expiresAt === Number.MAX_SAFE_INTEGER ? "no timeout" : `timeout in ${Math.max(0, record.expiresAt - now)}ms`}`);
 	}
 	return lines.join("\n");
 }
@@ -405,7 +405,7 @@ export function createWaitSubscriptionManager(
 				runId: input.runId,
 				requestedId: input.requestedId,
 				createdAt,
-				expiresAt: createdAt + input.timeoutMs,
+				expiresAt: input.timeoutMs === undefined ? Number.MAX_SAFE_INTEGER : createdAt + input.timeoutMs,
 			};
 			fs.mkdirSync(subscriptionsDir, { recursive: true });
 			writeAtomicJson(subscriptionFile(subscriptionsDir, record.token), record);
