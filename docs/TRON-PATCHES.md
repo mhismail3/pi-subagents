@@ -252,3 +252,14 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 ### tron.28 release
 
 - Package version `0.76.1-tron.28`. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
+
+## Tool-gated required child extensions (tron.29)
+
+- **Purpose:** a host-required child extension may name `toolNames`; it loads only for a child whose own `tools` list names one of them and whose effective allowlist still allows it, so `computer` reaches only children that ask for it (Tron #2484). A ceiling or exclusion never opts a child in; nested children carry the admitted registry and re-filter it against their own tools; `toolNames` with `requireForAllRunners` is refused at registration.
+- **Upstream source:** [nicobailon/pi-subagents#3281](https://github.com/nicobailon/pi-subagents/pull/3281) head `31f2ddd554586497ef4d00499c2933fcbce23b78`, cherry-picked onto tron.28 (upstream closed it without merging).
+- **Tests:** `test/unit/required-child-extensions.test.ts` (validation, gate, nested re-filter, registration refusal) and `test/unit/child-session-queued.test.ts` "hands the loader the gated extension only when the agent explicitly requests its tool".
+- **Drop condition:** upstream ships equivalent per-tool gating of host-required child extensions.
+
+### tron.29 release
+
+- Package version `0.76.1-tron.29`: tron.28 plus the gating above, the #2562 resume refusal (see Hosted child task context, Retention) and polling test file barriers (Tron #2774). The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
