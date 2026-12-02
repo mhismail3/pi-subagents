@@ -213,8 +213,9 @@ export function createWaitSubscriptionManager(
 	 * a session that arms a wait and never comes back (forked, renamed, deleted)
 	 * leaves one file here per wait, forever.
 	 *
-	 * Kept for FOREIGN_SWEEP_GRACE_MS past expiry so an owner that resumes late
-	 * still finds its record and gets the timeout notice.
+	 * Kept for FOREIGN_SWEEP_GRACE_MS past expiry (past creation for a no-deadline
+	 * record) so an owner that resumes late still finds its record and gets the
+	 * timeout notice; a no-deadline owner that reopens after that loses its wake.
 	 *
 	 * Runs on the reconcile timer as well as at restore(), because a record that
 	 * is still live when another session starts would otherwise never be looked
