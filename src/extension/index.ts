@@ -812,7 +812,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		try {
 			// A headless host may dispose the session as soon as this turn settles, so hand
 			// finished results to Pi now; Pi runs the queued completion turn after agent_end.
-			// A failed drain rejects without this step so its deadline stays exact.
+			// A failed drain rejects without this step.
 			if (!ctx.hasUI) await drainOutstandingWork({ state, events: pi.events, hasPendingSupervisorRequest: supervisorChannel.hasPendingRequests }).then(resultWatcher.deliverPendingResults);
 		} finally {
 			// Deliver notices after a failed drain without suppressing its rejection.
