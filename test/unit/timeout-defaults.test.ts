@@ -79,7 +79,7 @@ describe("single-agent launch timeout wiring", () => {
 
 	const NINETY_MIN = 90 * 60 * 1000;
 
-	it("applies the global config default in place of the foreground backstop", () => {
+	it("applies the global config default as the foreground deadline", () => {
 		assert.deepEqual(resolveSingleAgentLaunchTimeout({}, false, NINETY_MIN), {
 			timeoutMs: NINETY_MIN,
 		});
@@ -96,7 +96,7 @@ describe("single-agent launch timeout wiring", () => {
 		);
 	});
 
-	it("applies the global config default in place of the single-agent async backstop", () => {
+	it("applies the global config default as the single-agent async deadline", () => {
 		assert.deepEqual(resolveSingleAgentLaunchTimeout({}, true, NINETY_MIN), {
 			timeoutMs: NINETY_MIN,
 		});

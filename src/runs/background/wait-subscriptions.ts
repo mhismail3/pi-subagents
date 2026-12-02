@@ -248,7 +248,7 @@ export function createWaitSubscriptionManager(
 			// The owning session keeps its own expired records so reconcileRecord()
 			// can still settle them with the "timed out" notice callers expect.
 			if (record.sessionId === state.currentSessionId) continue;
-			if (sweptAt < record.expiresAt + FOREIGN_SWEEP_GRACE_MS) continue;
+			if (sweptAt < (record.expiresAt === Number.MAX_SAFE_INTEGER ? record.createdAt : record.expiresAt) + FOREIGN_SWEEP_GRACE_MS) continue;
 			try {
 				fs.unlinkSync(filePath);
 			} catch (error) {
