@@ -15,6 +15,7 @@ import { syncBuiltinESMExports } from "node:module";
 import * as path from "node:path";
 import { createEventBus, events, makeAgent, makeMinimalCtx, resolveMockPiCallArgs } from "../support/helpers.ts";
 import { registerSubagentCapabilityCeiling } from "../../src/api/capability-ceiling.ts";
+import { registerChildTaskContext } from "../../src/api/child-task-context.ts";
 import { registerWorkflowResource } from "../../src/api/workflow-resources.ts";
 import type { WorkflowReceipt } from "../../src/workflows/workflow-receipt.ts";
 import { resolveSubagentLaunchContract } from "../../src/api/preflight.ts";
@@ -1102,6 +1103,38 @@ describe("async execution utilities", { skip: !available ? "pi packages not avai
 		await readAsyncPayload(resumed.details.asyncId!);
 		assert.equal(JSON.parse(fs.readFileSync(path.join(resumed.details.asyncDir!, "recovery-descriptor.json"), "utf-8")).artifactsDir, path.join(path.dirname(parentSessionFile), "subagent-artifacts"));
 		assert.equal(fs.existsSync(path.join(project, ".pi")), false);
+	});
+
+	it("resumes with the retained task context and refuses a run that predates it", { skip: !isAsyncAvailable() || !createSubagentExecutor ? "jiti or executor not available" : undefined }, async () => {
+		const executor = makeAsyncExecutor([makeAgent("worker")]);
+		const ctx = makeMinimalCtx(tempDir);
+		mockPi.onCall({ output: "legacy work" });
+		const legacy = await executor.execute("legacy-context-launch", { agent: "worker", task: "Inspect", async: true, acceptance: false }, new AbortController().signal, undefined, ctx) as AsyncExecutionResult;
+		assert.equal(legacy.isError, undefined, legacy.content[0]?.text);
+		await readAsyncPayload(legacy.details.asyncId!);
+		assert.equal(fs.existsSync(path.join(legacy.details.asyncDir!, "child-task-context.json")), false);
+
+		const registration = registerChildTaskContext({ sessionId: "session-123", taskPrefix: "[original handoff]\n" });
+		let current: AsyncExecutionResult;
+		try {
+			const calls = mockPi.callCount();
+			const refused = await executor.execute("legacy-context-resume", { action: "resume", id: legacy.details.asyncId, message: "Continue", acceptance: false }, new AbortController().signal, undefined, ctx) as AsyncExecutionResult;
+			assert.equal(refused.isError, true);
+			assert.match(refused.content[0]?.text ?? "", /predates retained task context; start a new run/);
+			assert.equal(mockPi.callCount(), calls);
+
+			mockPi.onCall({ output: "current work" });
+			current = await executor.execute("current-context-launch", { agent: "worker", task: "Inspect", async: true, acceptance: false }, new AbortController().signal, undefined, ctx) as AsyncExecutionResult;
+			assert.equal(current.isError, undefined, current.content[0]?.text);
+			await readAsyncPayload(current.details.asyncId!);
+		} finally {
+			registration.dispose();
+		}
+		mockPi.onCall({ output: "resumed work" });
+		const resumed = await executor.execute("current-context-resume", { action: "resume", id: current.details.asyncId, message: "Continue", acceptance: false }, new AbortController().signal, undefined, ctx) as AsyncExecutionResult;
+		assert.equal(resumed.isError, undefined, resumed.content[0]?.text);
+		await readAsyncPayload(resumed.details.asyncId!);
+		assert.deepEqual(JSON.parse(fs.readFileSync(path.join(resumed.details.asyncDir!, "child-task-context.json"), "utf-8")), { taskPrefix: "[original handoff]\n" });
 	});
 
 	it("launches foreground and background children with the parent session's project trust", { skip: !isAsyncAvailable() || !createSubagentExecutor ? "jiti or executor not available" : undefined }, async () => {
