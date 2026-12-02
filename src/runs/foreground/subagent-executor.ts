@@ -1885,6 +1885,14 @@ function externalRunnerControlError(asyncDir: string, action: "steer" | "resume"
 	return { content: [{ type: "text", text: message }], isError: true, details: { mode: "management", results: [] } };
 }
 
+function retainedResumeTaskContext(directory: string | undefined, runId: string, parentSessionId: string | undefined, deps: Pick<ExecutorDeps, "childRuntime">): { taskPrefix: string | undefined } | { refusal: AgentToolResult<Details> } {
+	const taskPrefix = readRetainedChildTaskContext(directory);
+	if (taskPrefix === undefined && resolveChildTaskContext(parentSessionId, deps.childRuntime?.taskPrefix) !== undefined) {
+		return { refusal: { content: [{ type: "text", text: `Cannot resume: run '${runId}' predates retained task context; start a new run.` }], isError: true, details: { mode: "management", results: [] } } };
+	}
+	return { taskPrefix };
+}
+
 async function resumeExternalJobFollowUp(input: {
 	target: AsyncResumeSourceTarget;
 	followUp: string;
@@ -1927,6 +1935,8 @@ async function resumeExternalJobFollowUp(input: {
 		return externalJobFollowUpStarted({ sourceRunId: input.target.runId, runId, asyncDir, duplicate: true, interactive: input.ctx.hasUI });
 	}
 
+	const retained = retainedResumeTaskContext(input.target.asyncDir, input.target.runId, lifecycleParentSessionId({}, input.ctx), input.deps);
+	if ("refusal" in retained) return retained.refusal;
 	const depthState = checkSubagentDepth(input.deps.config.maxSubagentDepth, input.deps.childRuntime);
 	if (depthState.blocked) {
 		return { content: [{ type: "text", text: `Nested subagent resume blocked (depth=${depthState.depth}, max=${depthState.maxDepth}). Complete the follow-up directly instead.` }], isError: true, details: { mode: "management", results: [] } };
@@ -1955,6 +1965,7 @@ async function resumeExternalJobFollowUp(input: {
 	};
 	const result = await executeAsyncSingle(runId, compactOptional<Parameters<typeof executeAsyncSingle>[1]>({
 		agent: input.target.agent,
+		taskPrefix: retained.taskPrefix,
 		task: input.followUp,
 		goal: input.followUp,
 		agentConfig,
@@ -2179,6 +2190,9 @@ async function resumeAsyncRun(input: {
 		return { content: [{ type: "text", text: "Cannot resume with baseRef: retained managed-worktree children continue in their existing worktree. Start a new worktree run from that base ref instead." }], isError: true, details: { mode: "management", results: [] } };
 	}
 	// Without a handoff the resume runs in the worktree the descriptor recorded; there is no cleanup record to mark preserved.
+	const retained = retainedResumeTaskContext(target.source === "foreground" ? path.join(DIRS.async, target.runId) : target.asyncDir, target.runId, lifecycleParentSessionId(input.params, input.ctx), input.deps);
+	if ("refusal" in retained) return retained.refusal;
+	const retainedTaskPrefix = retained.taskPrefix;
 	if (target.source === "async" && target.managedWorktree && target.asyncDir && fs.existsSync(parallelHandoffPath(target.asyncDir))) {
 		try {
 			const protectedCwd = await protectRetainedWorktreeForResume(parallelHandoffPath(target.asyncDir), target.runId, target.index, input.signal);
@@ -2373,10 +2387,6 @@ async function resumeAsyncRun(input: {
 	}
 	const resumeOutputRefusal = outputRefusal(normalizeSingleOutputOverride(input.params.output !== undefined ? input.params.output : foregroundContract?.output ?? recoveryDescriptor?.outputPath, agentConfig.output), sessionProjectTrusted(input.ctx));
 	if (resumeOutputRefusal) return { content: [{ type: "text", text: `Cannot resume: ${resumeOutputRefusal}` }], isError: true, details: { mode: "management", results: [] } };
-	const retainedTaskPrefix = readRetainedChildTaskContext(target.source === "foreground" ? path.join(DIRS.async, target.runId) : target.asyncDir);
-	if (retainedTaskPrefix === undefined && resolveChildTaskContext(lifecycleParentSessionId(input.params, input.ctx), input.deps.childRuntime?.taskPrefix) !== undefined) {
-		return { content: [{ type: "text", text: `Cannot resume: run '${target.runId}' predates retained task context; start a new run.` }], isError: true, details: { mode: "management", results: [] } };
-	}
 	const runId = randomUUID();
 	const topLevelResume = depth === 0 && !inheritedNestedRoute(input.deps) && !input.params.workflowParentRunId;
 	let activeAsyncCapacity: ActiveAsyncCapacityHandle | undefined;
