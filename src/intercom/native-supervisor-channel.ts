@@ -24,7 +24,6 @@ export const NATIVE_SUPERVISOR_TOOL_NAME = "subagent_supervisor";
 const MAX_MESSAGE_BYTES = 64 * 1024;
 const DEFAULT_ASK_TIMEOUT_MS = 10 * 60 * 1000;
 const CHANNEL_POLL_MS = Math.min(POLL_INTERVAL_MS, 500);
-const CHANNEL_SAFETY_POLL_MS = 5000;
 const STALE_EMPTY_CHANNEL_AGE_MS = 60 * 1000;
 const STALE_EMPTY_CHANNEL_CLEANUP_INTERVAL_MS = 60 * 1000;
 const MAX_SUPERVISOR_REQUEST_CORRELATIONS = 256;
@@ -691,7 +690,6 @@ export function createNativeSupervisorChannel(pi: ExtensionAPI, state: SubagentS
 	const requestWatchers = new Map<string, fs.FSWatcher>();
 	let rootWatcher: fs.FSWatcher | undefined;
 	let poller: ReturnType<typeof setInterval> | undefined;
-	let safetyPoller: ReturnType<typeof setInterval> | undefined;
 	let deferredWatcherRefresh: ReturnType<typeof setImmediate> | undefined;
 	let started = false;
 	let lastStaleCleanupAt = 0;
@@ -819,14 +817,6 @@ export function createNativeSupervisorChannel(pi: ExtensionAPI, state: SubagentS
 		}, CHANNEL_POLL_MS);
 		poller.unref?.();
 	};
-	const startSafetyPolling = (): void => {
-		if (safetyPoller) return;
-		safetyPoller = timers.setInterval(() => {
-			watchExistingRequestDirs();
-			poll();
-		}, CHANNEL_SAFETY_POLL_MS);
-		safetyPoller.unref?.();
-	};
 	const watchRequestDir = (requestsDir: string): void => {
 		if (requestWatchers.has(requestsDir)) return;
 		try {
@@ -914,7 +904,6 @@ export function createNativeSupervisorChannel(pi: ExtensionAPI, state: SubagentS
 					scheduleWatcherRefresh();
 				});
 				rootWatcher.on("error", startPolling);
-				startSafetyPolling();
 				scheduleWatcherRefresh();
 			} catch {
 				startPolling();
@@ -934,8 +923,6 @@ export function createNativeSupervisorChannel(pi: ExtensionAPI, state: SubagentS
 			requestWatchers.clear();
 			if (poller) timers.clearInterval(poller);
 			poller = undefined;
-			if (safetyPoller) timers.clearInterval(safetyPoller);
-			safetyPoller = undefined;
 			if (deferredWatcherRefresh) timers.clearImmediate(deferredWatcherRefresh);
 			deferredWatcherRefresh = undefined;
 			pending.clear();

@@ -2707,11 +2707,6 @@ export interface ForkContextConfig {
 	model?: string;
 }
 
-export interface ActiveAsyncCapacityConfig {
-	/** Reclaim failed runner slots after this age when process proof is unknown; false keeps strict retention. */
-	abandonedSlotReleaseAfterMs?: number | false;
-}
-
 export interface ExtensionConfig {
 	asyncByDefault?: boolean;
 	/** Set the context for launches that omit an explicit context. */
@@ -2755,13 +2750,11 @@ export interface ExtensionConfig {
 	maxSubagentSpawnsPerRun?: number;
 	/** Optional active top-level async run cap per parent session. Unset or 0 means unlimited. */
 	maxActiveAsyncRunsPerSession?: number;
-	/** Active-capacity cleanup policy. */
-	capacity?: ActiveAsyncCapacityConfig;
 	/** Global cap on simultaneously-running subagent tasks within a single run. Defaults to 20. */
 	globalConcurrencyLimit?: number;
 	/**
-	 * Global default runtime deadline in milliseconds. It replaces the built-in
-	 * 30-minute backstop for single, parallel, and chain launches (foreground, plus
+	 * Global default runtime deadline in milliseconds; there is no built-in
+	 * deadline. It applies to single, parallel, and chain launches (foreground, plus
 	 * plain single-agent async runs) when neither the call (`timeoutMs`/`maxRuntimeMs`)
 	 * nor the selected agent provides a timeout. Explicit call values and agent
 	 * frontmatter defaults still win. Composite async runs (chain/parallel/workflow)

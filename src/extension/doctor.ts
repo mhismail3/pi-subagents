@@ -190,7 +190,7 @@ function formatActiveAsyncCapacitySection(input: DoctorReportInput): string[] {
 	return [
 		`- usage: ${snapshot.used}/${snapshot.limit || "unlimited"} used`,
 		"- scope: top-level async runs in the current parent session; foreground and nested workflow children are not charged again",
-		"- release: terminal state plus matching observed process-terminal proof, or abandoned-timeout for failed runs with a dead runner PID and stale activity when enabled; false keeps unknown-proof slots",
+		"- release: terminal state plus matching observed process-terminal proof, or a failed run whose runner PID is dead",
 	];
 }
 

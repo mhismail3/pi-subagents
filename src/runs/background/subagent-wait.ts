@@ -73,7 +73,6 @@ export { WAIT_TOOL_DEFAULT_TIMEOUT_MS_ENV, WAIT_TOOL_ENABLED_ENV, resolveWaitToo
 /** States that mean a run is still in flight (not yet resolved). */
 const ACTIVE_STATES: ReadonlyArray<AsyncRunSummary["state"]> = ["queued", "running"];
 
-const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
 const MIN_POLL_INTERVAL_MS = 250;
 const DEFAULT_POLL_INTERVAL_MS = 1000;
 
@@ -88,7 +87,7 @@ export interface SubagentWaitParams {
 	 * item finishes or needs attention. Ignored when `id` targets a single run.
 	 */
 	all?: boolean;
-	/** Give up after this many milliseconds. Defaults to waitTool.defaultTimeoutMs, then 30 minutes. */
+	/** Give up after this many milliseconds. Defaults to waitTool.defaultTimeoutMs, else no deadline. */
 	timeoutMs?: number;
 	/** False keeps a blocking wait open through idle attention; supervisor/contact requests still stop the wait. */
 	stopOnAttention?: boolean;
@@ -125,7 +124,7 @@ export interface SubagentWaitDeps {
 	/** Durable owned supervisor-request barrier used by headless auto-drain. */
 	hasPendingSupervisorRequest?: () => boolean;
 	/** Arm a durable exact-target wait subscription in a long-lived interactive runtime. */
-	subscribe?: (input: { targetKind: "async" | "foreground"; runId: string; requestedId: string; timeoutMs: number }) => { token: string; expiresAt: number };
+	subscribe?: (input: { targetKind: "async" | "foreground"; runId: string; requestedId: string; timeoutMs?: number }) => { token: string; expiresAt: number };
 	/** Injectable provider protocol surfaces for deterministic tests. */
 	backgroundWork?: {
 		snapshot(sessionId: string, nowMs: number): BackgroundWorkSnapshot;
@@ -169,14 +168,14 @@ function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /**
- * Sleep up to `ms`, but wake early if a subagent event fires on the bus (or the
- * turn aborts). Returns when the first of those happens. With no bus this is a
- * plain sleep, so the poll interval alone drives progress.
+ * Sleep until a subagent event fires, the turn aborts, the deadline arrives or the
+ * reconcile interval elapses. Completion without an event (a drained nested run)
+ * is seen only by the reconcile read, so it stays even with a bus.
  */
-function waitForWake(ms: number, signal: AbortSignal | undefined, deps: SubagentWaitDeps): Promise<void> {
+function waitForWake(pollIntervalMs: number, remainingMs: number | undefined, signal: AbortSignal | undefined, deps: SubagentWaitDeps): Promise<void> {
 	const sleep = deps.sleep ?? defaultSleep;
 	const events = deps.events;
-	if (!events) return sleep(ms, signal);
+	if (!events) return sleep(remainingMs === undefined ? pollIntervalMs : Math.min(pollIntervalMs, Math.max(0, remainingMs)), signal);
 	const providerChannels = deps.backgroundWork?.wakeChannels() ?? listBackgroundWorkWakeChannels();
 	return new Promise((resolve, reject) => {
 		let settled = false;
@@ -209,9 +208,7 @@ function waitForWake(ms: number, signal: AbortSignal | undefined, deps: Subagent
 			reject(error);
 			return;
 		}
-		// Poll-interval fallback so we still reconcile even if no event arrives.
-		// The local signal cancels that fallback timer when an event wakes us first.
-		void sleep(ms, wakeController.signal).then(done);
+		void sleep(remainingMs === undefined ? pollIntervalMs : Math.min(pollIntervalMs, Math.max(0, remainingMs)), wakeController.signal).then(done);
 	});
 }
 
@@ -562,7 +559,7 @@ async function waitForDetachedForegroundRun(
 	startedAt: number,
 	now: () => number,
 	pollIntervalMs: number,
-	timeoutMs: number,
+	timeoutMs: number | undefined,
 	supervisorYield: () => AgentToolResult<Details>,
 ): Promise<AgentToolResult<Details>> {
 	const initialDetachedIndices = new Set(run.children.filter((child) => child.status === "detached").map((child) => child.index));
@@ -589,13 +586,13 @@ async function waitForDetachedForegroundRun(
 		if (signal?.aborted) {
 			return result(`Wait aborted after ${formatDuration(now() - startedAt)}. Remembered foreground run "${run.runId}" remains detached. Reply to any pending supervisor request before resuming or launching a replacement.`, true);
 		}
-		if (now() - startedAt >= timeoutMs) {
+		if (timeoutMs !== undefined && now() - startedAt >= timeoutMs) {
 			return windowElapsedResult(
 				`Wait window elapsed after ${formatDuration(timeoutMs)} with remembered foreground run "${run.runId}" still detached. Reply to any pending supervisor request, then call bg_wait({ id: "${run.runId}" }) again or inspect status; do not resume or launch a replacement while it remains detached.`,
 				[run.runId],
 			);
 		}
-		await waitForWake(pollIntervalMs, signal, deps);
+		await waitForWake(pollIntervalMs, timeoutMs === undefined ? undefined : startedAt + timeoutMs - now(), signal, deps);
 	}
 }
 
@@ -606,7 +603,7 @@ async function waitForSessionDetachedForegroundRuns(
 	startedAt: number,
 	now: () => number,
 	pollIntervalMs: number,
-	timeoutMs: number,
+	timeoutMs: number | undefined,
 	supervisorYield: () => AgentToolResult<Details>,
 ): Promise<AgentToolResult<Details>> {
 	const texts: string[] = [];
@@ -652,7 +649,7 @@ export async function waitForSubagents(
 	const pollIntervalMs = Math.max(MIN_POLL_INTERVAL_MS, deps.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS);
 	const timeoutMs = params.timeoutMs !== undefined && params.timeoutMs > 0
 		? params.timeoutMs
-		: deps.defaultTimeoutMs ?? DEFAULT_TIMEOUT_MS;
+		: deps.defaultTimeoutMs;
 	const startedAt = now();
 	const sessionId = deps.state.currentSessionId;
 	const waitForAll = params.id ? true : params.all === true;
@@ -706,7 +703,7 @@ export async function waitForSubagents(
 				return result("Non-blocking wait subscriptions require a long-lived interactive subagent runtime; this runtime can only use blocking bg_wait calls.", true);
 			}
 			try {
-				const registration = deps.subscribe({ targetKind: selected.kind, runId: selected.id, requestedId: params.id, timeoutMs });
+				const registration = deps.subscribe({ targetKind: selected.kind, runId: selected.id, requestedId: params.id, ...(timeoutMs === undefined ? {} : { timeoutMs }) });
 				return result(`Armed wait subscription ${registration.token} for exact ${selected.kind} run ${selected.id}. Returning immediately; this session will be woken on completion, failure, attention, reconciliation failure, or timeout. Inspect armed subscriptions with subagent({ action: "status" }).`);
 			} catch (error) {
 				return result(error instanceof Error ? error.message : String(error), true);
@@ -775,7 +772,7 @@ export async function waitForSubagents(
 		if (signal?.aborted) {
 			return result(`Wait aborted after ${formatDuration(now() - startedAt)}. Still active: ${stillActive}.`, true);
 		}
-		if (now() - startedAt >= timeoutMs) {
+		if (timeoutMs !== undefined && now() - startedAt >= timeoutMs) {
 			return windowElapsedResult(
 				`Wait window elapsed after ${formatDuration(timeoutMs)} with ${activeInitialRuns.length} async run(s) and ${activeInitialProviderItems.length} provider item(s) still active: ${stillActive}. The work keeps going; call bg_wait again or inspect subagent status.`,
 				activeInitialRuns.map((run) => run.id),
@@ -783,7 +780,7 @@ export async function waitForSubagents(
 			);
 		}
 		try {
-			await waitForWake(pollIntervalMs, signal, deps);
+			await waitForWake(pollIntervalMs, timeoutMs === undefined ? undefined : startedAt + timeoutMs - now(), signal, deps);
 			if (deps.state.currentSessionId !== sessionId) return result("Wait stopped because the active session changed.", true);
 			active = activeRunsForSession(waitParams, deps);
 			attention = attentionRunsForSession(waitParams, deps, initialAsyncIds);

@@ -193,8 +193,6 @@ interface AsyncExecutionContext {
 	projectTrusted?: boolean;
 }
 
-export const DEFAULT_ASYNC_TIMEOUT_MS = 30 * 60 * 1000;
-
 interface AsyncChainParams {
 	launchToolCallId?: string;
 	chain: ChainStep[];
@@ -1251,7 +1249,7 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 			sessionFile,
 			...(params.sessionOwnerId ? { sessionOwnerId: params.sessionOwnerId } : {}),
 			maxSubagentDepth: resolveChildMaxSubagentDepth(maxSubagentDepth, a.maxSubagentDepth),
-			timeoutMs: a.defaultTimeoutMs ?? DEFAULT_ASYNC_TIMEOUT_MS,
+			timeoutMs: a.defaultTimeoutMs,
 			toolTimeoutMs: resolvedToolTimeout.toolTimeoutMs,
 			waitToolEnabled: params.waitToolEnabled,
 			waitToolDefaultTimeoutMs: params.waitToolDefaultTimeoutMs,

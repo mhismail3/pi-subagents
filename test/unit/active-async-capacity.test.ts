@@ -413,14 +413,13 @@ describe("active async capacity", () => {
 		}
 	});
 
-	it("reclaims only old failed runs with dead runners under the abandoned-timeout policy", () => {
+	it("frees a failed run's slot as soon as its runner PID is dead (Tron #2748)", () => {
 		const cases = [
-			{ name: "dead old", state: "failed", pidLiveness: "dead" as const, lastActivityAt: 0, threshold: 1_000, releases: true },
-			{ name: "dead recent", state: "failed", pidLiveness: "dead" as const, lastActivityAt: 9_500, threshold: 1_000, releases: false },
-			{ name: "alive old", state: "failed", pidLiveness: "alive" as const, lastActivityAt: 0, threshold: 1_000, releases: false },
-			{ name: "unknown old", state: "failed", pidLiveness: "unknown" as const, lastActivityAt: 0, threshold: 1_000, releases: false },
-			{ name: "strict mode", state: "failed", pidLiveness: "dead" as const, lastActivityAt: 0, threshold: false as const, releases: false },
-			{ name: "successful old", state: "complete", pidLiveness: "dead" as const, lastActivityAt: 0, threshold: 1_000, releases: false },
+			{ name: "dead old", state: "failed", pidLiveness: "dead" as const, lastActivityAt: 0, releases: true },
+			{ name: "dead recent", state: "failed", pidLiveness: "dead" as const, lastActivityAt: 9_999, releases: true },
+			{ name: "alive old", state: "failed", pidLiveness: "alive" as const, lastActivityAt: 0, releases: false },
+			{ name: "unknown old", state: "failed", pidLiveness: "unknown" as const, lastActivityAt: 0, releases: false },
+			{ name: "successful old", state: "complete", pidLiveness: "dead" as const, lastActivityAt: 0, releases: false },
 		];
 		for (const [index, testCase] of cases.entries()) {
 			const rootDir = tempRoot();
@@ -443,15 +442,14 @@ describe("active async capacity", () => {
 					rootDir,
 					now: () => 10_000,
 					pidLiveness: () => testCase.pidLiveness,
-					abandonedSlotReleaseAfterMs: testCase.threshold,
 				};
 				const inspection = inspectActiveAsyncCapacityOwner({ runId: `run-${index}`, sessionId: "session-policy", asyncDir }, options);
 				assert.equal(inspection.release.state, testCase.releases ? "releasable" : "retained", testCase.name);
 				if (testCase.releases) {
-					assert.match(inspection.release.reason, /abandoned-timeout/);
+					assert.match(inspection.release.reason, /dead-runner/);
 					assert.match(inspection.release.reason, /process proof unknown/);
 					assert.deepEqual(getActiveAsyncCapacitySnapshot("session-policy", 1, options), { used: 0, limit: 1 });
-					assert.match(fs.readFileSync(path.join(asyncDir, "events.jsonl"), "utf-8"), /"releasedBy":"abandoned-timeout"/);
+					assert.match(fs.readFileSync(path.join(asyncDir, "events.jsonl"), "utf-8"), /"releasedBy":"dead-runner"/);
 				} else {
 					assert.deepEqual(getActiveAsyncCapacitySnapshot("session-policy", 1, options), { used: 1, limit: 1 });
 				}
@@ -461,20 +459,19 @@ describe("active async capacity", () => {
 		}
 	});
 
-	it("reclaims a terminal workflow only when every unresolved async child is an old failed run with a dead runner", () => {
+	it("reclaims a terminal workflow only when every unresolved async child is a failed run with a dead runner", () => {
 		type Child = { state: string; lastActivityAt?: number; pid?: "dead" | "alive"; sessionId?: string; runnerId?: unknown; pidNamespace?: string };
 		const abandoned: Child = { state: "failed", lastActivityAt: 0, pid: "dead" };
-		const cases: Array<{ name: string; children: Child[]; endedAt?: number; threshold?: number | false; releases: boolean }> = [
+		const cases: Array<{ name: string; children: Child[]; endedAt?: number; releases: boolean }> = [
 			{ name: "abandoned children", children: [abandoned, abandoned], releases: true },
 			{ name: "later child still running", children: [abandoned, { state: "running" }], releases: false },
-			{ name: "workflow ended recently", children: [abandoned], endedAt: 9_500, releases: false },
-			{ name: "child active recently", children: [{ ...abandoned, lastActivityAt: 9_500 }], releases: false },
+			{ name: "workflow ended recently", children: [abandoned], endedAt: 9_999, releases: true },
+			{ name: "child active recently", children: [{ ...abandoned, lastActivityAt: 9_999 }], releases: true },
 			{ name: "unresolved complete child", children: [{ ...abandoned, state: "complete" }], releases: false },
 			{ name: "child runner alive", children: [{ ...abandoned, pid: "alive" }], releases: false },
 			{ name: "child runner in another PID namespace", children: [{ ...abandoned, pidNamespace: "pid:[2]" }], releases: false },
 			{ name: "child from another session", children: [{ ...abandoned, sessionId: "other-session" }], releases: false },
 			{ name: "malformed child runner identity", children: [{ ...abandoned, runnerId: 42 }], releases: false },
-			{ name: "strict mode", children: [abandoned], threshold: false, releases: false },
 		];
 		for (const testCase of cases) {
 			const rootDir = tempRoot();
@@ -494,17 +491,17 @@ describe("active async capacity", () => {
 					return { agent: "worker", workflowKey: runId, runId, async: true, status: child.state };
 				});
 				writeJson(path.join(workflowDir, "status.json"), { runId: "workflow", sessionId: "session-a", mode: "workflow", state: "failed", startedAt: 0, endedAt: testCase.endedAt ?? 0, steps });
-				const options = { rootDir, now: () => 10_000, pidLiveness: (pid: number) => pids.get(pid) ?? "unknown" as const, pidNamespaceScope: () => "pid:[1]", abandonedSlotReleaseAfterMs: testCase.threshold ?? 1_000 };
+				const options = { rootDir, now: () => 10_000, pidLiveness: (pid: number) => pids.get(pid) ?? "unknown" as const, pidNamespaceScope: () => "pid:[1]" };
 
 				const inspection = inspectActiveAsyncCapacityOwner({ runId: "workflow", sessionId: "session-a" }, options);
 				assert.equal(inspection.release.state, testCase.releases ? "releasable" : "retained", testCase.name);
 				assert.deepEqual(getActiveAsyncCapacitySnapshot("session-a", 1, options), { used: testCase.releases ? 0 : 1, limit: 1 }, testCase.name);
 				if (testCase.releases) {
 					const event = JSON.parse(fs.readFileSync(path.join(workflowDir, "events.jsonl"), "utf-8"));
-					assert.equal(event.releasedBy, "abandoned-timeout");
+					assert.equal(event.releasedBy, "dead-runner");
 					assert.equal(event.processProof, "unknown");
 					assert.equal(event.controller, "unregistered");
-					assert.deepEqual(event.abandonedChildren.map((child: { runId: string }) => child.runId), ["child-0", "child-1"]);
+					assert.deepEqual(event.deadChildren, testCase.children.map((_, index) => `child-${index}`), testCase.name);
 				}
 			} finally {
 				fs.rmSync(rootDir, { recursive: true, force: true });

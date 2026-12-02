@@ -240,3 +240,15 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 ### tron.12 release
 
 - Package version `0.76.1-tron.12`: tron.11 plus the workflow sandbox realm isolation above, and runtime `undici` 8.12.3 (from 8.10.2; Tron #2324). The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
+
+## Progress liveness replaces wall-clock defaults; waits sleep on events (tron.28)
+
+- **Purpose:** Tron owns stall detection in one progress-liveness owner (Tron #2748): a run is stalled only when its transcript, tool output, check-ins and command CPU all stop. The package's own wall-clock limits cut long but busy runs and duplicated that owner. Its waits polled where completion events exist (Tron #2757).
+- **Change:** removes the 30-minute defaults for foreground and single async runs, `bg_wait` and headless auto-drain (a deadline applies only when the call, agent or config `timeoutMs`/`waitTool.defaultTimeoutMs` sets one). Removes the abandoned-slot timeout and its `capacity.abandonedSlotReleaseAfterMs` config (now refused): a failed run's slot is freed as soon as its runner PID is dead (`releasedBy: "dead-runner"`, workflow `deadChildren`). `bg_wait` keeps its reconcile read, capped at the deadline: a drained nested run can complete without an event on the waiting bus (`supervisor-ask-registration` nested A → B → C hangs without it), so the read stays alongside the event wake. The supervisor channel drops its 5 s safety poll while native watchers are healthy.
+- **Tests:** `test/unit/timeout-defaults.test.ts` (no default deadline), `async-execution.test.ts` (children carry only agent deadlines), `auto-drain.test.ts` "passes no deadline to wait", `active-async-capacity.test.ts` "frees a failed run's slot as soon as its runner PID is dead" and the workflow dead-children case, `pi-coding-agent-dir.test.ts` "refuses the removed async capacity cleanup policy", `doctor.test.ts`, `native-supervisor-channel.test.ts` "arms no interval while native watchers are healthy", integration `single-execution.part-2` foreground default. All fail on tron.27.
+- **Upstream status:** Tron-only product decision; not proposed.
+- **Drop condition:** none while Tron owns run liveness.
+
+### tron.28 release
+
+- Package version `0.76.1-tron.28`. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.

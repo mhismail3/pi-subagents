@@ -113,6 +113,22 @@ describe("headless background-work auto-drain", () => {
 		}), /timed out after 100ms.*session 'session-a'/);
 	});
 
+	it("passes no deadline to wait when the caller gives none (Tron #2748)", async () => {
+		const deadlines: Array<number | undefined> = [];
+		let work = true;
+		await drainOutstandingWork({
+			state: state(),
+			now: () => 0,
+			hasWork: () => work,
+			wait: async (params) => {
+				deadlines.push(params.timeoutMs);
+				work = false;
+				return waitResult("done");
+			},
+		});
+		assert.deepEqual(deadlines, [undefined]);
+	});
+
 	it("fails without a session identity", async () => {
 		await assert.rejects(() => drainOutstandingWork({ state: state(null) }), /without an active session identity/);
 	});

@@ -504,6 +504,26 @@ describe("native supervisor channel", () => {
 		assert.deepEqual(intervals, [250]);
 	});
 
+	it("arms no interval while native watchers are healthy (Tron #2757)", () => {
+		const currentSessionId = `session-${randomUUID()}`;
+		const ctx = { sessionManager: { getSessionId: () => currentSessionId } };
+		const intervals: number[] = [];
+		const channel = createNativeSupervisorChannel({
+			getAllTools: () => [], registerTool: () => {}, sendMessage: () => {},
+		} as never, makeState(currentSessionId, ctx), {
+			platform: "linux",
+			watch: (() => ({ on: () => {}, close: () => {}, unref: () => {} })) as never,
+			timers: {
+				setInterval: ((_handler: () => void, delay?: number) => { intervals.push(delay ?? 0); return { unref() {} } as NodeJS.Timeout; }) as typeof setInterval,
+				clearInterval: (() => {}) as typeof clearInterval,
+				setImmediate, clearImmediate,
+			},
+		});
+		channel.start();
+		channel.dispose();
+		assert.deepEqual(intervals, []);
+	});
+
 	it("delivers requests written under an existing request directory by watch event", async () => {
 		const currentSessionId = `session-${randomUUID()}`;
 		const runId = `run-${randomUUID()}`;
