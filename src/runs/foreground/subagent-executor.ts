@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readRetainedChildTaskContext } from "../../api/child-task-context.ts";
+import { readRetainedChildTaskContext, resolveChildTaskContext } from "../../api/child-task-context.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
@@ -2373,6 +2373,10 @@ async function resumeAsyncRun(input: {
 	}
 	const resumeOutputRefusal = outputRefusal(normalizeSingleOutputOverride(input.params.output !== undefined ? input.params.output : foregroundContract?.output ?? recoveryDescriptor?.outputPath, agentConfig.output), sessionProjectTrusted(input.ctx));
 	if (resumeOutputRefusal) return { content: [{ type: "text", text: `Cannot resume: ${resumeOutputRefusal}` }], isError: true, details: { mode: "management", results: [] } };
+	const retainedTaskPrefix = readRetainedChildTaskContext(target.source === "foreground" ? path.join(DIRS.async, target.runId) : target.asyncDir);
+	if (retainedTaskPrefix === undefined && resolveChildTaskContext(lifecycleParentSessionId(input.params, input.ctx), input.deps.childRuntime?.taskPrefix) !== undefined) {
+		return { content: [{ type: "text", text: `Cannot resume: run '${target.runId}' predates retained task context; start a new run.` }], isError: true, details: { mode: "management", results: [] } };
+	}
 	const runId = randomUUID();
 	const topLevelResume = depth === 0 && !inheritedNestedRoute(input.deps) && !input.params.workflowParentRunId;
 	let activeAsyncCapacity: ActiveAsyncCapacityHandle | undefined;
@@ -2414,7 +2418,7 @@ async function resumeAsyncRun(input: {
 		: undefined;
 	const result = await executeAsyncSingle(runId, compactOptional<Parameters<typeof executeAsyncSingle>[1]>({
 		agent: target.agent,
-		taskPrefix: readRetainedChildTaskContext(target.source === "foreground" ? path.join(DIRS.async, target.runId) : target.asyncDir),
+		taskPrefix: retainedTaskPrefix,
 		task: buildRevivedAsyncTask(target as Parameters<typeof buildRevivedAsyncTask>[0], effectiveFollowUp),
 		goal: effectiveFollowUp,
 		agentConfig,
