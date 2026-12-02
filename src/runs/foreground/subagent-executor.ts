@@ -2232,14 +2232,14 @@ async function resumeAsyncRun(input: {
 				sourceRunId: target.runId,
 				runId,
 				asyncDir: path.join(DIRS.async, runId),
-			}, {})
+			})
 			: acquireActiveAsyncCapacity({
 				sessionId: input.deps.state.currentSessionId!,
 				limit: resolveMaxActiveAsyncRunsPerSession(input.deps.config.maxActiveAsyncRunsPerSession),
 				runId,
 				kind: "runner",
 				asyncDir: path.join(DIRS.async, runId),
-			}, {});
+			});
 	} catch (error) {
 		if (error instanceof ActiveAsyncCapacityError) return { content: [{ type: "text", text: error.message }], isError: true, details: { mode: "single", results: [], activeAsyncCapacity: error.snapshot } };
 		return { content: [{ type: "text", text: error instanceof Error ? error.message : String(error) }], isError: true, details: { mode: "single", results: [] } };
@@ -3042,10 +3042,10 @@ export function resolveForegroundTimeout(params: SubagentParamsLike, defaultTime
  *
  * A global config default (`config.timeoutMs`, passed as `configDefaultTimeoutMs`)
  * is the only default deadline; without it a run has none (Tron #2748).
- * The async default is deliberately applied only to plain single-agent launches.
- * Composite launches keep their top-level execution unbounded when no timeout is
- * set — even with a config default — while their runner children resolve separate
- * deadlines. Exported so the executor wiring is directly testable.
+ * Async composite launches keep their top-level execution unbounded even with a
+ * config default, while their runner children resolve separate deadlines;
+ * foreground composites take the config default. Exported so the executor
+ * wiring is directly testable.
  */
 export function resolveSingleAgentLaunchTimeout(params: SubagentParamsLike, async: boolean, configDefaultTimeoutMs?: number): { timeoutMs?: number; error?: string } {
 	const isComposite = (params.chain?.length ?? 0) > 0 || (params.tasks?.length ?? 0) > 0 || params.workflowScript !== undefined;

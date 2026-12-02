@@ -8,7 +8,6 @@ import { waitForSubagents, waitRunScopes, type SubagentWaitDeps, type SubagentWa
 export interface AutoDrainDeps extends Pick<SubagentWaitDeps, "asyncDirRoot" | "resultsDir" | "nestedRootRunId"> {
 	state: SubagentState;
 	events?: WaitEventBus;
-	timeoutMs?: number;
 	now?: () => number;
 	wait?: (
 		params: SubagentWaitParams,
@@ -44,9 +43,6 @@ export async function drainOutstandingWork(deps: AutoDrainDeps, observation?: Re
 	try {
 		if (!sessionId) throw new Error("Cannot auto-drain background work without an active session identity.");
 		const now = deps.now ?? Date.now;
-		const timeoutMs = deps.timeoutMs;
-		if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) throw new Error("Auto-drain timeoutMs must be a positive finite number.");
-		const deadlineAt = timeoutMs === undefined ? undefined : now() + timeoutMs;
 		const hasWork = deps.hasWork ?? ((id: string, time: number) => hasOutstandingWork(deps, id, time, observation));
 		const wait = deps.wait ?? waitForSubagents;
 
@@ -56,12 +52,8 @@ export async function drainOutstandingWork(deps: AutoDrainDeps, observation?: Re
 			const work = hasWork(sessionId, now());
 			observation?.predicate(work);
 			if (!work) break;
-			const remainingMs = deadlineAt === undefined ? undefined : deadlineAt - now();
-			if (remainingMs !== undefined && remainingMs <= 0) {
-				throw new Error(`Auto-drain timed out after ${timeoutMs}ms with background work still active in session '${sessionId}'.`);
-			}
 			const waitResult = await wait(
-				{ all: true, ...(remainingMs === undefined ? {} : { timeoutMs: remainingMs }) },
+				{ all: true },
 				undefined,
 				{
 					state: deps.state,

@@ -71,7 +71,6 @@ describe("headless background-work auto-drain", () => {
 		const waits: Array<{ all?: boolean; timeoutMs?: number; stopOnAttention?: boolean; failOnFailedRuns?: boolean; failOnAttention?: boolean }> = [];
 		await drainOutstandingWork({
 			state: state(),
-			timeoutMs: 1000,
 			now: () => checks * 10,
 			hasWork: () => checks++ < 2,
 			wait: async (params, _signal, deps) => {
@@ -81,7 +80,6 @@ describe("headless background-work auto-drain", () => {
 		});
 		assert.equal(waits.length, 2);
 		assert.ok(waits.every((entry) => entry.all === true && entry.stopOnAttention === false && entry.failOnFailedRuns === true && entry.failOnAttention === true));
-		assert.ok((waits[1]!.timeoutMs ?? 0) < (waits[0]!.timeoutMs ?? 0), "each wait must share one absolute deadline");
 	});
 
 	it("preserves wait errors instead of treating them as a successful drain", async () => {
@@ -97,20 +95,6 @@ describe("headless background-work auto-drain", () => {
 			state: state(),
 			hasWork: () => { throw new Error("provider reconcile failed"); },
 		}), /provider reconcile failed/);
-	});
-
-	it("keeps its absolute deadline strict after a non-error wait window elapses", async () => {
-		let clock = 0;
-		await assert.rejects(() => drainOutstandingWork({
-			state: state(),
-			timeoutMs: 100,
-			now: () => clock,
-			hasWork: () => true,
-			wait: async () => {
-				clock = 101;
-				return waitResult("Wait window elapsed; work remains active.", false, true);
-			},
-		}), /timed out after 100ms.*session 'session-a'/);
 	});
 
 	it("passes no deadline to wait when the caller gives none (Tron #2748)", async () => {
@@ -142,7 +126,6 @@ describe("headless background-work auto-drain", () => {
 		let waits = 0;
 		await drainOutstandingWork({
 			state: current,
-			timeoutMs: 1000,
 			now: () => waits * 10,
 			wait: async () => {
 				waits++;
@@ -184,12 +167,11 @@ describe("headless background-work auto-drain", () => {
 		let waits = 0;
 		await drainOutstandingWork({
 			state: state(),
-			timeoutMs: 50,
 			now: () => clock,
 			hasWork: () => true,
 			hasPendingSupervisorRequest: () => pending,
 			wait: async (_params, _signal, deps) => {
-				waits++;
+				if (++waits > 1) throw new Error("drain continued past the supervisor yield");
 				assert.equal(typeof deps.hasPendingSupervisorRequest, "function");
 				clock = 100;
 				pending = false;
