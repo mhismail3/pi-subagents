@@ -263,3 +263,13 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 ### tron.29 release
 
 - Package version `0.76.1-tron.29`: tron.28 plus the gating above, the #2562 resume refusal (see Hosted child task context, Retention) and polling test file barriers (Tron #2774). The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
+
+## Versioned workflow status (tron.30)
+
+- **Purpose:** the workflow executor's `status.json` carries `lifecycleArtifactVersion: 3` like every other run mode, so Tron reads one lifecycle artifact version and drops its unversioned-artifact reader (Tron #2777).
+- **Tests:** `test/unit/workflow-status-version.test.ts` (the first and the settled workflow status write are both stamped).
+- **Drop condition:** upstream stamps workflow status with the lifecycle artifact version.
+
+### tron.30 release
+
+- Package version `0.76.1-tron.30`: tron.29 plus the versioned workflow status above. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
