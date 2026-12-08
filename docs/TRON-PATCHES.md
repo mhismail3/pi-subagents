@@ -283,3 +283,13 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 ### tron.31 release
 
 - Package version `0.76.1-tron.31`: tron.30 plus the short wait-tool text above. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
+
+## Short subagent parameter text (tron.32)
+
+- **Purpose:** 42 management and scheduling parameters of `subagent` drop their descriptions; the field name, type and the guide topics already say how to use them (about 2.8 KB less on every subagent-enabled request; Tron #2823). Execution, workflow, output, context, acceptance and timeout fields keep theirs.
+- **Tests:** `test/unit/schemas.test.ts` (fields, types and bounds unchanged; text assertions only on fields that keep a description).
+- **Drop condition:** upstream ships an equally short parameter schema.
+
+### tron.32 release
+
+- Package version `0.76.1-tron.32`: tron.31 plus the short subagent parameter text above.
