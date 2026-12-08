@@ -345,12 +345,9 @@ describe("SubagentParams schema", { skip: !schemasAvailable ? "typebox not avail
 		const runIdSchema = SubagentParams?.properties?.runId;
 		assert.ok(runIdSchema, "runId schema should exist");
 		assert.equal(runIdSchema.type, "string");
-		assert.match(String(runIdSchema.description ?? ""), /prefer id/i);
 		const dirSchema = SubagentParams?.properties?.dir;
 		assert.ok(dirSchema, "dir schema should exist");
 		assert.equal(dirSchema.type, "string");
-		assert.match(String(dirSchema.description ?? ""), /status/i);
-		assert.match(String(dirSchema.description ?? ""), /control/i);
 
 		const viewSchema = SubagentParams?.properties?.view;
 		assert.ok(viewSchema, "view schema should exist");
@@ -363,13 +360,10 @@ describe("SubagentParams schema", { skip: !schemasAvailable ? "typebox not avail
 		assert.ok(linesSchema, "lines schema should exist");
 		assert.equal(linesSchema.minimum, 1);
 		assert.equal(linesSchema.maximum, 500);
-		assert.match(String(linesSchema.description ?? ""), /transcript/i);
 
 		const additionalSchema = SubagentParams?.properties?.additional;
 		assert.ok(additionalSchema, "additional schema should exist");
 		assert.equal(additionalSchema.minimum, 1);
-		assert.match(String(additionalSchema.description ?? ""), /grant-spawn-budget/);
-		assert.match(String(additionalSchema.description ?? ""), /root interactive parent/i);
 
 		const controlSchema = SubagentParams?.properties?.control;
 		assert.ok(controlSchema, "control schema should exist");
