@@ -14,18 +14,8 @@ export function registerWaitTool(
 	child?: { nestedRootRunId?: string },
 	hasPendingSupervisorRequest?: () => boolean,
 ): void {
-	const description = `Wait for background, provider, or detached work that has no native completion notification, then return.
-
-${child ? "This child runtime does not install the root session's native completion notifier. Use blocking bg_wait to collect your owned descendants during this turn, then read the returned result references before synthesizing findings. Automatic draining at agent_end keeps owned work alive but does not synthesize its results." : "Ordinary async subagent runs already notify this session natively when they complete or need attention. In an interactive chat, return control instead of calling this merely to wait. Use this tool for provider jobs, remembered detached foreground runs, or other background work without a native notification path. Headless runs auto-drain current-session subagent work at agent_end; use this tool only when the current turn must receive non-notifying background work results."}
-
-• { } — return when the first initially active async run or registered provider item finishes, or when a subagent needs attention.
-• { all: true } — wait for every async run, provider item, and remembered detached foreground descendant that was active when the call began.
-• { id: "..." } — wait for one async or remembered detached foreground subagent run (id or prefix). Named async runs that already finished return their terminal result references.
-• { id: "...", nonBlocking: true } — resolve the prefix once, persist an exact-run wake subscription, and return immediately. Use this for detached work without native completion delivery; the originating interactive session wakes on completion, failure, attention, reconciliation failure, or timeout.
-• { stopOnAttention: false } — for blocking waits only, keep waiting through idle or long-thinking attention; supervisor/contact requests still stop the wait.
-• { timeoutMs: 600000 } — stop waiting after N ms; active work keeps running. Omitted values use waitTool.defaultTimeoutMs, else no deadline. Window expiry returns a non-error window_elapsed result with active work identities.
-
-Non-blocking subscriptions are visible in subagent status and differ from disabling waitTool: waitTool.enabled=false returns immediately without registering any future wake. Provider jobs are session-scoped and identified exactly, so replacing one job with another cannot hide a completion. Provider extensions must be explicitly loaded in this process. In a child agent, keep \`bg_wait\` in the child tool allowlist and load each provider through the agent's extensions or subagentOnlyExtensions; this tool never loads providers or grants tools itself.${enabled ? "" : "\n\nConfigured behavior: bg_wait is disabled by config.waitTool or PI_SUBAGENT_WAIT_TOOL_ENABLED and returns immediately without blocking."}`;
+	const description = `Wait for tracked background work, then return. ${child ? "This child gets no native completion notification: use a blocking wait to collect the descendants it owns before synthesizing their results." : "Async subagent runs already wake this session natively; use bg_wait only for provider jobs, detached runs or other work without that notification, when this turn needs the result."}
+{} returns when the first run or provider item finishes or needs attention; {all:true} waits for all work active at the call; {id} waits for one run (id or prefix); {id, nonBlocking:true} subscribes a wake for that run and returns at once.${enabled ? "" : " Disabled by config.waitTool: returns immediately."}`;
 	const execute: ToolDefinition<typeof SubagentWaitParams, Details>["execute"] = async (_id, params, signal, onUpdate, ctx) => finalizeToolResult(await waitForSubagents(params, signal, {
 		state,
 		nestedRootRunId: child?.nestedRootRunId,
