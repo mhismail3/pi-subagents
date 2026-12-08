@@ -273,3 +273,13 @@ This fork is based on upstream `v0.76.1`. These changes have not yet been propos
 ### tron.30 release
 
 - Package version `0.76.1-tron.30`: tron.29 plus the versioned workflow status above. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
+
+## Short wait-tool text (tron.31)
+
+- **Purpose:** `bg_wait`'s description and parameter descriptions say what the tool does and how to call it, once; the repeated "native notification" guidance and config-internals prose are gone (about 3.7 KB less on every parent request; Tron #2823).
+- **Tests:** `test/unit/schemas.test.ts` (the wait schema keeps its fields and the id, nonBlocking and timeout semantics).
+- **Drop condition:** upstream ships an equally short wait-tool description.
+
+### tron.31 release
+
+- Package version `0.76.1-tron.31`: tron.30 plus the short wait-tool text above. The Tron repository's `update:pi-subagents` packs and pins the self-contained closure from this commit; the Tron repository's artifacts are the release authority.
