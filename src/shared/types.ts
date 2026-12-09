@@ -2607,6 +2607,8 @@ export interface ForegroundChildSessionControls {
 }
 
 export interface RunSyncOptions {
+	/** Run directory that retains the child's task context so a resume reuses it. */
+	taskContextDirectory?: string;
 	/** Exact discovery provenance for an unknown-agent error; omission uses defensive fallback discovery. */
 	unknownAgentDiagnosticContext?: import("../agents/agents.ts").UnknownAgentDiagnosticContext;
 	/** Session factory for the in-process child; defaults to the process-wide factory. */

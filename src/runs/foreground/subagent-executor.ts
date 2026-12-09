@@ -5,7 +5,7 @@ import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { agentRunDescription, discoverAgents, discoverAgentsAll, findBlockingAgentDiagnostic, formatAvailableAgentLines, formatUnknownAgentError, resolveAgentName, suggestAgentName, unknownAgentDiagnosticContext, type AgentConfig, type AgentDiscoveryDiagnostic, type AgentScope, type UnknownAgentDiagnosticContext } from "../../agents/agents.ts";
-import { getArtifactsDir, getProjectArtifactPackagingWarning, getProjectSubagentsDir, missingForkCopyNote, projectWriteAdmitted } from "../../shared/artifacts.ts";
+import { getArtifactsDir, getProjectArtifactPackagingWarning, getProjectSubagentsDir, missingForkCopyNote, projectWriteAdmitted, type RunWriteScope } from "../../shared/artifacts.ts";
 import { createAtomicJsonWriter, writeAtomicJson } from "../../shared/atomic-json.ts";
 import { statusWithLifecycleProjection } from "../shared/async-status-persistence.ts";
 import { createCapacityResilientJsonWriter } from "../../shared/capacity-resilient-json.ts";
@@ -572,7 +572,7 @@ function resolveRequestedCwd(runtimeCwd: string, requestedCwd: string | undefine
 	return requestedCwd ? path.resolve(runtimeCwd, requestedCwd) : runtimeCwd;
 }
 
-function workflowChildLaunchArgs(workflowRunId: string, key: string, request: SubagentParamsLike, scriptAgent: unknown, ctxCwd: string, discoverAgents: (cwd: string, scope: AgentScope) => { agents: AgentConfig[] }): SubagentLaunchArgs {
+function workflowChildLaunchArgs(workflowRunId: string, key: string, request: SubagentParamsLike, scriptAgent: unknown, ctxCwd: string, discoverAgents: (cwd: string, scope: AgentScope) => { agents: AgentConfig[] }, writeScope: RunWriteScope): SubagentLaunchArgs {
 	// prepareWorkflowLaunchParams turns a retained resume into { action: "resume", id, message }.
 	const resume = request.action === "resume" && typeof request.id === "string" ? request.id : undefined;
 	const agent = request.agent ?? scriptAgent;
@@ -598,7 +598,7 @@ function workflowChildLaunchArgs(workflowRunId: string, key: string, request: Su
 		...(cwd !== undefined ? { cwd: verify.cwd ? path.resolve(cwd, verify.cwd) : cwd } : {}),
 		...(verify.env !== undefined ? { env: verify.env } : {}),
 	})) : [];
-	const output = resolveSingleOutputPath(request.output, ctxCwd);
+	const output = resolveSingleOutputPath(request.output, writeScope, ctxCwd);
 	return {
 		workflowRunId,
 		key,
@@ -707,12 +707,12 @@ function trustedSessionRoots(parentSessionFile: string | null, deps: ExecutorDep
 
 /** Agent and settings discovery follows the launching session's trust, like the child itself. */
 function withSessionProjectTrust(deps: ExecutorDeps, ctx: ExtensionContext): ExecutorDeps {
-	if (sessionProjectTrust(ctx) === true) return deps;
+	if (sessionProjectTrusted(ctx)) return deps;
 	return { ...deps, discoverAgents: (cwd, scope, preferredModelProvider) => deps.discoverAgents(cwd, scope, preferredModelProvider, { projectTrusted: false }) };
 }
 
 function projectScopeTrustError(params: SubagentParamsLike, ctx: ExtensionContext): AgentToolResult<Details> | undefined {
-	if (sessionProjectTrust(ctx) === true || resolveExecutionAgentScope(params.agentScope) !== "project") return undefined;
+	if (sessionProjectTrusted(ctx) || resolveExecutionAgentScope(params.agentScope) !== "project") return undefined;
 	const action = typeof params.action === "string" ? params.action.trim() : undefined;
 	// These actions resolve agents in the requested scope; management actions are left to their own handlers.
 	if (action !== undefined && action !== "resume" && action !== "validate" && action !== "append-step") return undefined;
@@ -1935,7 +1935,7 @@ async function resumeExternalJobFollowUp(input: {
 		return externalJobFollowUpStarted({ sourceRunId: input.target.runId, runId, asyncDir, duplicate: true, interactive: input.ctx.hasUI });
 	}
 
-	const retained = retainedResumeTaskContext(input.target.asyncDir, input.target.runId, lifecycleParentSessionId({}, input.ctx), input.deps);
+	const retained = retainedResumeTaskContext(input.target.asyncDir, input.target.runId, input.ctx.sessionManager.getSessionId() ?? undefined, input.deps);
 	if ("refusal" in retained) return retained.refusal;
 	const depthState = checkSubagentDepth(input.deps.config.maxSubagentDepth, input.deps.childRuntime);
 	if (depthState.blocked) {
@@ -2190,7 +2190,7 @@ async function resumeAsyncRun(input: {
 		return { content: [{ type: "text", text: "Cannot resume with baseRef: retained managed-worktree children continue in their existing worktree. Start a new worktree run from that base ref instead." }], isError: true, details: { mode: "management", results: [] } };
 	}
 	// Without a handoff the resume runs in the worktree the descriptor recorded; there is no cleanup record to mark preserved.
-	const retained = retainedResumeTaskContext(target.source === "foreground" ? path.join(DIRS.async, target.runId) : target.asyncDir, target.runId, lifecycleParentSessionId(input.params, input.ctx), input.deps);
+	const retained = retainedResumeTaskContext(target.source === "foreground" ? path.join(DIRS.async, target.runId) : target.asyncDir, target.runId, input.ctx.sessionManager.getSessionId() ?? undefined, input.deps);
 	if ("refusal" in retained) return retained.refusal;
 	const retainedTaskPrefix = retained.taskPrefix;
 	if (target.source === "async" && target.managedWorktree && target.asyncDir && fs.existsSync(parallelHandoffPath(target.asyncDir))) {
@@ -4565,6 +4565,7 @@ async function runSinglePath(data: ExecutionContextData, deps: ExecutorDeps): Pr
 			allowIntercomDetach: agentConfig.systemPrompt?.includes(INTERCOM_BRIDGE_MARKER) === true,
 			intercomEvents: deps.pi.events,
 			runId,
+			taskContextDirectory: path.join(deps.childRuntime?.nestedRoute ? nestedRunScope(deps.childRuntime.nestedRoute.rootRunId).asyncDirRoot : DIRS.async, runId),
 			sessionDir: sessionDirForIndex(0),
 			sessionFile: childSessionFile,
 			sessionOwnerId: data.sessionOwnerId,
@@ -6689,7 +6690,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 										inheritedNestedRoute(deps)?.rootRunId,
 									);
 									preparedChildParams = childRequest;
-									const approval = await approveWorkflowChildLaunch(ctx, () => workflowChildLaunchArgs(workflowRunId, key, childRequest, childParams.agent, parentCwd, discoverWorkflowAgents), workflowSignal);
+									const approval = await approveWorkflowChildLaunch(ctx, () => workflowChildLaunchArgs(workflowRunId, key, childRequest, childParams.agent, parentCwd, discoverWorkflowAgents, { projectTrusted: sessionProjectTrusted(ctx), artifactsDir: workflowArtifactsDir }), workflowSignal);
 									if ("refusal" in approval) return buildRequestedModeError(childRequest, approval.refusal);
 									// Assigned in place: the WeakMaps below are keyed on this object. A resume's task is its message, which stays as sent.
 									if (approval.task !== undefined && childRequest.action !== "resume") childRequest.task = approval.task;
@@ -6992,7 +6993,7 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 								inheritedNestedRoute(deps)?.rootRunId,
 							);
 							preparedChildParams = childRequest;
-							const approval = await approveWorkflowChildLaunch(ctx, () => workflowChildLaunchArgs(foregroundWorkflowRunId, key, childRequest, childParams.agent, ctx.cwd, discoverWorkflowAgents), workflowSignal);
+							const approval = await approveWorkflowChildLaunch(ctx, () => workflowChildLaunchArgs(foregroundWorkflowRunId, key, childRequest, childParams.agent, ctx.cwd, discoverWorkflowAgents, { projectTrusted: sessionProjectTrusted(ctx), artifactsDir: workflowArtifactsDir }), workflowSignal);
 							if ("refusal" in approval) return buildRequestedModeError(childRequest, approval.refusal);
 							if (approval.task !== undefined && childRequest.action !== "resume") childRequest.task = approval.task;
 							if (workflowUsageBudget.budget) workflowOwnedUsageBudgets.set(childRequest, workflowUsageBudget.budget);

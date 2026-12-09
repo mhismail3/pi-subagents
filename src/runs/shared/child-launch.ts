@@ -65,6 +65,7 @@ export function inheritedChildRuntime(config: ChildRuntimeConfig | undefined): I
 }
 
 export interface BuildInProcessChildLaunchInput {
+	taskContextDirectory?: string;
 	machine?: PlacementMachineReference;
 	remoteSkillNames?: string[];
 	remoteReads?: string[] | false;
@@ -140,6 +141,8 @@ export interface InProcessChildCapture {
 }
 
 export interface InProcessChildLaunch {
+	/** Run directory that retains the child's task context for resume. */
+	taskContextDirectory?: string;
 	toolPlan: PiLaunchToolPlan;
 	config: ChildRuntimeConfig;
 	session: Omit<ChildSessionLaunch, "onExtensionError">;
@@ -151,7 +154,7 @@ export interface InProcessChildLaunch {
 
 /** Actual host create-input boundary. Evidence remains explicitly opt-in and dormant in production. */
 export function createReportedChildSessionInput(launch: InProcessChildLaunch, transcriptWriter?: ChildTranscriptWriter): ChildSessionLaunch {
-	if (launch.lifecycle) writeRetainedChildTaskContext(launch.lifecycle.ownerDirectory, launch.config.taskPrefix);
+	if (launch.taskContextDirectory) writeRetainedChildTaskContext(launch.taskContextDirectory, launch.config.taskPrefix);
 	return withChildSessionErrorReporting(launch.session, transcriptWriter);
 }
 
@@ -365,6 +368,7 @@ export function buildInProcessChildLaunch(input: BuildInProcessChildLaunchInput)
 	};
 
 	return {
+		...(input.taskContextDirectory ? { taskContextDirectory: input.taskContextDirectory } : {}),
 		toolPlan,
 		config,
 		session,

@@ -399,6 +399,7 @@ async function runSingleAttempt(
 		: undefined;
 	let onWatchdogStatus: ((event: ChildWatchdogStatusEvent) => void) | undefined;
 	const launch = buildInProcessChildLaunch({
+		...(options.taskContextDirectory && options.parentSessionId && options.sessionFile ? { taskContextDirectory: options.taskContextDirectory } : {}),
 		machine: options.machine,
 		remoteSkillNames: options.skills ?? agent.skills,
 		remoteReads: options.remoteReads,

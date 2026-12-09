@@ -2759,12 +2759,10 @@ function buildAgentDiscoverySources(cwd: string, preferredModelProvider: string 
 	const userDirNew = path.join(os.homedir(), ".agents");
 	const userChainDir = getUserChainDir();
 	// The project's settings choose its root, so an untrusted project contributes no directories or settings at all.
-	const { readDirs: projectAgentDirs, candidateDirs: projectCandidateDirs, preferredDir: projectAgentsDir } = projectTrusted
-		? resolveNearestProjectAgentDirs(effectiveCwd)
-		: { readDirs: [], candidateDirs: [], preferredDir: null };
-	const { readDirs: projectChainDirs, preferredDir: projectChainDir } = projectTrusted ? resolveNearestProjectChainDirs(effectiveCwd) : { readDirs: [], preferredDir: null };
+	const { readDirs: projectAgentDirs, candidateDirs: projectCandidateDirs, preferredDir: projectAgentsDir } = resolveNearestProjectAgentDirs(effectiveCwd, projectTrusted);
+	const { readDirs: projectChainDirs, preferredDir: projectChainDir } = resolveNearestProjectChainDirs(effectiveCwd, projectTrusted);
 	const userSettingsPath = getUserAgentSettingsPath();
-	const projectSettingsPath = projectTrusted ? getProjectAgentSettingsPath(effectiveCwd) : null;
+	const projectSettingsPath = getProjectAgentSettingsPath(effectiveCwd, projectTrusted);
 	const packageSubagentPaths = collectPackageSubagentPaths(effectiveCwd, { includeUser: true, includeProject: true, globalNpmRoot, projectTrusted });
 	const exclusionRoots = agentExclusionRoots(userSettingsPath, projectSettingsPath);
 	const isExcluded = agentExclusions(exclusionRoots);

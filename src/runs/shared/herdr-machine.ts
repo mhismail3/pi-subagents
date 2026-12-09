@@ -198,7 +198,7 @@ function readMachineSettings(cwd: string, keys: readonly string[], projectTruste
 	const userPath = path.join(getAgentDir(), "settings.json");
 	const projectPath = projectTrusted === true ? path.join(getProjectConfigDir(findProjectRootForSettings(cwd)), "settings.json") : undefined;
 	const user = machineSettingsFrom(readJsonObject(userPath), keys, userPath);
-	const project = !projectTrusted || projectPath === userPath ? undefined : machineSettingsFrom(readJsonObject(projectPath), keys, projectPath);
+	const project = !projectPath || projectPath === userPath ? undefined : machineSettingsFrom(readJsonObject(projectPath), keys, projectPath);
 	if (project?.rex) throw new Error(`Project settings '${projectPath}' set a Rex SSH host in 'machines'. Move the rex entry to your user settings '${userPath}'; only user settings choose which host a task runs on.`);
 	if (!user && !project) return undefined;
 	return { ...user, ...project };
@@ -270,7 +270,7 @@ function resolveHerdrLocalPlacement(input: { cwd: string; stepCwd?: string; env:
 /** `local` resolves to a new tab of the terminal this Pi runs in (Herdr, else Rex); a name with a `rex` entry in user settings to a Rex pane on that SSH host; any other value to a Herdr saved machine. */
 export function resolveMachinePlacement(input: ResolveHerdrMachinePlacementInput): MachinePlacement {
 	const requested = validateMachineName(input.machine);
-	const settings = input.settings ?? readMachineSettings(input.cwd, [requested]);
+	const settings = input.settings ?? readMachineSettings(input.cwd, [requested], input.projectTrusted);
 	if (requested === REX_LOCAL_MACHINE) {
 		if (settings?.rex) throw new Error("Machine 'local' is reserved for a new tab on this machine; give the Rex SSH host in subagents.machines.local.rex another name.");
 		const env = input.env ?? process.env;

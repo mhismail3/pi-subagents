@@ -64,8 +64,6 @@ export interface SubagentLaunchContractInput {
 	cwd: string;
 	task?: string;
 	agentScope?: AgentScope;
-	/** False when the parent session declined project trust; project agents and project subagent settings are then ignored. Defaults to true. */
-	projectTrusted?: boolean;
 	context?: "fresh" | "fork";
 	model?: string;
 	fast?: boolean;
