@@ -158,3 +158,10 @@ This queue is rebased on upstream `v0.90.0` and released as `0.90.0-tron.1`; the
 - **Purpose:** the workflow executor's `status.json` carries `lifecycleArtifactVersion: 3` like every other run mode, so Tron reads one lifecycle artifact version and drops its unversioned-artifact reader (Tron #2777).
 - **Tests:** `test/unit/workflow-status-version.test.ts` (the first and the settled workflow status write are both stamped).
 - **Drop condition:** upstream stamps workflow status with the lifecycle artifact version.
+
+## Idle parents wake through a host-admitted user prompt
+
+- **Purpose:** upstream #2990 (0.80) wakes an idle parent with `pi.sendMessage(notice, { triggerTurn: true })`, so the notice starts the run itself. Tron admits every parent run through its prompt owner (operation id, Home/task ownership, wake receipts), which a custom-message run bypasses. `createParentWake` appends the notice and starts the run with one `sendUserMessage("Subagent updates above.", { deliverAs: "steer" })`, as before 0.80; busy, held, deferred and reserved paths are upstream's. The notice is appended, so it is not tracked by its own `message_start`.
+- **Tests:** `test/unit/parent-wake.test.ts` (harness and real SDK: one user-prompt wake after the appended notice, hook-set sections kept, held and compaction paths), `notify.test.ts`, `compaction-resume.test.ts`, `session-liveness-delivery.test.ts` reload case.
+- **Drop condition:** the host admits custom-message-started runs through its prompt owner.
+

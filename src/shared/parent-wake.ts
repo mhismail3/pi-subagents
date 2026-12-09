@@ -1,6 +1,8 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { compactionInProgress } from "./compaction-interruption.ts";
 
+/** Tron: the user-role prompt that starts an idle parent's run after its notices are appended. */
+export const PARENT_WAKE_TEXT = "Subagent updates above.";
 /** Ends a waking notice that reports results. */
 export const COMPLETION_ACTION = "Read the saved results above and resume the already-authorized parent task, or report completion. If approval is required, explicitly ask the user. Do not silently yield, rerun completed work, or infer new authorization.";
 /** Ends a waking notice that reports a problem or a run state rather than results. */
@@ -22,9 +24,9 @@ const reservations = wakeGlobal[reservationsSymbol] ?? (wakeGlobal[reservationsS
 export interface ParentWake {
 	/**
 	 * pi.sendMessage that shares the idle-wake reservation. A turn-triggering message to an idle
-	 * parent starts the run itself: Pi runs before_agent_start for it and emits its message_start.
-	 * Returns true when the message was only appended (held, or another wake is already starting
-	 * the run): Pi emits no extension message_start for it.
+	 * parent is appended and the run is started with sendUserMessage(PARENT_WAKE_TEXT).
+	 * Returns true when the message was only appended (idle wake, held, or another wake is already
+	 * starting the run): Pi emits no extension message_start for it.
 	 * After userAborted() and until the next run starts, a turn-triggering message is only appended.
 	 * So it is during a manual compaction, which Pi does not guard against a new run; takeDeferredWake() reports it.
 	 */
@@ -41,7 +43,7 @@ export interface ParentWake {
 	sessionShutdown(reason: string | undefined): void;
 }
 
-export function createParentWake(pi: Pick<ExtensionAPI, "sendMessage">, now: () => number = Date.now): ParentWake {
+export function createParentWake(pi: Pick<ExtensionAPI, "sendMessage" | "sendUserMessage">, now: () => number = Date.now): ParentWake {
 	let ctx!: Pick<ExtensionContext, "isIdle">;
 	// Captured at bind: Pi's ctx throws once stale, which it can be by session_shutdown.
 	let session: { manager: object; id: string } | undefined;
@@ -78,9 +80,15 @@ export function createParentWake(pi: Pick<ExtensionAPI, "sendMessage">, now: () 
 				pi.sendMessage(message, { triggerTurn: false });
 				return true;
 			}
-			if (ctx.isIdle()) reservation().sentAt = now();
-			pi.sendMessage(message, options);
-			return false;
+			if (!ctx.isIdle()) {
+				pi.sendMessage(message, options);
+				return false;
+			}
+			// Tron: an idle parent is woken by a user-role prompt, the host's one admitted wake path; the notice is appended.
+			pi.sendMessage(message, { triggerTurn: false });
+			reservation().sentAt = now();
+			pi.sendUserMessage(PARENT_WAKE_TEXT, { deliverAs: "steer" });
+			return true;
 		},
 		isPending: () => reservation().sentAt !== undefined && (reserved() || !ctx.isIdle()),
 		bindSession(context) {

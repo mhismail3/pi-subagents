@@ -8,7 +8,7 @@ import { DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager, c
 import { Type } from "typebox";
 import registerSubagentExtension from "../../src/extension/index.ts";
 import { currentCompletionOwnerId } from "../../src/shared/completion-owner.ts";
-import { createParentWake } from "../../src/shared/parent-wake.ts";
+import { createParentWake, PARENT_WAKE_TEXT } from "../../src/shared/parent-wake.ts";
 import { createNativeSupervisorChannel } from "../../src/intercom/native-supervisor-channel.ts";
 import registerSubagentNotify from "../../src/runs/background/notify.ts";
 import { SUBAGENT_ASYNC_COMPLETE_EVENT, SUBAGENT_ASYNC_STARTED_EVENT, type SubagentState } from "../../src/shared/types.ts";
@@ -17,15 +17,15 @@ function createHarness(sessionManager: { getSessionId(): string } = SessionManag
 	const calls: unknown[][] = [];
 	let idle = true;
 	let time = 0;
-	// No sendUserMessage: a wake that sent a user message would throw here.
 	const wake = createParentWake({
 		sendMessage: (...args: unknown[]) => { calls.push(["sendMessage", ...args]); },
+		sendUserMessage: (...args: unknown[]) => { calls.push(["sendUserMessage", ...args]); },
 	} as never, () => time);
 	wake.bindSession({ isIdle: () => idle, sessionManager } as never);
 	return {
 		wake,
 		calls,
-		wakes: () => calls.filter((call) => (call[2] as { triggerTurn?: boolean } | undefined)?.triggerTurn === true).length,
+		wakes: () => calls.filter((call) => call[0] === "sendUserMessage").length,
 		setIdle(value: boolean) { idle = value; },
 		advance(ms: number) { time += ms; },
 	};
@@ -36,12 +36,13 @@ const notice = (content: string) => ({ customType: "subagent-test", content, dis
 const runTrigger = (event: { messageType: "user"; prompt: string } | { messageType: "custom"; message: { customType: string } }) =>
 	event.messageType === "user" ? event.prompt : `custom:${event.message.customType}`;
 
-it("starts an idle parent's run with the notice itself, once, and sends no user message", () => {
+it("appends an idle parent's notice and wakes it once with the host-admitted user prompt", () => {
 	const { wake, calls } = createHarness();
-	assert.equal(wake.sendMessage(notice("first"), { triggerTurn: true }), false, "Pi emits message_start for the notice that starts the run");
+	assert.equal(wake.sendMessage(notice("first"), { triggerTurn: true }), true, "an appended notice gets no extension message_start");
 	assert.equal(wake.sendMessage(notice("second"), { triggerTurn: true }), true);
 	assert.deepEqual(calls, [
-		["sendMessage", notice("first"), { triggerTurn: true }],
+		["sendMessage", notice("first"), { triggerTurn: false }],
+		["sendUserMessage", PARENT_WAKE_TEXT, { deliverAs: "steer" }],
 		["sendMessage", notice("second"), { triggerTurn: false }],
 	]);
 });
@@ -148,7 +149,7 @@ it("shares one idle wake per session with other extensions, such as pi-intercom"
 	assert.equal(reservations.get(manager)?.sentAt, 1, "other extensions see this wake");
 });
 
-it("wakes a real SDK parent with the notice itself and holds the wake until the run starts", { timeout: 30_000 }, async () => {
+it("wakes a real SDK parent with one user prompt after the notice and holds the wake until the run starts", { timeout: 30_000 }, async () => {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-parent-wake-notice-"));
 	const agentDir = path.join(root, "agent");
 	fs.mkdirSync(agentDir);
@@ -182,15 +183,14 @@ it("wakes a real SDK parent with the notice itself and holds the wake until the 
 		const modelRuntime = await ModelRuntime.create({ authPath: path.join(agentDir, "auth.json"), modelsPath: path.join(agentDir, "models.json"), allowModelNetwork: false });
 		({ session } = await createAgentSession({ cwd: root, agentDir, settingsManager, resourceLoader, modelRuntime, model: faux.getModel("local"), sessionManager: SessionManager.inMemory(root), noTools: "builtin" }));
 		await session.bindExtensions({});
-		assert.equal(wake!.sendMessage({ customType: "subagent-test", content: "Needs the parent.", display: true }, { triggerTurn: true }), false);
-		assert.equal(session.isIdle, false, "Pi counts the session busy before sendMessage returns");
+		assert.equal(wake!.sendMessage({ customType: "subagent-test", content: "Needs the parent.", display: true }, { triggerTurn: true }), true);
 		assert.equal(wake!.isPending(), true);
 		await settledOnce;
-		assert.deepEqual(triggers, ["custom:subagent-test"], "the notice starts the run through before_agent_start");
-		assert.deepEqual(started, ["subagent-test"], "Pi emits message_start for the notice");
+		assert.deepEqual(triggers, [PARENT_WAKE_TEXT], "the wake prompt starts the run through before_agent_start");
+		assert.deepEqual(started, [], "the appended notice gets no extension message_start");
 		assert.equal(pendingAtStart, true, "the wake stays pending until agent_start");
 		assert.equal(wake!.isPending(), false);
-		assert.deepEqual(session.messages.filter((message) => message.role === "user"), [], "no user-role wake message");
+		assert.equal(session.messages.filter((message) => message.role === "user").length, 1, "one user-role wake message");
 	} finally {
 		session?.dispose();
 		if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
@@ -247,8 +247,7 @@ for (const emptyResponse of [false, true]) it(`starts an idle parent's completio
 		assert.equal(session.isIdle, true);
 		emitCompletion();
 		await settledAgain;
-		assert.deepEqual(prompts, ["Start a child.", "custom:subagent-notify"]);
-		assert.equal(session.messages.filter((message) => message.role === "user").length, 1, "only the operator's prompt is a user message");
+		assert.deepEqual(prompts, ["Start a child.", PARENT_WAKE_TEXT]);
 		const removals = session.messages.filter((message) => message.role === "system"
 			&& Object.values((message as { sections?: Record<string, unknown> }).sections ?? {}).some((value) => value === null));
 		assert.deepEqual(removals, [], "the woken run's second request must not drop hook-set sections");
@@ -318,7 +317,7 @@ for (const stopWith of ["abort", "compact"] as const) it(`${stopWith === "abort"
 		await session.prompt("Start.");
 		if (stopWith === "compact") {
 			for (let waited = 0; waited < 2_000 && prompts.length < 2; waited += 50) await settle();
-			assert.deepEqual(prompts, ["Start.", "custom:subagent-compaction-resume"], "the compaction resume must wake the parent");
+			assert.deepEqual(prompts, ["Start.", PARENT_WAKE_TEXT], "the compaction resume must wake the parent");
 			return;
 		}
 		assert.equal(session.isIdle, true);
@@ -333,7 +332,7 @@ for (const stopWith of ["abort", "compact"] as const) it(`${stopWith === "abort"
 		await session.prompt("Continue.");
 		emit(SUBAGENT_ASYNC_COMPLETE_EVENT, completion("later-child"));
 		await settle();
-		assert.deepEqual(prompts, ["Start.", "Continue.", "custom:subagent-notify"], "a completed run does not hold wakes");
+		assert.deepEqual(prompts, ["Start.", "Continue.", PARENT_WAKE_TEXT], "a completed run does not hold wakes");
 		assert.match(notice("later-child"), /Parent action: Read the saved results above and resume the already-authorized parent task/);
 	} finally {
 		if (session) await (session.extensionRunner as unknown as { emit(event: unknown): Promise<unknown> }).emit({ type: "session_shutdown", reason: "quit" });

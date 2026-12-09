@@ -319,7 +319,7 @@ describe("session liveness through result delivery", () => {
 				registrations: 2, // reload actually bound the replacement producer
 				isIdle: true,
 				pendingMessageCount: 0, // Pi's deferred settled action is not counted as a pending message
-				noticeAppended: false, // the notice starts the run Pi deferred past agent_settled, so it is not in the session yet
+				noticeAppended: true, // the notice is appended; the wake prompt starts the run Pi deferred past agent_settled
 				activeAfterReload: true, // the retained wake owns liveness until that deferred run starts
 			});
 			assert.equal(provider?.isActive(), false, "the woken run releases the retained wake");
