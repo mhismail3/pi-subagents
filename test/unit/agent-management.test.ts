@@ -122,7 +122,7 @@ describe("agent management config parsing", () => {
 			const name = `bulk-${String(i).padStart(2, "0")}`;
 			fs.writeFileSync(path.join(agentsDir, `${name}.md`), `---\nname: ${name}\ndescription: Handles ${i % 2 ? "odd" : "even"} work\n---\n\nBulk agent.\n`);
 		}
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 
 		const full = readText(handleManagementAction("list", { agentScope: "project" }, ctx));
 		assert.equal(full.split("\n").filter((line) => line.startsWith("- ")).length, 30);
@@ -261,7 +261,7 @@ describe("agent management config parsing", () => {
 		fs.mkdirSync(agentsDir, { recursive: true });
 		fs.writeFileSync(path.join(agentsDir, "gone-pin.md"), "---\nname: gone-pin\ndescription: Gone pin\nmodel: openai/gone-model\n---\n\nGone.\n");
 		fs.writeFileSync(path.join(agentsDir, "live-pin.md"), "---\nname: live-pin\ndescription: Live pin\nmodel: openai/gpt-5-mini:high\n---\n\nLive.\n");
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [{ provider: "openai", id: "gpt-5-mini" }] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [{ provider: "openai", id: "gpt-5-mini" }] } };
 
 		const listed = handleManagementAction("list", { agentScope: "project", capabilities: true }, ctx);
 		const text = readText(listed);
@@ -1053,7 +1053,7 @@ Advise only.
 	});
 
 	it("rejects an unknown thinking level without writing the agent file", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const filePath = path.join(tempDir, ".pi", "agents", "thinker.md");
 		const created = handleCreate({ config: { name: "thinker", description: "Think", scope: "project", thinking: "hgih" } }, ctx);
 		assert.equal(created.isError, true);
@@ -1068,7 +1068,7 @@ Advise only.
 	});
 
 	it("saves an explicit thinking: off on create and on a padded update", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const agentsDir = path.join(tempDir, ".pi", "agents");
 		assert.equal(handleCreate({ config: { name: "quiet", description: "Quiet", scope: "project", thinking: "off" } }, ctx).isError, false);
 		assert.match(fs.readFileSync(path.join(agentsDir, "quiet.md"), "utf-8"), /^thinking: off$/m);
@@ -1145,7 +1145,7 @@ Advise only.
 	});
 
 	it("keeps launcher file-only: management cannot set it, conflicting runners are refused, and unrelated updates keep it", () => {
-		const ctx = { cwd: tempDir, modelRegistry: { getAvailable: () => [] } };
+		const ctx = { cwd: tempDir, isProjectTrusted: () => true, modelRegistry: { getAvailable: () => [] } };
 		const created = handleCreate({ config: { name: "netty", description: "Net agent", scope: "project", launcher: "net" } }, ctx);
 		assert.equal(created.isError, true);
 		assert.match(readText(created), /config\.launcher is not supported/);

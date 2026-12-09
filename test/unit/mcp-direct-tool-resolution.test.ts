@@ -122,11 +122,11 @@ describe("MCP direct-tool resolution config sources", () => {
 		writeServerConfig(path.join(getProjectConfigDir(projectDir), "mcp-adapter.json"), { disabled: true });
 		writeMetadataCache(CURRENT_DEFINITION);
 
-		const resolution = resolveMcpDirectToolResolution(["codegraph", "codegraph/codegraph_explore", "missing"], projectDir);
+		const resolution = resolveMcpDirectToolResolution(["codegraph", "codegraph/codegraph_explore", "missing"], projectDir, true);
 		assert.deepEqual(resolution.selections, []);
 		assert.deepEqual(resolution.unresolvedSelectors, ["missing"]);
 
-		const mixed = resolveMcpDirectToolResolution(["disabled", "disabled/search", ...SELECTORS], projectDir, undefined, {
+		const mixed = resolveMcpDirectToolResolution(["disabled", "disabled/search", ...SELECTORS], projectDir, true, undefined, {
 			mcpServers: { disabled: { disabled: true }, codegraph: CURRENT_DEFINITION },
 		});
 		assert.deepEqual(mixed.selections.map((selection) => selection.name), SELECTED_NAMES);
@@ -135,7 +135,7 @@ describe("MCP direct-tool resolution config sources", () => {
 
 	it("does not grant default tools when every selected MCP server is disabled", () => {
 		writeServerConfig(path.join(getProjectConfigDir(projectDir), "mcp-adapter.json"), { disabled: true });
-		const plan = resolvePiLaunchToolPlan({ mcpDirectTools: ["codegraph"], cwd: projectDir });
+		const plan = resolvePiLaunchToolPlan({ mcpDirectTools: ["codegraph"], cwd: projectDir, projectTrusted: true });
 		assert.equal(plan.explicitToolAllowlist, true);
 		assert.deepEqual(plan.effectiveToolAllowlist, []);
 		assert.deepEqual(plan.requiredChildTools, []);
@@ -145,20 +145,20 @@ describe("MCP direct-tool resolution config sources", () => {
 		writeServerConfig(path.join(agentDir, "mcp-adapter.json"), { ...CURRENT_DEFINITION, disabled: true });
 		writeServerConfig(path.join(getProjectConfigDir(projectDir), "mcp-adapter.json"), { args: CURRENT_DEFINITION.args });
 		writeMetadataCache(CURRENT_DEFINITION);
-		assert.deepEqual(resolveMcpDirectToolResolution(SELECTORS, projectDir), { selections: [], unresolvedSelectors: [] });
+		assert.deepEqual(resolveMcpDirectToolResolution(SELECTORS, projectDir, true), { selections: [], unresolvedSelectors: [] });
 
 		writeServerConfig(path.join(getProjectConfigDir(projectDir), "mcp-adapter.json"), { disabled: false });
-		const enabled = resolveMcpDirectToolResolution(SELECTORS, projectDir);
+		const enabled = resolveMcpDirectToolResolution(SELECTORS, projectDir, true);
 		assert.deepEqual(enabled.selections.map((selection) => selection.name), SELECTED_NAMES);
 		assert.deepEqual(enabled.unresolvedSelectors, []);
 	});
 
 	it("skips disabled selectors without a cache but still requires metadata for enabled selectors", () => {
 		const config = { mcpServers: { disabled: { disabled: true }, codegraph: CURRENT_DEFINITION, enabled: { disabled: false } } };
-		assert.deepEqual(resolveMcpDirectToolResolution(["disabled", "disabled/search"], projectDir, undefined, config), {
+		assert.deepEqual(resolveMcpDirectToolResolution(["disabled", "disabled/search"], projectDir, true, undefined, config), {
 			selections: [], unresolvedSelectors: [],
 		});
-		assert.deepEqual(resolveMcpDirectToolResolution(["disabled", "codegraph", "enabled", "missing"], projectDir, undefined, config).unresolvedSelectors,
+		assert.deepEqual(resolveMcpDirectToolResolution(["disabled", "codegraph", "enabled", "missing"], projectDir, true, undefined, config).unresolvedSelectors,
 			["codegraph", "enabled", "missing"]);
 	});
 

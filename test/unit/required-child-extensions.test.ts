@@ -182,7 +182,7 @@ describe("ordinary extension failures next to required child extensions", () => 
 			// SAFETY: real Pi resource loading stops at createAgentSession; no other SDK members are used.
 			const pi = {
 				ModelRuntime: { create: async () => ({}) }, SettingsManager, DefaultResourceLoader,
-				SessionManager: { inMemory: () => ({}) },
+				SessionManager: { inMemory: () => ({}) }, ProjectTrustStore: class { get() { return undefined; } },
 				createAgentSession: async ({ resourceLoader }: { resourceLoader: DefaultResourceLoader }) => {
 					errors = resourceLoader.getExtensions().errors.map(({ path }) => path);
 					throw new Error("reached session creation");
@@ -219,7 +219,7 @@ describe("aliased required child extension failures", () => {
 				// SAFETY: real Pi loading supplies errors/queues; only model registration and session binding are scripted.
 				const pi = {
 					ModelRuntime: { create: async () => ({ registerProvider() { throw new Error("bad provider"); }, registerNativeProvider() { throw new Error("bad provider"); }, registerVirtualModel() { throw new Error("bad provider"); }, refresh: async () => {} }) },
-					SettingsManager, DefaultResourceLoader, SessionManager: { inMemory: () => ({}) },
+					SettingsManager, DefaultResourceLoader, SessionManager: { inMemory: () => ({}) }, ProjectTrustStore: class { get() { return undefined; } },
 					createAgentSession: async ({ resourceLoader }: { resourceLoader: DefaultResourceLoader }) => ({ session: {
 						bindExtensions: async ({ onError }: { onError: (error: { extensionPath: string; event: string; error: string }) => void }) => {
 							for (const extension of resourceLoader.getExtensions().extensions) {
@@ -287,7 +287,7 @@ describe("required child extension loaded identities", () => {
 				// SAFETY: Pi supplies real loaded paths and queues; session binding only invokes its loaded startup handlers.
 				const pi = {
 					ModelRuntime: { create: async () => ({ registerProvider() { throw new Error("bad provider"); }, refresh: async () => {} }) },
-					SettingsManager, DefaultResourceLoader, SessionManager: { inMemory: () => ({}) },
+					SettingsManager, DefaultResourceLoader, SessionManager: { inMemory: () => ({}) }, ProjectTrustStore: class { get() { return undefined; } },
 					createAgentSession: async ({ resourceLoader }: { resourceLoader: DefaultResourceLoader }) => {
 						const entries = resourceLoader.getExtensions().extensions;
 						if (scenario === "Unicode alias loaded" || scenario === "repeated entries") throw new Error("reached session creation");

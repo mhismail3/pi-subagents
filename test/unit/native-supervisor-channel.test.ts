@@ -98,7 +98,7 @@ afterEach(() => {
 });
 
 describe("native supervisor channel", () => {
-	it("keeps blocked-child progress silent and leaves foreign-owner asks untouched", () => {
+	it("keeps blocked-child progress from waking the parent and leaves foreign-owner asks untouched", () => {
 		const owner = randomUUID();
 		const runId = randomUUID();
 		const foreignId = randomUUID();
@@ -107,7 +107,7 @@ describe("native supervisor channel", () => {
 		const state = makeState(owner, { sessionManager: { getSessionId: () => owner } });
 		state.blockingWorkflowChildren = new Set([runId, foreignId]);
 		const channel = createNativeSupervisorChannel({
-			getAllTools: () => [], registerTool() {}, sendMessage() { assert.fail("neither request should wake the parent"); },
+			getAllTools: () => [], registerTool() {}, sendMessage(_message: unknown, options?: { triggerTurn?: boolean }) { assert.equal(options?.triggerTurn, false, "neither request should wake the parent"); },
 		} as never, state);
 		try {
 			channel.start();

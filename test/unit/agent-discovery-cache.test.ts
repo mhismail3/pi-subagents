@@ -85,9 +85,9 @@ describe("agent discovery snapshots", () => {
 			`---\nname: lazy-chain\ndescription: ${description}\n---\n\n## lazy\nInspect\n`);
 		writeChain("First chain");
 		assert.equal(discoverAgentSnapshot(project, "both", undefined, { includeChains: false, globalNpmRoot: null }).all.chains.length, 0);
-		assert.equal(discoverAgentSnapshot(project, "both", undefined, { globalNpmRoot: null }).all.chains[0]?.description, "First chain");
+		assert.equal(discoverAgentSnapshot(project, "both", undefined, { globalNpmRoot: null, projectTrusted: true }).all.chains[0]?.description, "First chain");
 		writeChain("Changed chain description");
-		assert.equal(discoverAgentSnapshot(project, "both", undefined, { globalNpmRoot: null }).all.chains[0]?.description, "Changed chain description");
+		assert.equal(discoverAgentSnapshot(project, "both", undefined, { globalNpmRoot: null, projectTrusted: true }).all.chains[0]?.description, "Changed chain description");
 	});
 
 	it("does not inspect project files for discovery or its cache fingerprint while untrusted", () => {
@@ -314,11 +314,11 @@ describe("agent discovery snapshots", () => {
 		assert.equal(discoverAgents(project, "user", undefined, untrusted).agents.some((agent) => agent.name === "repo-agent"), false);
 
 		// Trusted lookups share the cached sources and still see the project.
-		const trusted = discoverAgentSnapshot(project, "both");
+		const trusted = discoverAgentSnapshot(project, "both", undefined, { projectTrusted: true });
 		assert.equal(trusted.effective.agents.find((agent) => agent.name === "probe")?.model, "openai/astra");
 		assert.equal(trusted.effective.agents.some((agent) => agent.name === "project-only"), true);
 		assert.equal(trusted.effective.agents.some((agent) => agent.name === "repo-agent"), true);
-		assert.equal(discoverAgents(project, "user").agents.some((agent) => agent.name === "repo-agent"), true);
+		assert.equal(discoverAgents(project, "user", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "repo-agent"), true);
 		assert.deepEqual(trusted.effective.modelScope?.allow, ["openai/astra"]);
 		assert.equal(trusted.all.chains.some((chain) => chain.name === "project-chain"), true);
 		assert.equal(discoverAgents(project, "both", undefined, untrusted).agents.find((agent) => agent.name === "probe")?.model, "openai/luna");
@@ -335,7 +335,7 @@ describe("agent discovery snapshots", () => {
 			fs.mkdirSync(path.dirname(projectSettings), { recursive: true });
 			fs.writeFileSync(projectSettings, content, "utf-8");
 			clearAgentDiscoveryCache();
-			assert.throws(() => discoverAgents(project, "both"), /settings/u, "a trusted lookup still reports the broken file");
+			assert.throws(() => discoverAgents(project, "both", undefined, { projectTrusted: true }), /settings/u, "a trusted lookup still reports the broken file");
 			assert.equal(discoverAgents(project, "both", undefined, untrusted).agents.find((agent) => agent.name === "probe")?.model, "openai/luna");
 			assert.equal(discoverAgentSnapshot(project, "both", undefined, untrusted).effective.agents.some((agent) => agent.name === "probe"), true);
 			// Runtime-registered agents take their model settings from the same untrusted view.
@@ -351,9 +351,9 @@ describe("agent discovery snapshots", () => {
 
 		// A project's agentExcludeDirs cannot hide user agents either.
 		writeJson(projectSettings, { subagents: { agentExcludeDirs: [userAgents] } });
-		assert.equal(discoverAgents(project, "both").agents.some((agent) => agent.name === "probe"), false);
+		assert.equal(discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "probe"), false);
 		assert.equal(discoverAgents(project, "both", undefined, untrusted).agents.some((agent) => agent.name === "probe"), true);
-		assert.equal(discoverAgents(project, "both").agents.some((agent) => agent.name === "probe"), false);
+		assert.equal(discoverAgents(project, "both", undefined, { projectTrusted: true }).agents.some((agent) => agent.name === "probe"), false);
 	});
 
 	it("discovers from the session's Project root, not a nested .pi/agents under the chat cwd", () => {
@@ -389,6 +389,6 @@ describe("agent discovery snapshots", () => {
 		const all = discoverAgentsAll(project, undefined, { projectTrusted: false });
 		assert.deepEqual(all.project, []);
 		assert.equal(all.projectSettingsPath, null);
-		assert.deepEqual(discoverAgents(project, "project", undefined, { projectTrusted: false }).agents.filter((agent) => agent.source === "project"), []);
+		assert.throws(() => discoverAgents(project, "project", undefined, { projectTrusted: false }), /agentScope: "project" requires project trust/);
 	});
 });

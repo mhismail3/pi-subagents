@@ -303,7 +303,7 @@ describe("quoted names in tool and extension lists", () => {
 			"Review.",
 			"",
 		].join("\n"));
-		const agent = discoverAgents(project, "project").agents.find((item) => item.name === "reviewer");
+		const agent = discoverAgents(project, "project", undefined, { projectTrusted: true }).agents.find((item) => item.name === "reviewer");
 		assert.deepEqual(agent?.tools, ["read", "bash"]);
 		const agentDir = path.dirname(agentFile);
 		assert.deepEqual(agent?.extensions, [path.resolve(agentDir, "ext/a.ts"), path.resolve(agentDir, "ext/b.ts")]);
@@ -1694,7 +1694,7 @@ describe("agent launcher frontmatter", () => {
 		writeAgent(path.join(agentsDir, "spaced.md"), "---\nname: spaced\ndescription: Spaced\nlauncher: a b\n---\nWork.\n");
 		writeAgent(path.join(agentsDir, "external.md"), "---\nname: external\ndescription: External\nlauncher: net\nrunner:\n  type: external-cli\n  command: node\n---\nWork.\n");
 
-		const result = discoverAgents(dir, "project");
+		const result = discoverAgents(dir, "project", undefined, { projectTrusted: true });
 		const sandboxed = result.agents.find((agent) => agent.name === "sandboxed");
 		assert.equal(sandboxed?.launcher, "net");
 		assert.equal(sandboxed?.extraFields, undefined);

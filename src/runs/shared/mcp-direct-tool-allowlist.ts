@@ -115,6 +115,7 @@ export function resolveMcpDirectToolResolution(
 	cwd: string,
 	projectTrusted: boolean,
 	runtimeSnapshotHost?: McpRuntimeSnapshotHost,
+	configOverride?: McpConfig,
 ): McpDirectToolResolution {
 	const selectors = normalizeMcpDirectToolSelectors(mcpDirectTools);
 	if (selectors.length === 0) return { selections: [], unresolvedSelectors: [] };
@@ -122,7 +123,7 @@ export function resolveMcpDirectToolResolution(
 		return resolveBuiltinMcpSelections(selectors, runtimeSnapshotHost.getAllTools?.() ?? []);
 	}
 
-	const config = loadMcpConfig(cwd, projectTrusted);
+	const config = configOverride ?? loadMcpConfig(cwd, projectTrusted);
 	const { servers: selectedServers, tools: selectedTools } = parseMcpDirectToolSelectors(selectors);
 	const runtimeSelectionServers = new Set([...selectedServers, ...selectedTools.keys()]);
 	const runtimeServers = resolveRuntimeMcpServers(config, runtimeSelectionServers, runtimeSnapshotHost);
