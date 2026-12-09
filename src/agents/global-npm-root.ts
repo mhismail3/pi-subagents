@@ -49,8 +49,9 @@ export async function resolveGlobalNpmRoot(options: {
 			? exec("npm root -g", commandOptions, callback)
 			: execFile("npm", ["root", "-g"], commandOptions, callback);
 		const cancel = () => {
+			if (child.exitCode !== null || child.signalCode !== null) return finish(null);
+			child.once("exit", () => finish(null));
 			child.kill();
-			finish(null);
 		};
 		// Resolve at the deadline even if inherited pipes hold the callback open.
 		const timer = setTimeout(cancel, timeoutMs);

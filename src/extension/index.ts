@@ -1286,6 +1286,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		completionNotifier.sessionShutdown(event?.reason);
 		parentWake.sessionShutdown(event?.reason);
 		runtimeEntry.cleanup(event?.reason);
+		await advertisementReady;
 		try {
 			await disposeChildSessionsForParent(parentSessionFile);
 		} catch (error) {

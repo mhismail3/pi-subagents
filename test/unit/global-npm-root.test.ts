@@ -80,7 +80,7 @@ describe("resolveGlobalNpmRoot", () => {
 		assert.ok(Date.now() - started < 700, "timeout must not wait for a descendant holding stdout open");
 	});
 
-	it("terminates the owned npm process on timeout", async () => {
+	it("joins the owned npm process on timeout", async () => {
 		if (process.platform === "win32") return; // Windows npm.cmd needs a shell.
 		const { dir, env } = fixture("exit 1");
 		const pidFile = path.join(dir, "npm.pid");
@@ -90,11 +90,7 @@ describe("resolveGlobalNpmRoot", () => {
 		fs.writeFileSync(executable, `#!/bin/sh\necho $$ > '${pidFile}'\nexec sleep 30\n`, { mode: 0o755 });
 		assert.equal(await resolveGlobalNpmRoot({ env, timeoutMs: 500 }), null);
 		const pid = Number(fs.readFileSync(pidFile, "utf8"));
-		for (let waited = 0; waited < 5_000; waited += 20) {
-			try { process.kill(pid, 0); } catch { break; }
-			await new Promise<void>((resolve) => setTimeout(resolve, 20));
-		}
-		assert.throws(() => process.kill(pid, 0), { code: "ESRCH" }, "timed-out npm must exit");
+		assert.throws(() => process.kill(pid, 0), { code: "ESRCH" }, "timed-out npm must already be joined");
 	});
 
 	it("returns immediately to the event loop while a slow npm command runs", async () => {
@@ -119,7 +115,7 @@ describe("resolveGlobalNpmRoot", () => {
 		assert.equal(fs.existsSync(marker), false);
 	});
 
-	it("cancels a pending lookup and terminates its owned POSIX process", async () => {
+	it("cancels a pending lookup and joins its owned POSIX process", async () => {
 		if (process.platform === "win32") return; // npm.cmd descendants are outside this ownership assertion.
 		const { dir, env } = fixture("exit 1");
 		const pidFile = path.join(dir, "npm.pid");
@@ -140,11 +136,7 @@ describe("resolveGlobalNpmRoot", () => {
 			assert.ok(pid !== undefined, "owned npm must publish its PID");
 			controller.abort();
 			assert.equal(await lookup, null);
-			for (let waited = 0; waited < 3000; waited += 20) {
-				try { process.kill(pid, 0); } catch { break; }
-				await new Promise(resolve => setTimeout(resolve, 20));
-			}
-			assert.throws(() => process.kill(pid, 0), { code: "ESRCH" }, `cancelled owned npm ${pid} must exit`);
+			assert.throws(() => process.kill(pid, 0), { code: "ESRCH" }, `cancelled owned npm ${pid} must already be joined`);
 		} finally { controller.abort(); await lookup; }
 	});
 });
