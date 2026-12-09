@@ -8066,7 +8066,6 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 			}
 		}
 		const runId = randomUUID();
-		const sessionOwnerId = runId;
 		const foregroundTimeout = resolveSingleAgentLaunchTimeout(
 			effectiveParams,
 			effectiveAsync,
@@ -8078,6 +8077,8 @@ export function createSubagentExecutor(deps: ExecutorDeps): {
 		const asyncRunId = requestedWorkflowChildAsyncId && path.basename(requestedWorkflowChildAsyncId) === requestedWorkflowChildAsyncId
 			? requestedWorkflowChildAsyncId
 			: randomUUID();
+		// The owner names the session directory, which 0.80 keys by the id the run is recorded under.
+		const sessionOwnerId = effectiveAsync ? asyncRunId : runId;
 		const topLevelAsyncCapacityEligible = depth === 0 && !inheritedNestedRouteValue && !effectiveParams.workflowParentRunId;
 		const topLevelAsync = effectiveAsync && topLevelAsyncCapacityEligible;
 		let activeAsyncCapacity: ActiveAsyncCapacityHandle | undefined;

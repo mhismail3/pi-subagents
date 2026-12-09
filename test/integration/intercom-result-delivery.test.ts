@@ -1103,7 +1103,7 @@ describe("intercom result delivery cutover", { skip: !available ? "executor not 
 			fs.writeFileSync(sourceSession, "", "utf-8");
 			fs.writeFileSync(path.join(sourceAsyncDir, "status.json"), JSON.stringify({ runId: sourceRunId, sessionId: parentSessionId, mode: "single", state: "complete", startedAt: 100, lastUpdate: 200, cwd: tempDir, steps: [{ agent: "worker", status: "complete", sessionFile: sourceSession }] }), "utf-8");
 			fs.writeFileSync(sourceResultPath, JSON.stringify({ id: sourceRunId, sessionId: parentSessionId, agent: "worker", mode: "single", success: true, state: "complete", summary: "done", results: [{ agent: "worker", output: "done", success: true, sessionFile: sourceSession }] }), "utf-8");
-			writeRecoveryDescriptor(sourceAsyncDir, sourceRunId, "worker", { outputPath: output });
+			writeRecoveryDescriptor(sourceAsyncDir, sourceRunId, "worker", { outputPath: output, sessionId: parentSessionId, sessionFile: sourceSession });
 			const { executor, events } = makeExecutor({ agents: [makeAgent("worker"), makeAgent("reviewer")], maxActiveAsyncRunsPerSession: 1 });
 			const ctx = { ...makeMinimalCtx(tempDir), isProjectTrusted: () => false };
 			ctx.sessionManager.getSessionId = () => parentSessionId;
