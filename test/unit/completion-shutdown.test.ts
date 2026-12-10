@@ -91,6 +91,25 @@ it("resends a pending notice that only another branch of the session carries", a
 	}
 });
 
+it("does not resend a pending notice recorded after the branch already carries it", async () => {
+	const file = session();
+	const first = processOn(file);
+	first.bind();
+	await first.deliver();
+	const { message } = first.sent[0]!;
+	file.entries.push({ type: "custom_message", customType: "subagent-notify", content: `[from: host]\n${message.content}`, details: message.details });
+	first.quit();
+	assert.equal(file.entries.at(-1)!.customType, PENDING_NOTICE_ENTRY, "the stale record follows the delivered notice");
+	const second = processOn(file, true);
+	second.bind();
+	await tick();
+	try {
+		assert.equal(second.sent.length, 0);
+	} finally {
+		second.quit();
+	}
+});
+
 it("records nothing for a notice Pi started or an idle parent appended", async () => {
 	const started = session();
 	const busy = processOn(started);

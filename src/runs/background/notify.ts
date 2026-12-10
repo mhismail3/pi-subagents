@@ -646,16 +646,14 @@ type NotifyEntry = { type: string; customType?: string; content?: unknown; detai
 /** A notice is identified by its run details: a host may relabel content (for example, prefix a provenance label) but passes details through unchanged. */
 const noticeKey = (message: { details?: unknown }): string => JSON.stringify(message.details ?? null);
 
-/** Pending notices recorded at shutdown that no later subagent-notify message in the session carries. */
+/** Pending notices recorded at shutdown that no subagent-notify message on the branch carries. */
 export function unreplayedPendingNotices(entries: readonly NotifyEntry[]): SubagentNotifyMessage[] {
+	const delivered = new Set(entries.flatMap(entry => entry.type === "custom_message" && entry.customType === "subagent-notify" ? [noticeKey(entry)] : []));
 	const pending = new Map<string, SubagentNotifyMessage>();
 	for (const entry of entries) {
-		if (entry.type === "custom" && entry.customType === PENDING_NOTICE_ENTRY) {
-			const message = (entry.data as Partial<PendingNoticeEntry> | undefined)?.message;
-			if (message?.customType === "subagent-notify" && typeof message.content === "string") pending.set(noticeKey(message), message);
-		} else if (entry.type === "custom_message" && entry.customType === "subagent-notify") {
-			pending.delete(noticeKey(entry));
-		}
+		if (entry.type !== "custom" || entry.customType !== PENDING_NOTICE_ENTRY) continue;
+		const message = (entry.data as Partial<PendingNoticeEntry> | undefined)?.message;
+		if (message?.customType === "subagent-notify" && typeof message.content === "string" && !delivered.has(noticeKey(message))) pending.set(noticeKey(message), message);
 	}
 	return [...pending.values()];
 }
