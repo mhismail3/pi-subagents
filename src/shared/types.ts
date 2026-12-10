@@ -2921,7 +2921,7 @@ export interface ExtensionConfig {
 	worktreeBranchPrefix?: string;
 	/** Where to store subagent artifact files. Defaults to "session" (the pi session directory, or OS temp when unavailable). Set to "project" for cwd/.pi/subagents. */
 	artifactDir?: ArtifactDirPreference;
-	/** Artifact cleanup retention. Set cleanupDays to 0 to disable cleanup. */
+	/** Accepted for compatibility with upstream configs; artifacts are never deleted automatically. */
 	artifactConfig?: Pick<ArtifactConfig, "cleanupDays">;
 	intercomBridge?: IntercomBridgeConfig;
 	/** Control how slow result-index scans are logged. Defaults to \"activity\".
