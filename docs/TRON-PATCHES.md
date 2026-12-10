@@ -176,5 +176,5 @@ This queue is rebased on upstream `v0.90.0` and released as `0.90.0-tron.3`; the
 ## No unanswered-completion settle reminder (tron.3)
 
 - **Purpose:** upstream's `agent_before_settle` reminder ("Completion wake ended silently", then "UNHANDLED") matched notices by exact content, so under a host that labels content it never fired but still subscribed for every tracked wake (Tron #2886). The host owns end-of-turn continuation (Tron's worker turn boundary), so the reminder, its state and its `subagent-completion-unanswered`/`-unhandled` renderers are removed.
-- **Tests:** none; `notify.test.ts` and `completion-shutdown.test.ts` keep wake tracking covered.
+- **Tests:** retires `test/unit/completion-reload.test.ts` and the reminder expectations in `parent-continuation.test.ts`, `parent-wake.test.ts`, `subagent-messages.test.ts` and `index-child-registration.test.ts`; wake tracking stays covered by `notify.test.ts` (reload scoping, early-bind acceptance) and `completion-shutdown.test.ts`.
 - **Drop condition:** the host wants a provider-side silent-wake reminder.
