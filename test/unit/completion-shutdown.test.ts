@@ -24,7 +24,7 @@ function processOn(file: ReturnType<typeof session>, appended = false, manager =
 		events: { on: () => () => {} }, isHeld: () => false, on: () => () => {},
 		sendMessage(message: any, options: any) {
 			sent.push({ message, options });
-			if (appended) file.entries.push({ type: "custom_message", customType: message.customType, content: message.content });
+			if (appended) file.entries.push({ type: "custom_message", customType: message.customType, content: `[from: host]\n${message.content}`, details: message.details });
 			return appended;
 		},
 		appendEntry(customType: string, data: unknown) { file.entries.push({ type: "custom", customType, data }); },
@@ -80,7 +80,7 @@ it("resends a pending notice that only another branch of the session carries", a
 	first.bind();
 	await first.deliver();
 	first.quit();
-	file.abandoned.push({ type: "custom_message", customType: "subagent-notify", content: first.sent[0]!.message.content });
+	file.abandoned.push({ type: "custom_message", customType: "subagent-notify", content: first.sent[0]!.message.content, details: first.sent[0]!.message.details });
 	const second = processOn(file, true);
 	second.bind();
 	await tick();

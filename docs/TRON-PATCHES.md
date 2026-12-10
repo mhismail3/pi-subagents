@@ -1,6 +1,6 @@
 # Tron-only patch series
 
-This queue is rebased on upstream `v0.90.0` and released as `0.90.0-tron.1`; the Tron repository's `update:pi-subagents` packs and pins the closure, and its artifacts are the release authority. Unless a section names an upstream PR, the change has not been proposed upstream.
+This queue is rebased on upstream `v0.90.0` and released as `0.90.0-tron.2`; the Tron repository's `update:pi-subagents` packs and pins the closure, and its artifacts are the release authority. Unless a section names an upstream PR, the change has not been proposed upstream.
 
 ## Index-length skill descriptions
 
@@ -165,3 +165,9 @@ This queue is rebased on upstream `v0.90.0` and released as `0.90.0-tron.1`; the
 - **Tests:** `test/unit/parent-wake.test.ts` (harness and real SDK: one user-prompt wake after the appended notice, hook-set sections kept, held and compaction paths), `notify.test.ts`, `compaction-resume.test.ts`, `session-liveness-delivery.test.ts` reload case.
 - **Drop condition:** the host admits custom-message-started runs through its prompt owner.
 
+
+## Completion notices are tracked by their run details (tron.2)
+
+- **Purpose:** the notifier tracked each completion wake, its shutdown-pending record and its unanswered reminder by the notice's exact `content`. A host that labels custom-message content before Pi stores it (Tron prefixes a provenance envelope) never matched: a steered wake was never released by its `message_start`, so every session end recorded it as `subagent-notify-pending`, and every later start replayed it as a new parent turn (Tron #2874). Wakes, pending records, the replay check and the settle reminder now key a notice by its `details` (the run ids, statuses and paths), which hosts pass through unchanged. The retained reload registry moves to `queued-completion-wakes.v3` and drops its pre-upgrade content-keyed fallback; a shutdown records only notices it still holds.
+- **Tests:** `test/unit/completion-shutdown.test.ts` (the session stores the notice with relabelled content; the next start resends it once and the start after that sends nothing), `completion-reload.test.ts`, `notify.test.ts`, `session-liveness-delivery.test.ts`, `parent-continuation.test.ts`.
+- **Drop condition:** upstream identifies a notice by something other than its content text.
