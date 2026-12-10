@@ -1703,8 +1703,6 @@ describe("subagent extension child mode", () => {
 
 		assert.deepEqual(output.messageTypes, [
 			"subagent-auto-resume",
-			"subagent-completion-unanswered",
-			"subagent-completion-unhandled",
 			"subagent-incremental-child-notify",
 			"subagent-notify",
 			"subagent-slash-result",

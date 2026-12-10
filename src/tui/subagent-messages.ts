@@ -207,8 +207,6 @@ const MESSAGE_VIEWS = new Map<string, (message: SubagentMessage) => BlockView>([
 	["subagent-supervisor-unanswered", readsContent("ask", (message) => supervisorReminderHeadline(message.details, "unanswered"))],
 	["subagent-supervisor-blocked", readsContent("ask", (message) => supervisorReminderHeadline(message.details, "blocked"))],
 	["subagent-notify", readsContent("result", completionHeadline)],
-	["subagent-completion-unanswered", readsContent("result", () => ["completion results ", { status: "unanswered" }])],
-	["subagent-completion-unhandled", readsContent("result", () => ["completion results ", { status: "unhandled" }])],
 	["subagent-wait-subscription", readsContent("result", (message) => waitSubscriptionHeadline(message.details))],
 	["subagent-incremental-child-notify", readsContent("result", workflowChildHeadline)],
 	["subagent-workflow-result-write-failed", readsContent("result", () => ["workflow result ", { status: "save failed" }])],

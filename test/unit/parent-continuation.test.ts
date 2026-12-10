@@ -2,10 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
 import { it } from "node:test";
 import { createNativeSupervisorChannel } from "../../src/intercom/native-supervisor-channel.ts";
-import registerNotify from "../../src/runs/background/notify.ts";
 
 it("bounds reminders for unresolved supervisor decisions", async () => {
 
@@ -96,113 +94,6 @@ try {
 } finally {
   channel.dispose();
   fs.rmSync(dir, { recursive: true, force: true });
-}
-
-});
-
-it("bounds retries for empty completion wakes without widening authority", async () => {
-
-const handlers = new Map(), sent = [], messages = [];
-let failSend = false;
-let held = false;
-const pi = {
-  events: { on: () => () => {} },
-  on(name, fn) { handlers.set(name, fn); return () => handlers.delete(name); },
-  isHeld: () => held,
-  sendMessage(message, options) {
-    if (failSend) throw Error('send failed');
-    sent.push({ message, options });
-    messages.push({ ...message, role: 'custom' });
-    return true; // Idle path appends notice without message_start.
-  },
-};
-const state = { currentSessionId: 'session', completionOwnerId: 'owner' };
-const notifier = registerNotify(pi, state, { batchConfig: { enabled: false } });
-const sessionManager = { getSessionId: () => 'session' };
-notifier.bindSession(sessionManager);
-const settle = (overrides = {}) => handlers.get('agent_before_settle')?.({
-  outcome: 'completed', continue: false, entries: [],
-  context: { contextMessages: messages, pendingMessages: [], canContinue: true }, ...overrides,
-});
-const deliver = (overrides = {}) => notifier.deliver({
-  id: randomUUID(), sessionId: 'session', completionOwnerId: 'owner', source: 'async',
-  agent: 'workflow', mode: 'workflow', success: true, state: 'complete',
-  summary: 'Saved results ready.', workflowReceipt: { path: '/tmp/receipt.json' }, ...overrides,
-});
-const assistant = content => messages.push({ role: 'assistant', content });
-try {
-  assert.equal(settle(), undefined);
-  assert.equal(await deliver(), true);
-  assert.equal(sent[0].options.triggerTurn, true);
-  assert.match(sent[0].message.content, /resume the already-authorized parent task/);
-  assistant([{ type: 'thinking', thinking: 'hidden' }, { type: 'text', text: '' }]);
-  assert.equal(settle({ outcome: 'aborted' }), undefined);
-  assert.equal(settle({ outcome: 'error' }), undefined);
-  assert.equal(settle({ continue: true }), undefined, 'respect another continuation');
-  assert.equal(settle({ context: { contextMessages: messages, pendingMessages: [{}], canContinue: true } }), undefined);
-  const retry = settle();
-  assert.equal(retry.continue, true);
-  assert.match(retry.entries[0].content, /completion notices above/);
-  assert.doesNotMatch(retry.entries[0].content, /\/tmp\/receipt.json|Saved results ready/);
-  messages.push({ ...retry.entries[0], role: 'custom' });
-  assistant([{ type: 'text', text: '   ' }]);
-  const warning = settle();
-  assert.equal(warning.continue, undefined);
-  assert.match(warning.entries[0].content, /^UNHANDLED:/);
-  assert.doesNotMatch(warning.entries[0].content, /\/tmp\/receipt.json|Saved results ready/);
-  assert.equal(handlers.has('agent_before_settle'), false, 'exhausted completion unsubscribes');
-  assert.equal(settle(), undefined, 'one retry, one warning, no loop');
-  assert.equal(sent.length, 1, 'guard never reruns or resends workflow');
-
-  await deliver();
-  assistant([{ type: 'toolCall', name: 'read', arguments: {} }]);
-  assert.equal(settle(), undefined, 'tool action acknowledges response');
-  await deliver();
-  assistant([{ type: 'text', text: 'Results ready; approval required before deployment.' }]);
-  assert.equal(settle(), undefined, 'visible escalation/report acknowledges response');
-  await deliver({ scheduleOrigin: { id: 'quiet', quiet: true } });
-  assert.equal(sent.at(-1).options.triggerTurn, false);
-  assert.equal(settle(), undefined, 'quiet schedule never forces continuation');
-  assert.equal(handlers.has('agent_before_settle'), false);
-  await deliver({ triggerTurn: false });
-  assert.equal(settle(), undefined, 'explicit no-wake respected');
-  assert.equal(await deliver({ sessionId: 'foreign' }), false);
-  assert.equal(settle(), undefined, 'foreign completion ignored');
-  failSend = true;
-  assert.equal(await deliver(), false);
-  failSend = false;
-  assert.equal(settle(), undefined, 'failed delivery cannot create retry');
-  assert.equal(handlers.has('agent_before_settle'), false);
-  await deliver();
-  messages.length = 0;
-  assert.equal(settle(), undefined, 'removed context cannot revive stale completion');
-  assert.equal(handlers.has('agent_before_settle'), false);
-  await deliver();
-  const preDraftContext = { context: { contextMessages: messages, pendingMessages: [], canContinue: false } };
-  const appendedReminder = settle(preDraftContext);
-  assert.equal(appendedReminder.continue, true, 'appended reminder supplies runnable context');
-  assert.equal(appendedReminder.entries[0].customType, 'subagent-completion-unanswered');
-  messages.push({ ...appendedReminder.entries[0], role: 'custom' });
-  const blocked = settle(preDraftContext);
-  assert.equal(blocked.continue, undefined);
-  assert.match(blocked.entries[0].content, /^UNHANDLED:/);
-  assert.equal(settle(preDraftContext), undefined, 'pre-draft continuation state cannot reset budget');
-  held = true;
-  await deliver();
-  assert.match(sent.at(-1).message.content, /The user stopped the parent turn\./);
-  assistant([{ type: 'text', text: '' }]);
-  assert.equal(settle(), undefined, 'a held notice never revives the stopped task');
-  assert.equal(handlers.has('agent_before_settle'), false);
-  held = false;
-  await deliver();
-  notifier.bindSession({ getSessionId: () => 'other' });
-  assert.equal(settle(), undefined, 'session switch clears acknowledgement state');
-  assert.equal(handlers.has('agent_before_settle'), false);
-  notifier.dispose();
-  assert.equal(handlers.has('agent_before_settle'), false);
-
-} finally {
-  notifier.dispose();
 }
 
 });

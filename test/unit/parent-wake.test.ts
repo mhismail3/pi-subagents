@@ -199,7 +199,7 @@ it("wakes a real SDK parent with one user prompt after the notice and holds the 
 	}
 });
 
-for (const emptyResponse of [false, true]) it(`starts an idle parent's completion run (${emptyResponse ? "empty response" : "tool response"}) through before_agent_start, so it keeps hook-set prompt sections`, { timeout: 30_000 }, async () => {
+it("starts an idle parent's completion run through before_agent_start, so it keeps hook-set prompt sections", { timeout: 30_000 }, async () => {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-parent-wake-sdk-"));
 	const agentDir = path.join(root, "agent");
 	fs.mkdirSync(agentDir);
@@ -210,7 +210,7 @@ for (const emptyResponse of [false, true]) it(`starts an idle parent's completio
 	const faux = fauxProvider({ provider: "parent-wake", models: [{ id: "local" }], tokensPerSecond: 100_000 });
 	faux.setResponses([
 		() => fauxAssistantMessage("Started the child."),
-		() => emptyResponse ? fauxAssistantMessage("") : fauxAssistantMessage(fauxToolCall("probe_tool", {}), { stopReason: "toolUse" }),
+		() => fauxAssistantMessage(fauxToolCall("probe_tool", {}), { stopReason: "toolUse" }),
 		() => fauxAssistantMessage("Handled the child result."),
 	]);
 	const prompts: string[] = [];
@@ -343,7 +343,7 @@ for (const stopWith of ["abort", "compact"] as const) it(`${stopWith === "abort"
 	}
 });
 
-it("composes prior drafts, unresolved supervisor and empty completion safeguards through real SDK", { timeout: 30_000 }, async () => {
+it("composes prior drafts and the unresolved supervisor safeguard through real SDK", { timeout: 30_000 }, async () => {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-settle-compose-"));
 	const agentDir = path.join(root, "agent");
 	const channelDir = path.join(root, "channel");
@@ -361,7 +361,7 @@ it("composes prior drafts, unresolved supervisor and empty completion safeguards
 	}));
 	const faux = fauxProvider({ provider: "settle-compose", models: [{ id: "local" }], tokensPerSecond: 100_000 });
 	let responses = 0;
-	faux.setResponses(Array.from({ length: 3 }, () => () => { responses++; return fauxAssistantMessage(""); }));
+	faux.setResponses(Array.from({ length: 2 }, () => () => { responses++; return fauxAssistantMessage(""); }));
 	let channel: ReturnType<typeof createNativeSupervisorChannel>;
 	let notifier: ReturnType<typeof registerSubagentNotify>;
 	const boundaries: string[][] = [];
@@ -384,7 +384,7 @@ it("composes prior drafts, unresolved supervisor and empty completion safeguards
 				api.sendMessage(message, { triggerTurn: false }); return true;
 			} };
 			channel = createNativeSupervisorChannel(api, state, { parentWake, getChannelDirs: () => ({ dirs: [channelDir] }) });
-			notifier = registerSubagentNotify({ events: api.events, on: api.on, isHeld: () => false, ...parentWake }, state, { batchConfig: { enabled: false } });
+			notifier = registerSubagentNotify({ events: api.events, isHeld: () => false, ...parentWake }, state, { batchConfig: { enabled: false } });
 			api.on("session_start", () => { notifier.bindSession(manager); channel.start(); });
 			observeBoundary = () => { api.on("agent_before_settle", (event) => {
 				boundaries.push(event.entries.map(entry => "customType" in entry ? entry.customType : entry.type));
@@ -401,18 +401,16 @@ it("composes prior drafts, unresolved supervisor and empty completion safeguards
 		observeBoundary();
 		await session.prompt("Inspect pending updates.");
 		assert.equal(runnable[0], false, "empty assistant output leaves pre-draft continuation unavailable");
-		assert.equal(responses, 3, "one bounded reminder per safeguard, then settle");
+		assert.equal(responses, 2, "one bounded reminder, then settle");
 		assert.deepEqual(boundaries, [
 			["prior-draft", "subagent-supervisor-unanswered"],
-			["prior-draft", "subagent-supervisor-blocked", "subagent-completion-unanswered"],
-			["prior-draft", "subagent-completion-unhandled"],
+			["prior-draft", "subagent-supervisor-blocked"],
 		]);
 		assert.equal(channel!.pending.size, 1);
 		assert.equal(fs.existsSync(requestFile), true, "safeguard never answers or deletes unresolved ask");
 		const customTypes = manager.getBranch().filter(entry => entry.type === "custom_message").map(entry => entry.customType);
 		assert.ok(customTypes.includes("subagent-supervisor-blocked"));
-		assert.ok(customTypes.includes("subagent-completion-unhandled"));
-		assert.equal(manager.getBranch().filter(entry => entry.type === "custom" && entry.customType === "prior-draft").length, 3);
+		assert.equal(manager.getBranch().filter(entry => entry.type === "custom" && entry.customType === "prior-draft").length, 2);
 	} finally {
 		channel!?.dispose();
 		notifier!?.dispose();

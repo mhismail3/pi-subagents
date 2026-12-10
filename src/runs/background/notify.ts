@@ -7,7 +7,7 @@
 import { statSync } from "node:fs";
 import { debuglog } from "node:util";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import type { AgentBeforeSettleEvent, AgentBeforeSettleEventResult, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { buildCompletionKey, markSeenWithTtl } from "./completion-dedupe.ts";
 import {
 	type CompletionBatchConfig,
@@ -622,7 +622,7 @@ const processCompletionSendRegistry = processGlobal[completionSendRegistrySymbol
 
 // Reload replaces extension instances, not Pi's session manager or queued wakes.
 // A manager can change sessions; retain wakes only while its UUID is unchanged.
-type QueuedWakes = { sessionId: string; wakes: string[]; unansweredCompletions: Map<string, { reminded: boolean }>; notices: Map<string, SubagentNotifyMessage> };
+type QueuedWakes = { sessionId: string; wakes: string[]; notices: Map<string, SubagentNotifyMessage> };
 type SubagentNotifyMessage = { customType: "subagent-notify"; content: string; display: boolean; details: { runs: NotifyRunDetails[] } };
 const queuedWakesSymbol = Symbol.for("pi-subagents.queued-completion-wakes.v3");
 const wakeGlobal = globalThis as typeof globalThis & { [queuedWakesSymbol]?: WeakMap<object, QueuedWakes> };
@@ -659,7 +659,7 @@ export function unreplayedPendingNotices(entries: readonly NotifyEntry[]): Subag
 }
 
 const HELD_COMPLETION_ACTION = "The user stopped the parent turn. Report these results at the user's next prompt and do not resume the stopped task unless asked.";
-function sendCompletion(pi: Pick<ParentWake, "sendMessage" | "isHeld">, items: PendingCompletion[], unstartedWakes: string[], unansweredCompletions: Map<string, { reminded: boolean }>, updateSettleSubscription: () => void, queuedNotices: Map<string, SubagentNotifyMessage>): boolean {
+function sendCompletion(pi: Pick<ParentWake, "sendMessage" | "isHeld">, items: PendingCompletion[], unstartedWakes: string[], queuedNotices: Map<string, SubagentNotifyMessage>): boolean {
 	if (items.length === 0) return true;
 	const details = items.map((item) => item.details);
 	const triggerTurn = items.some((item) => item.triggerTurn);
@@ -667,7 +667,6 @@ function sendCompletion(pi: Pick<ParentWake, "sendMessage" | "isHeld">, items: P
 	const held = pi.isHeld();
 	const content = triggerTurn ? `${formatted}\n\nParent action: ${held ? HELD_COMPLETION_ACTION : COMPLETION_ACTION}` : formatted;
 	const display = details.some((detail) => detail.source === "foreground" || detail.status !== "completed" || detail.scheduleOrigin !== undefined);
-	// A held notice starts no wake, so the silent-wake reminder must not later tell the model to resume the stopped task.
 	const tracked = triggerTurn && !held;
 	const message: SubagentNotifyMessage = {
 		customType: "subagent-notify",
@@ -682,8 +681,6 @@ function sendCompletion(pi: Pick<ParentWake, "sendMessage" | "isHeld">, items: P
 	if (tracked) {
 		unstartedWakes.push(key);
 		queuedNotices.set(key, message);
-		unansweredCompletions.set(content, { reminded: false });
-		updateSettleSubscription();
 	}
 	try {
 		const appended = pi.sendMessage(message, { triggerTurn });
@@ -695,8 +692,6 @@ function sendCompletion(pi: Pick<ParentWake, "sendMessage" | "isHeld">, items: P
 		if (tracked) {
 			unstartedWakes.splice(unstartedWakes.lastIndexOf(key), 1);
 			if (!unstartedWakes.includes(key)) queuedNotices.delete(key);
-			unansweredCompletions.delete(content);
-			updateSettleSubscription();
 		}
 		return false;
 	}
@@ -866,7 +861,7 @@ export function buildCompletionDetails(result: CompletionNotification): Subagent
 }
 
 export default function registerSubagentNotify(
-	pi: Pick<ExtensionAPI, "events"> & Partial<Pick<ExtensionAPI, "on" | "appendEntry">> & Pick<ParentWake, "sendMessage" | "isHeld">,
+	pi: Pick<ExtensionAPI, "events"> & Partial<Pick<ExtensionAPI, "appendEntry">> & Pick<ParentWake, "sendMessage" | "isHeld">,
 	state: Pick<SubagentState, "currentSessionId" | "completionOwnerId">,
 	options: RegisterSubagentNotifyOptions = {},
 ): CompletionNotifier {
@@ -880,11 +875,9 @@ export default function registerSubagentNotify(
 	let unstartedWakes: string[] = [];
 	// The notice behind each unstarted wake, so shutdown can still put it in the session.
 	let queuedNotices = new Map<string, SubagentNotifyMessage>();
-	let unansweredCompletions = new Map<string, { reminded: boolean }>();
 	let bound = false;
 	let boundSessionId: string | undefined;
 	let disposed = false;
-	let unsubscribeSettle: (() => void) | undefined;
 	const ownsResult = options.ownership?.owns
 		?? ((sessionId: string, completionOwnerId: unknown) => sessionId === state.currentSessionId
 			&& typeof completionOwnerId === "string"
@@ -920,7 +913,7 @@ export default function registerSubagentNotify(
 			void claim.outcome.then((outcome) => settle([item], outcome, outcome ? undefined : "send_failed"));
 		}
 		const claimedItems = claimed.map(({ item }) => item);
-		const sent = sendCompletion(pi, claimedItems, unstartedWakes, unansweredCompletions, updateSettleSubscription, queuedNotices);
+		const sent = sendCompletion(pi, claimedItems, unstartedWakes, queuedNotices);
 		for (const { claim } of claimed) claim.settle?.(sent);
 		settle(claimedItems, sent, sent ? "send_accepted" : "send_failed");
 	};
@@ -1006,9 +999,7 @@ export default function registerSubagentNotify(
 			const tracked = !pi.isHeld();
 			if (tracked) {
 				unstartedWakes.push(key);
-				unansweredCompletions.set(message.content, { reminded: false });
 				queuedNotices.set(key, message);
-				updateSettleSubscription();
 			}
 			traceNotification("replayed");
 			const release = () => {
@@ -1019,67 +1010,8 @@ export default function registerSubagentNotify(
 				if (pi.sendMessage(message, { triggerTurn: true }) && tracked) release();
 			} catch (error) {
 				console.error("Failed to resend a subagent completion notice recorded at the last shutdown; the next start retries it:", error);
-				if (tracked) {
-					release();
-					unansweredCompletions.delete(message.content);
-					updateSettleSubscription();
-				}
+				if (tracked) release();
 			}
-		}
-	};
-	const handleBeforeSettle = (event: AgentBeforeSettleEvent): AgentBeforeSettleEventResult | undefined => {
-		if (disposed || event.outcome !== "completed" || event.continue || event.context.pendingMessages.length)
-			return;
-		const messages = event.context.contextMessages;
-		const ignored: Array<[string, { reminded: boolean }]> = [];
-		for (const [content, notice] of unansweredCompletions) {
-			const index = messages.findLastIndex(message => message.role === "custom"
-				&& message.customType === "subagent-notify" && message.content === content);
-			if (index === -1) {
-				// Removed by compaction or branch switch; never revive a stale notice.
-				unansweredCompletions.delete(content);
-				continue;
-			}
-			const acted = messages.slice(index + 1).some(message => message.role === "assistant"
-				&& message.content.some(part => part.type === "toolCall"
-					|| (part.type === "text" && part.text.trim())));
-			if (acted) {
-				unansweredCompletions.delete(content);
-				continue;
-			}
-			ignored.push([content, notice]);
-		}
-		updateSettleSubscription();
-		if (!ignored.length)
-			return;
-		const fresh = ignored.filter(([, notice]) => !notice.reminded);
-		if (fresh.length) {
-			for (const [, notice] of fresh)
-				notice.reminded = true;
-			return {
-				entries: [...event.entries, {
-					type: "custom_message", customType: "subagent-completion-unanswered", display: true,
-					content: "Completion wake ended silently. See the subagent completion notices above. " + COMPLETION_ACTION,
-				}],
-				continue: true,
-			};
-		}
-		for (const [content] of ignored)
-			unansweredCompletions.delete(content);
-		updateSettleSubscription();
-		return {
-			entries: [...event.entries, {
-				type: "custom_message", customType: "subagent-completion-unhandled", display: true,
-				content: "UNHANDLED: no response to the subagent completion notices above. Reminder budget exhausted; results remain saved. No work was rerun or approval inferred.",
-			}],
-		};
-	};
-	const updateSettleSubscription = (): void => {
-		if (!disposed && unansweredCompletions.size && !unsubscribeSettle)
-			unsubscribeSettle = pi.on?.("agent_before_settle", handleBeforeSettle);
-		if (disposed || !unansweredCompletions.size) {
-			unsubscribeSettle?.();
-			unsubscribeSettle = undefined;
 		}
 	};
 	const unsubscribeAsync = pi.events.on(SUBAGENT_ASYNC_COMPLETE_EVENT, (data) => {
@@ -1106,22 +1038,18 @@ export default function registerSubagentNotify(
 			const retained = queuedWakes.get(sessionManager);
 			const same = retained?.sessionId === sessionId;
 			const wakes = same ? retained.wakes : [];
-			const unanswered = same ? retained.unansweredCompletions : new Map<string, { reminded: boolean }>();
 			const notices = same ? retained.notices : new Map<string, SubagentNotifyMessage>();
 			// Before the first bind, local wakes belong to this session; after it, to the previous one.
 			if (!bound) {
 				wakes.push(...unstartedWakes);
-				for (const [content, notice] of unansweredCompletions) unanswered.set(content, notice);
 				for (const [key, notice] of queuedNotices) notices.set(key, notice);
 			}
 			bound = true;
 			boundSessionId = sessionId;
 			unstartedWakes = wakes;
-			unansweredCompletions = unanswered;
 			queuedNotices = notices;
 			const firstBind = !same;
-			queuedWakes.set(sessionManager, { sessionId, wakes, unansweredCompletions, notices });
-			updateSettleSubscription();
+			queuedWakes.set(sessionManager, { sessionId, wakes, notices });
 			// A new process on this session: resend notices the previous one recorded at shutdown.
 			// Deferred past session_start so the resend starts its run after Pi has finished binding the session.
 			// Only the active branch: a resend recorded on an abandoned branch never reached this one.
@@ -1145,10 +1073,7 @@ export default function registerSubagentNotify(
 				}
 				queuedNotices.clear();
 				unstartedWakes.length = 0;
-				unansweredCompletions.clear();
 			}
-			unsubscribeSettle?.();
-			unsubscribeSettle = undefined;
 		},
 		flush() {
 			for (const batcher of batchers.values()) batcher.flush();
@@ -1156,11 +1081,8 @@ export default function registerSubagentNotify(
 		dispose() {
 			if (disposed) return;
 			disposed = true;
-			updateSettleSubscription();
 			for (const batcher of batchers.values()) settle(batcher.dispose(), false, "dispose_pending");
 			batchers.clear();
-			// Retained state belongs to the session manager; disposal must not erase it on reload.
-			unansweredCompletions = new Map();
 			for (const unsubscribe of [unsubscribeAsync, unsubscribeForeground]) {
 				try {
 					unsubscribe?.();
