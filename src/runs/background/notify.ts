@@ -684,7 +684,7 @@ function sendCompletion(pi: Pick<ParentWake, "sendMessage" | "isHeld">, items: P
 	if (tracked) {
 		unstartedWakes.push(key);
 		queuedNotices.set(key, message);
-		unansweredCompletions.set(key, { reminded: false });
+		unansweredCompletions.set(content, { reminded: false });
 		updateSettleSubscription();
 	}
 	try {
@@ -697,7 +697,7 @@ function sendCompletion(pi: Pick<ParentWake, "sendMessage" | "isHeld">, items: P
 		if (tracked) {
 			unstartedWakes.splice(unstartedWakes.lastIndexOf(key), 1);
 			if (!unstartedWakes.includes(key)) queuedNotices.delete(key);
-			unansweredCompletions.delete(key);
+			unansweredCompletions.delete(content);
 			updateSettleSubscription();
 		}
 		return false;
@@ -1008,7 +1008,7 @@ export default function registerSubagentNotify(
 			const tracked = !pi.isHeld();
 			if (tracked) {
 				unstartedWakes.push(key);
-				unansweredCompletions.set(key, { reminded: false });
+				unansweredCompletions.set(message.content, { reminded: false });
 				queuedNotices.set(key, message);
 				updateSettleSubscription();
 			}
@@ -1023,7 +1023,7 @@ export default function registerSubagentNotify(
 				console.error("Failed to resend a subagent completion notice recorded at the last shutdown; the next start retries it:", error);
 				if (tracked) {
 					release();
-					unansweredCompletions.delete(key);
+					unansweredCompletions.delete(message.content);
 					updateSettleSubscription();
 				}
 			}
@@ -1034,22 +1034,22 @@ export default function registerSubagentNotify(
 			return;
 		const messages = event.context.contextMessages;
 		const ignored: Array<[string, { reminded: boolean }]> = [];
-		for (const [key, notice] of unansweredCompletions) {
+		for (const [content, notice] of unansweredCompletions) {
 			const index = messages.findLastIndex(message => message.role === "custom"
-				&& message.customType === "subagent-notify" && noticeKey(message) === key);
+				&& message.customType === "subagent-notify" && message.content === content);
 			if (index === -1) {
 				// Removed by compaction or branch switch; never revive a stale notice.
-				unansweredCompletions.delete(key);
+				unansweredCompletions.delete(content);
 				continue;
 			}
 			const acted = messages.slice(index + 1).some(message => message.role === "assistant"
 				&& message.content.some(part => part.type === "toolCall"
 					|| (part.type === "text" && part.text.trim())));
 			if (acted) {
-				unansweredCompletions.delete(key);
+				unansweredCompletions.delete(content);
 				continue;
 			}
-			ignored.push([key, notice]);
+			ignored.push([content, notice]);
 		}
 		updateSettleSubscription();
 		if (!ignored.length)
@@ -1066,8 +1066,8 @@ export default function registerSubagentNotify(
 				continue: true,
 			};
 		}
-		for (const [key] of ignored)
-			unansweredCompletions.delete(key);
+		for (const [content] of ignored)
+			unansweredCompletions.delete(content);
 		updateSettleSubscription();
 		return {
 			entries: [...event.entries, {
@@ -1113,7 +1113,7 @@ export default function registerSubagentNotify(
 			// Before the first bind, local wakes belong to this session; after it, to the previous one.
 			if (!bound) {
 				wakes.push(...unstartedWakes);
-				for (const [key, notice] of unansweredCompletions) unanswered.set(key, notice);
+				for (const [content, notice] of unansweredCompletions) unanswered.set(content, notice);
 				for (const [key, notice] of queuedNotices) notices.set(key, notice);
 			}
 			bound = true;
