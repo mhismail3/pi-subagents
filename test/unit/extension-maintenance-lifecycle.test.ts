@@ -11,7 +11,7 @@ const script = String.raw`
 	const originalClearInterval = globalThis.clearInterval;
 	const isMaintenanceTimer = (kind, delay) => {
 		const stack = (new Error().stack ?? "").replaceAll("\\", "/");
-		return (kind === "timeout" && (delay === 30_000 || delay === 60_000) && stack.includes("/src/extension/index.ts"))
+		return (kind === "timeout" && delay === 30_000 && stack.includes("/src/extension/index.ts"))
 			|| (kind === "interval" && delay === 1_000 && stack.includes("/src/runs/background/wait-subscriptions.ts"));
 	};
 	globalThis.setTimeout = ((handler, delay, ...args) => { const timer = originalSetTimeout(handler, delay, ...args); if (isMaintenanceTimer("timeout", delay)) active.add(timer); return timer; });
@@ -58,7 +58,7 @@ describe("extension maintenance lifecycle", () => {
 		});
 		assert.equal(result.status, 0, result.stderr);
 		assert.deepEqual(JSON.parse(result.stdout), {
-			atFactory: 0, atStart: 3, atRepeatedStart: 3, atShutdown: 0,
+			atFactory: 0, atStart: 2, atRepeatedStart: 2, atShutdown: 0,
 			inspectorsAtFactory: ["herdr", "ghostty", "tmux", "lifecycle-inspector"],
 			inspectorsAtShutdown: ["herdr", "ghostty", "tmux"],
 		});

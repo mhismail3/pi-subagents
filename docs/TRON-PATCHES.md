@@ -1,6 +1,6 @@
 # Tron-only patch series
 
-This queue is rebased on upstream `v0.90.0` and released as `0.90.0-tron.3`; the Tron repository's `update:pi-subagents` packs and pins the closure, and its artifacts are the release authority. Unless a section names an upstream PR, the change has not been proposed upstream.
+This queue is rebased on upstream `v0.90.0` and released as `0.90.0-tron.4`; the Tron repository's `update:pi-subagents` packs and pins the closure, and its artifacts are the release authority. Unless a section names an upstream PR, the change has not been proposed upstream.
 
 ## Index-length skill descriptions
 
@@ -178,3 +178,10 @@ This queue is rebased on upstream `v0.90.0` and released as `0.90.0-tron.3`; the
 - **Purpose:** upstream's `agent_before_settle` reminder ("Completion wake ended silently", then "UNHANDLED") matched notices by exact content, so under a host that labels content it never fired but still subscribed for every tracked wake (Tron #2886). The host owns end-of-turn continuation (Tron's worker turn boundary), so the reminder, its state and its `subagent-completion-unanswered`/`-unhandled` renderers are removed.
 - **Tests:** retires `test/unit/completion-reload.test.ts` and the reminder expectations in `parent-continuation.test.ts`, `parent-wake.test.ts`, `subagent-messages.test.ts` and `index-child-registration.test.ts`; wake tracking stays covered by `notify.test.ts` (reload scoping, early-bind acceptance) and `completion-shutdown.test.ts`.
 - **Drop condition:** the host wants a provider-side silent-wake reminder.
+
+
+## No async-run retention cleanup (tron.4)
+
+- **Purpose:** upstream deletes terminal, unreferenced, non-resumable async run directories and orphan result files 30 days after they finish, on a timer each session start arms. Tron keeps delegated-run records until its trace-retention policy is decided (Tron #2889), so the timer, `src/runs/background/async-retention.ts`, its discovery worker `async-retention-discovery-worker.mjs` and `ScheduledRunManager.referencedAsyncRunIds` (used only to protect runs from it) are removed. No other cleanup changes.
+- **Tests:** retires `test/unit/async-retention.test.ts`, the `referencedAsyncRunIds` assertions in `scheduled-runs.test.ts` and the worker-file assertion in `package-manifest.test.ts`; `extension-maintenance-lifecycle.test.ts` now counts two session maintenance timers, not three.
+- **Drop condition:** the host decides a trace-retention policy that upstream's cleanup satisfies.

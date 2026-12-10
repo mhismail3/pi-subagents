@@ -111,7 +111,6 @@ test("published extension APIs use supported package entrypoints", async () => {
 	assert.deepEqual(packageJson.pi?.extensions, ["./index.ts"]);
 	assert.equal(packageJson.files?.includes("index.ts"), true);
 	assert.equal(packageJson.files?.includes("*.mjs"), true);
-	assert.equal(fs.existsSync(path.join(projectRoot, "async-retention-discovery-worker.mjs")), true);
 	assert.equal(packageJson.files?.includes("workflow-script-worker.cjs"), true);
 	assert.equal(packageJson.files?.includes("workflow-script-process.cjs"), true);
 	const entrySource = fs.readFileSync(path.join(projectRoot, "index.ts"), "utf-8");

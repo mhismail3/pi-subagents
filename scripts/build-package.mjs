@@ -11,7 +11,6 @@ const expectedRootModules = [
 	"runner-peer-preload.mjs",
 	"runner-peer-loader.mjs",
 	"inspector-runner.mjs",
-	"async-retention-discovery-worker.mjs",
 	"workflow-script-worker.cjs",
 	"workflow-script-process.cjs",
 ];

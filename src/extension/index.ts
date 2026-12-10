@@ -31,7 +31,6 @@ import type { SubagentParamsLike } from "../runs/foreground/subagent-executor.ts
 import { createAsyncJobTracker } from "../runs/background/async-job-tracker.ts";
 import { getActiveAsyncCapacitySnapshot, resolveMaxActiveAsyncRunsPerSession } from "../runs/background/active-async-capacity.ts";
 import { cleanupResultIndexes, missionObserverResultCandidateFiles, resultFilePath } from "../runs/background/result-files.ts";
-import { ASYNC_RETENTION_DELAY_MS, cleanupAsyncRetention } from "../runs/background/async-retention.ts";
 import { createResultWatcher } from "../runs/background/result-watcher.ts";
 import { createResultDeliveryOwnership } from "../runs/background/result-delivery-ownership.ts";
 import { createScheduledRunManager } from "../runs/background/scheduled-runs.ts";
@@ -517,8 +516,6 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 	pi.on("session_before_switch", (event, ctx) => sessionSwitchGuard.beforeSwitch(event.reason, ctx));
 	pi.on("session_before_fork", (_event, ctx) => sessionSwitchGuard.beforeSwitch("fork", ctx));
 	refreshResultDelivery = resultWatcher.refreshResultDelivery;
-	const asyncRetentionAbort = new AbortController();
-	let asyncRetentionTimer: ReturnType<typeof setTimeout> | undefined;
 	const startSessionMaintenance = () => {
 		if (!resultIndexCleanupTimer) {
 			resultIndexCleanupTimer = setTimeout(() => {
@@ -531,25 +528,6 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 			resultIndexCleanupTimer.unref?.();
 		}
 		waitSubscriptionManager.start();
-		if (!asyncRetentionTimer) {
-			asyncRetentionTimer = setTimeout(async () => {
-				try {
-					await cleanupAsyncRetention({
-						asyncDirRoot: DIRS.async,
-						resultsDir: DIRS.results,
-						signal: asyncRetentionAbort.signal,
-						protectedRunIds: new Set([
-							...state.asyncJobs.keys(),
-							...(state.workflowControllers?.keys() ?? []),
-							...scheduledRunManager.referencedAsyncRunIds(),
-						]),
-					});
-				} catch (error) {
-					reportSessionWarning(state, `Failed to clean retained async subagent state: ${error instanceof Error ? error.message : String(error)}`, "async-retention-cleanup");
-				}
-			}, ASYNC_RETENTION_DELAY_MS);
-			asyncRetentionTimer.unref?.();
-		}
 	};
 
 	const executorDeps: SubagentExecutorDeps = {
@@ -1094,11 +1072,8 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 			clearRuntimeAgentsForPi(pi);
 			if (resultIndexCleanupTimer) clearTimeout(resultIndexCleanupTimer);
 			resultIndexCleanupTimer = undefined;
-			if (asyncRetentionTimer) clearTimeout(asyncRetentionTimer);
-			asyncRetentionTimer = undefined;
 			if (modulePreloadTimer) clearTimeout(modulePreloadTimer);
 			modulePreloadTimer = undefined;
-			asyncRetentionAbort.abort();
 			stopResultWatcher();
 			completionNotifier.dispose();
 			mainWatchdog.dispose();
