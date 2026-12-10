@@ -54,7 +54,6 @@ const STATUS_TONES = new Map<string, StatusTone>([
 	["failed", "error"],
 	["partial", "error"],
 	["blocked", "error"],
-	["unhandled", "error"],
 	["blocker", "error"],
 	["save failed", "error"],
 	["reconciliation failed", "error"],

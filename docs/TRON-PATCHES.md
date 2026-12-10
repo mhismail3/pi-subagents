@@ -1,6 +1,6 @@
 # Tron-only patch series
 
-This queue is rebased on upstream `v0.90.0` and released as `0.90.0-tron.2`; the Tron repository's `update:pi-subagents` packs and pins the closure, and its artifacts are the release authority. Unless a section names an upstream PR, the change has not been proposed upstream.
+This queue is rebased on upstream `v0.90.0` and released as `0.90.0-tron.3`; the Tron repository's `update:pi-subagents` packs and pins the closure, and its artifacts are the release authority. Unless a section names an upstream PR, the change has not been proposed upstream.
 
 ## Index-length skill descriptions
 
@@ -168,6 +168,13 @@ This queue is rebased on upstream `v0.90.0` and released as `0.90.0-tron.2`; the
 
 ## Completion notices are tracked by their run details (tron.2)
 
-- **Purpose:** the notifier tracked each completion wake and its shutdown-pending record by the notice's exact `content`. A host that labels custom-message content before Pi stores it (Tron prefixes a provenance envelope) never matched: a steered wake was never released by its `message_start`, so every session end recorded it as `subagent-notify-pending`, and every later start replayed it as a new parent turn (Tron #2874). Wakes, pending records and the replay check now key a notice by its `details` (the run ids, statuses and paths), which hosts pass through unchanged. A pending record is retired by any notice on the active branch with equal details, before or after it, so records an earlier content-keyed build wrote after the notice was delivered do not replay. The unanswered-completion settle reminder keeps upstream's content match, so under a labelling host it still does not fire; whether Tron wants it is separate (its own worker turn boundary owns end-of-turn continuation). The retained reload registry moves to `queued-completion-wakes.v3` and drops its pre-upgrade content-keyed fallback; a shutdown records only notices it still holds.
-- **Tests:** `test/unit/completion-shutdown.test.ts` (the session stores the notice with relabelled content; the next start resends it once and the start after that sends nothing; a record written after its delivered notice is not resent), `completion-reload.test.ts`, `notify.test.ts`, `session-liveness-delivery.test.ts`, `parent-continuation.test.ts`.
+- **Purpose:** the notifier tracked each completion wake and its shutdown-pending record by the notice's exact `content`. A host that labels custom-message content before Pi stores it (Tron prefixes a provenance envelope) never matched: a steered wake was never released by its `message_start`, so every session end recorded it as `subagent-notify-pending`, and every later start replayed it as a new parent turn (Tron #2874). Wakes, pending records and the replay check now key a notice by its `details` (the run ids, statuses and paths), which hosts pass through unchanged. A pending record is retired by any notice on the active branch with equal details, before or after it, so records an earlier content-keyed build wrote after the notice was delivered do not replay. The retained reload registry moves to `queued-completion-wakes.v3` and drops its pre-upgrade content-keyed fallback; a shutdown records only notices it still holds.
+- **Tests:** `test/unit/completion-shutdown.test.ts` (the session stores the notice with relabelled content; the next start resends it once and the start after that sends nothing; a record written after its delivered notice is not resent), `notify.test.ts`, `session-liveness-delivery.test.ts`.
 - **Drop condition:** upstream identifies a notice by something other than its content text.
+
+
+## No unanswered-completion settle reminder (tron.3)
+
+- **Purpose:** upstream's `agent_before_settle` reminder ("Completion wake ended silently", then "UNHANDLED") matched notices by exact content, so under a host that labels content it never fired but still subscribed for every tracked wake (Tron #2886). The host owns end-of-turn continuation (Tron's worker turn boundary), so the reminder, its state and its `subagent-completion-unanswered`/`-unhandled` renderers are removed.
+- **Tests:** none; `notify.test.ts` and `completion-shutdown.test.ts` keep wake tracking covered.
+- **Drop condition:** the host wants a provider-side silent-wake reminder.
